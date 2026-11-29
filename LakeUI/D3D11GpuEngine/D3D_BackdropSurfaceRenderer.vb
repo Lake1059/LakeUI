@@ -115,8 +115,6 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
     Private ReadOnly _frameLock As New Object()
     Private _currentFrame As Bitmap
     Private _currentFrameEpoch As Integer
-    Private _dx12Snapshot As Bitmap
-    Private _dx12SnapshotVersion As Integer = -1
     Private _dx12WorkerAllowed As Integer
     Private _releaseCpuOnWorkerExit As Boolean
     Private _sourceRevision As Integer
@@ -137,13 +135,10 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
         SyncLock _frameLock
             If _currentFrame Is Nothing OrElse _currentFrameEpoch <> RenderBackendStartup.RouteEpoch OrElse
                _currentFrameSourceRevision <> Volatile.Read(_sourceRevision) Then Return False
-            If _dx12SnapshotVersion <> _frameVersion Then
-                _dx12Snapshot?.Dispose()
-                _dx12Snapshot = DirectCast(_currentFrame.Clone(), Bitmap)
-                _dx12SnapshotVersion = _frameVersion
-            End If
+            ' The worker cannot swap or recycle the bitmap while the GPU upload is being recorded.
+            context.DrawBlurredBackdrop(_currentFrame, target, Volatile.Read(_radius), Volatile.Read(_passes), Volatile.Read(_downsample),
+                                        sourceVersion:=_frameVersion)
         End SyncLock
-        context.DrawBlurredBackdrop(_dx12Snapshot, target, Volatile.Read(_radius), Volatile.Read(_passes), Volatile.Read(_downsample))
         context.FillRectangle(target, tint)
         context.DrawNoise(target, _noiseScale, noise)
         Return True
@@ -1466,8 +1461,6 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
             DisposeRetiredSourceImages()
             _sourceIdentity = Nothing
         End SyncLock
-        _dx12Snapshot?.Dispose()
-        _dx12Snapshot = Nothing
         ReleaseCaptureBitmap()
     End Sub
 

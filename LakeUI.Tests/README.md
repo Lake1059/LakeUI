@@ -28,3 +28,11 @@ foreach ($backend in 'DX11', 'DX12') {
 ```powershell
 dotnet run --project LakeUI.Tests
 ```
+
+帧恢复回归验证两个后端的批次合并、脏区像素和 HWND 重建。DX12 另外覆盖控件绘制中断、录制期间重建 HWND、混合 SDR / scRGB 的 Atlas 切换，以及标题栏背景图片与最小化恢复。
+
+```powershell
+foreach ($backend in 'DX11', 'DX12') {
+    dotnet run --project LakeUI.Tests --no-build -- --frame-recovery $backend
+}
+```

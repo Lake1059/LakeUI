@@ -36,6 +36,7 @@ Friend NotInheritable Class WindowFirstFrame
     Private _hwnd As IntPtr
     Private _preparedEpoch As Integer = -1
     Private _start As Long
+    Private _failure As Exception
 
     Private Sub New(form As Form)
         _form = form
@@ -65,6 +66,11 @@ Friend NotInheritable Class WindowFirstFrame
         Dim state As WindowFirstFrame = Nothing
         Return Pending.TryGetValue(form, state)
     End Function
+
+    Friend Shared Sub ReportFailure(form As Form, failure As Exception)
+        Dim state As WindowFirstFrame = Nothing
+        If form IsNot Nothing AndAlso Pending.TryGetValue(form, state) Then state._failure = failure
+    End Sub
 
     Private Sub Start()
         AddHandler _form.HandleCreated, AddressOf HandleCreated
@@ -110,12 +116,12 @@ Friend NotInheritable Class WindowFirstFrame
            D3D_V5Presentation.IsRendering OrElse RenderBackendSwitching.InTransition Then Return
         If _start = 0 Then _start = Stopwatch.GetTimestamp()
         Try
-            If RenderBackendStartup.Failure IsNot Nothing Then
+            If _failure IsNot Nothing OrElse RenderBackendStartup.Failure IsNot Nothing Then
                 Await RecoverOrRevealAsync()
                 Return
             End If
             If Stopwatch.GetElapsedTime(_start) >= Timeout Then
-                Finish(False)
+                Await RecoverOrRevealAsync()
                 Return
             End If
 
@@ -130,7 +136,7 @@ Friend NotInheritable Class WindowFirstFrame
             End If
 
             If _ready.Task.IsCompleted Then Return
-            If RenderBackendStartup.Failure IsNot Nothing Then
+            If _failure IsNot Nothing OrElse RenderBackendStartup.Failure IsNot Nothing Then
                 Await RecoverOrRevealAsync()
                 Return
             End If
@@ -144,6 +150,8 @@ Friend NotInheritable Class WindowFirstFrame
     End Sub
 
     Private Async Function RecoverOrRevealAsync() As Task
+        If _failure IsNot Nothing Then Debug.WriteLine(_failure)
+        _failure = Nothing
         If _fallbackToDx11 AndAlso RenderBackendStartup.Requested = RenderBackend.Direct3D12 Then
             _fallbackToDx11 = False
             _timer.Stop()

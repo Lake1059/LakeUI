@@ -311,7 +311,7 @@ internal static class TabBackdropRegressionTests
     private static void RequireFrame(Control control, RenderBackend backend) => RenderingRegression.Require(
         D3D_V5Presentation.HasPublishedFrame(control, backend), $"{backend} did not publish a frame before revealing a page.");
 
-    private static void ExpectPixel(Control control, int x, int y, Color expected, RenderBackend backend = RenderBackend.Direct3D12)
+    internal static void ExpectPixel(Control control, int x, int y, Color expected, RenderBackend backend = RenderBackend.Direct3D12)
     {
         byte[] pixel;
         if (backend == RenderBackend.Direct3D11)

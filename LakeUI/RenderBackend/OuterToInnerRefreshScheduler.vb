@@ -256,7 +256,6 @@ Public Module OuterToInnerRefreshScheduler
                         ' 到达后再由低优先级的 WM_TIMER 提交，随后到达的 Paint 会复用当前表面。
                         If (stageDx12 OrElse D3D_RenderUpdate.IsCommitting) AndAlso D3D_V5Presentation.IsV5Control(ctrl) AndAlso
                            Not D3D_PaintBridge.IsDesignTimeControl(ctrl) Then
-                            If Not stageDx12 Then D3D_ControlSurfaceRegistry.MarkDirty(ctrl, rect, requestConsumers:=False)
                             D3D_V5Presentation.RequestRenderBatched(ctrl, rect)
                         End If
                         RemovePendingRequestCoveredByCurrentDispatch(ctrl, rect, entry)

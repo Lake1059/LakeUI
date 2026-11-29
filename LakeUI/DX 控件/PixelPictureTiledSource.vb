@@ -370,13 +370,7 @@ Public NotInheritable Class PixelPictureTiledSource
         context.BeginTextureUse()
         Dim bitmap = context.Compositor.TextureCache.AcquireTexture(Of ID2D1Bitmap1)(entry.GpuKey, context.DeviceGeneration,
             CLng(entry.Tile.Width) * entry.Tile.Height * 8L, Function() UploadTile(context.DeviceContext, request, entry))
-        SyncLock _gate
-            Dim current As TileEntry = Nothing
-            If _cache.TryGetValue(request, current) AndAlso ReferenceEquals(current, entry) AndAlso entry.Upload IsNot Nothing Then
-                _cacheBytes -= entry.Upload.LongLength
-                entry.Upload = Nothing
-            End If
-        End SyncLock
+        ReleasePreparedUpload(request, entry)
         context.DeviceContext.DrawBitmap(bitmap, D3D_PaintContext.ToRawRect(target), 1.0F, interpolation, D3D_PaintContext.ToRawRect(local), New Nullable(Of System.Numerics.Matrix4x4)())
         Return True
     End Function
@@ -389,9 +383,21 @@ Public NotInheritable Class PixelPictureTiledSource
         Dim w = entry.Tile.Width
         Dim h = entry.Tile.Height
         Dim uv As New RectangleF(local.X / w, local.Y / h, local.Width / w, local.Height / h)
-        context.DrawLinearTile(w, h, Function() If(entry.Upload, entry.Tile.PrepareUpload()), target, uv, nearest, entry.GpuKey)
+        If context.DrawLinearTile(w, h, Function() If(entry.Upload, entry.Tile.PrepareUpload()), target, uv, nearest, entry.GpuKey) Then
+            ReleasePreparedUpload(request, entry)
+        End If
         Return True
     End Function
+
+    Private Sub ReleasePreparedUpload(request As PixelPictureTileRequest, entry As TileEntry)
+        SyncLock _gate
+            Dim current As TileEntry = Nothing
+            If _cache.TryGetValue(request, current) AndAlso ReferenceEquals(current, entry) AndAlso entry.Upload IsNot Nothing Then
+                _cacheBytes -= entry.Upload.LongLength
+                entry.Upload = Nothing
+            End If
+        End SyncLock
+    End Sub
 
     Private Function TryGetTileDraw(request As PixelPictureTileRequest, destination As RectangleF, visible As PixelPictureRegion,
                                     ByRef entry As TileEntry, ByRef target As RectangleF, ByRef local As RectangleF) As Boolean

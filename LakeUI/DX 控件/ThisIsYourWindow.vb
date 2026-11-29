@@ -886,14 +886,17 @@ Public Class ThisIsYourWindow
         InvalidateCaptionBackdrop12(GetCaptionBackdropRoot(s))
         If s.ChromeOverlayActive AndAlso s.ChromeOverlays IsNot Nothing Then
             If includeBorders Then
+                Dim batchDx12 = RenderBackendStartup.Requested = RenderBackend.Direct3D12
                 For Each overlay In s.ChromeOverlays
                     If overlay Is Nothing OrElse overlay.IsDisposed OrElse Not overlay.Visible Then Continue For
-                    If immediate Then
+                    If immediate AndAlso Not batchDx12 Then
                         D3D_V5Presentation.RequestRender(overlay, New Rectangle(Point.Empty, overlay.ClientSize))
                     Else
                         D3D_V5Presentation.RequestRenderBatched(overlay, New Rectangle(Point.Empty, overlay.ClientSize))
                     End If
                 Next
+                ' The caption and top border can overlap. Publish their new backdrop and geometry together.
+                If immediate AndAlso batchDx12 Then D3D_V5Presentation.FlushPendingFrame()
             Else
                 Dim captionOverlay = 获取CaptionOverlay(s)
                 If captionOverlay IsNot Nothing AndAlso Not captionOverlay.IsDisposed AndAlso captionOverlay.Visible Then
@@ -974,7 +977,8 @@ Public Class ThisIsYourWindow
     End Sub
 
     Private Function 毛玻璃当前启用(s As PerFormState) As Boolean
-        Return 毛玻璃允许用于窗体(s) AndAlso s.Renderer IsNot Nothing
+        Return 毛玻璃允许用于窗体(s) AndAlso (s.Renderer IsNot Nothing OrElse
+            (RenderBackendStartup.Requested = RenderBackend.Direct3D12 AndAlso _毛玻璃模式 = BackdropModeEnum.Image AndAlso _毛玻璃图片 IsNot Nothing))
     End Function
 
     Private Sub 请求毛玻璃帧(s As PerFormState,
@@ -990,6 +994,7 @@ Public Class ThisIsYourWindow
         If clientSizeChanged Then Return False
         If Not 毛玻璃当前启用(s) Then Return False
         If _毛玻璃模式 <> BackdropModeEnum.Image Then Return False
+        If RenderBackendStartup.Requested = RenderBackend.Direct3D12 Then Return _毛玻璃图片 IsNot Nothing
         Return s.Renderer IsNot Nothing AndAlso s.Renderer.IsImageSource AndAlso s.Renderer.HasFrame
     End Function
 
@@ -1047,7 +1052,7 @@ Public Class ThisIsYourWindow
         End If
         RecalculateButtonBounds(s)
         更新阴影(s)
-        Dim requestBackdropFrame As Boolean = boundsChanged AndAlso
+        Dim requestBackdropFrame As Boolean = boundsChanged AndAlso s.Renderer IsNot Nothing AndAlso
                                              毛玻璃当前启用(s) AndAlso
                                              (_毛玻璃模式 <> BackdropModeEnum.Image OrElse sizeChanged)
         If requestBackdropFrame Then
@@ -2227,7 +2232,7 @@ Public Class ThisIsYourWindow
         s.ShadowForm.ResizeFullArea = _分层阴影整区可调
         s.ShadowForm.UpdateHitTestTransparency()
         Dim shadowColor As Color = _分层阴影颜色
-        If _分层阴影自动颜色 AndAlso 毛玻璃当前启用(s) Then
+        If _分层阴影自动颜色 AndAlso s.Renderer IsNot Nothing AndAlso 毛玻璃当前启用(s) Then
             shadowColor = s.Renderer.DeriveShadowColor(_分层阴影颜色)
         End If
         Dim logicalCornerRadius As Single = If(当前使用圆角模式(s),
@@ -2503,8 +2508,10 @@ Public Class ThisIsYourWindow
         Set(value As Boolean)
             If _分层阴影自动颜色 = value Then Return
             _分层阴影自动颜色 = value
-            If 延迟配置更新(配置变更.阴影) Then Return
+            Dim updateImageWorker = RenderBackendStartup.Requested = RenderBackend.Direct3D12 AndAlso _毛玻璃模式 = BackdropModeEnum.Image
+            If 延迟配置更新(If(updateImageWorker, 配置变更.阴影 Or 配置变更.背景, 配置变更.阴影)) Then Return
             For Each s In _forms.Values
+                If updateImageWorker Then 应用毛玻璃状态(s)
                 If s.ShadowForm IsNot Nothing Then s.ShadowForm.ForceReset()
                 更新阴影(s)
             Next
@@ -2527,7 +2534,10 @@ Public Class ThisIsYourWindow
         ' V5 backdrop 只接受显式图片源；桌面截图模式已移除。
         Dim dx12Live = RenderBackendStartup.Requested = RenderBackend.Direct3D12 AndAlso
             (mode = BackdropModeEnum.Auto OrElse mode = BackdropModeEnum.CaptionOnly)
-        Dim shouldEnable As Boolean = 毛玻璃允许用于窗体(s) AndAlso (mode = BackdropModeEnum.Image OrElse dx12Live)
+        Dim dx12Image = RenderBackendStartup.Requested = RenderBackend.Direct3D12 AndAlso mode = BackdropModeEnum.Image
+        ' DX12 draws static images on its own queue. Only the shadow average needs the CPU worker.
+        Dim shouldEnable As Boolean = 毛玻璃允许用于窗体(s) AndAlso
+            (dx12Live OrElse (mode = BackdropModeEnum.Image AndAlso (Not dx12Image OrElse _分层阴影自动颜色)))
 
         If shouldEnable Then
             Dim 图片变化 = s.BackdropImageIdentity Is Nothing OrElse
@@ -2545,7 +2555,7 @@ Public Class ThisIsYourWindow
             End If
             ' SetSource / ApplyParameters 自行按版本使受影响的派生缓存失效；
             ' 这里不再为每次状态重应用清空全部 D2D/CPU/GPU 缓存。
-            If dx12Live Then s.Renderer.EnableDx12FrameProduction()
+            If dx12Live OrElse dx12Image Then s.Renderer.EnableDx12FrameProduction()
             s.Renderer.SetSource(mode = BackdropModeEnum.Image, If(mode = BackdropModeEnum.Image, _毛玻璃图片, Nothing))
             If 图片变化 Then s.BackdropImageIdentity = New WeakReference(_毛玻璃图片)
             s.BackdropCaptureExcluded = s.Renderer.ConfigurePersistentCaptureExclusion(dx12Live AndAlso _毛玻璃排除截屏)
@@ -3624,6 +3634,8 @@ Public Class ThisIsYourWindow
                                        Optional requestRender As Boolean = True) As Boolean
             Dim changed = Left <> viewportOrigin.X OrElse Top <> viewportOrigin.Y OrElse
                           Width <> Math.Max(0, regionSize.Width) OrElse Height <> Math.Max(0, regionSize.Height)
+            ' A full-window image can change its crop even if this band's bounds do not move.
+            Dim viewportChanged = _viewportOrigin <> viewportOrigin OrElse _viewportSize <> viewportSize
             _viewportOrigin = viewportOrigin
             _viewportSize = viewportSize
             If changed Then
@@ -3635,10 +3647,10 @@ Public Class ThisIsYourWindow
                     If ownsGeometryGate Then _geometryUpdateInProgress = False
                 End Try
             End If
-            If changed AndAlso requestRender AndAlso IsHandleCreated Then
+            If (changed OrElse viewportChanged) AndAlso requestRender AndAlso IsHandleCreated Then
                 D3D_V5Presentation.RequestRenderBatched(Me, New Rectangle(Point.Empty, ClientSize))
             End If
-            Return changed
+            Return changed OrElse viewportChanged
         End Function
 
         Friend Sub BeginGeometryUpdate()
@@ -4456,6 +4468,9 @@ Public Class ThisIsYourWindow
                     ' 必须强制刷新一次毛玻璃帧（同时 commit 平均色，刷新阴影自动颜色）。
                     If _state.WasMinimized AndAlso Not minimizedNow Then
                         _owner.请求毛玻璃帧(_state, True)
+                        If RenderBackendStartup.Requested = RenderBackend.Direct3D12 Then
+                            _owner.请求Chrome渲染(_state, includeBorders:=True)
+                        End If
                     End If
                     If Not minimizedNow Then _state.LastClientSize = currentClientSize
                     _state.WasMinimized = minimizedNow

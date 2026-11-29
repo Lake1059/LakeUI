@@ -227,27 +227,13 @@ Friend Module RenderBackendSwitching
         Return result
     End Function
 
-    Friend Sub RecoverDx12()
-        Dim controls = Application.OpenForms.Cast(Of Form)().Where(Function(f) Not f.InvokeRequired).SelectMany(Function(f) Participants(f)).Distinct().ToArray()
-        _inTransition = True
-        Try
-            RenderBackendStartup.BeginTransition(RenderBackend.Direct3D12)
-            D3D12StartupDispatch.ReleaseBackend()
-            If controls.Length > 0 Then PublishAll(controls, RenderBackend.Direct3D12)
-        Catch ex As Exception
-            RenderBackendStartup.Failed(ex)
-        Finally
-            committed = Nothing
-            _inTransition = False
-        End Try
-    End Sub
-
     Private Sub PublishAll(controls As Control(), target As RenderBackend)
         committed = New HashSet(Of Control)()
         For Each control In controls
             D3D_V5Presentation.RequestRenderBatched(control)
         Next
         D3D_V5Presentation.FlushPendingFrame(prepareSurfaces:=True)
+        If target = RenderBackend.Direct3D12 Then D3D12StartupDispatch.FlushTransitionFrames()
         If RenderBackendStartup.Failure IsNot Nothing Then Throw RenderBackendStartup.Failure
         Dim missing = controls.FirstOrDefault(Function(c) c.Visible AndAlso Not c.IsDisposed AndAlso Not committed.Contains(c))
         If missing IsNot Nothing OrElse committed.Count = 0 Then Throw New InvalidOperationException($"Missing switched frame from {missing?.GetType().Name}.")

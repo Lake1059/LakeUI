@@ -4,6 +4,19 @@ Partial Public Class ThisIsYourWindow
     Partial Friend NotInheritable Class ChromeOverlayControl
         Implements ID3D12Renderable
 
+        Friend ReadOnly Property CanRenderChrome12 As Boolean
+            Get
+                If _form.IsDisposed OrElse Not _form.IsHandleCreated OrElse _form.WindowState = FormWindowState.Minimized Then Return False
+                Dim size = 获取真实客户区尺寸(_form)
+                Return size.Width > 0 AndAlso size.Height > 0
+            End Get
+        End Property
+
+        Friend Sub PrepareChrome12()
+            Dim state = _owner.查找状态(_form)
+            If state IsNot Nothing AndAlso 获取CaptionOverlay(state) Is Me Then _owner.RecalculateButtonBounds(state)
+        End Sub
+
         Friend Function ChromeCacheKey() As Object
             Dim state = _owner.查找状态(_form)
             If state Is Nothing OrElse (_owner.BackdropMode <> BackdropModeEnum.None AndAlso _owner.BackdropMode <> BackdropModeEnum.Image) Then Return Nothing
@@ -14,7 +27,7 @@ Partial Public Class ThisIsYourWindow
         End Function
 
         Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
-            context.AtOffset(New Point(-_viewportOrigin.X, -_viewportOrigin.Y), Sub() _owner.RenderWindowDX12(context, _form, _viewportSize))
+            context.AtOffset(New Point(-_viewportOrigin.X, -_viewportOrigin.Y), Sub() _owner.RenderWindowDX12(context, _form, _viewportSize, layoutPrepared:=True))
         End Sub
     End Class
 
@@ -73,7 +86,8 @@ Partial Public Class ThisIsYourWindow
 
     Private Sub RenderWindowDX12(context As D3D12_PaintContext,
                                     targetForm As Form,
-                                    viewportSize As Size)
+                                    viewportSize As Size,
+                                    Optional layoutPrepared As Boolean = False)
         Dim s = 查找状态(targetForm)
         If context Is Nothing OrElse s Is Nothing Then Return
         ' 标题栏布局必须使用整窗的真实客户区尺寸，不能使用 overlay 自身的裁剪尺寸。
@@ -98,7 +112,7 @@ Partial Public Class ThisIsYourWindow
         captionCoverage.Inflate(2, 2)
         Dim drawCaption = context.IntersectsDirty(captionCoverage)
         If drawCaption Then
-            RecalculateButtonBounds(s)
+            If Not layoutPrepared Then RecalculateButtonBounds(s)
             If Not drewBackdrop AndAlso captionRect.Width > 0 AndAlso captionRect.Height > 0 Then
                 Dim capColor As Color = If(active, _标题栏背景颜色, _标题栏失焦背景颜色)
                 If capColor.A > 0 Then context.FillRectangle(captionRectF, capColor)

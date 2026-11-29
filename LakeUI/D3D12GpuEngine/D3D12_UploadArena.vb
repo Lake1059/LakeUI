@@ -20,6 +20,12 @@ Friend NotInheritable Class D3D12_UploadArena
         End Sub
     End Structure
 
+    Friend ReadOnly Property HasPages As Boolean
+        Get
+            Return pages.Count > 0
+        End Get
+    End Property
+
     Friend Sub Reset()
         pageIndex = 0
         cursor = 0
@@ -57,5 +63,6 @@ Friend NotInheritable Class D3D12_UploadArena
             page.Dispose()
         Next
         pages.Clear()
+        Reset()
     End Sub
 End Class

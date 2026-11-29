@@ -25,6 +25,12 @@ internal static partial class Program
                 return 0;
             }
 
+            if (args is ["--frame-recovery", var recoveryBackend])
+            {
+                FrameRecoveryTests.Run(recoveryBackend);
+                return 0;
+            }
+
             GlobalOptions.SetRenderBackendAsync(RenderBackend.Direct3D11).GetAwaiter().GetResult();
             UltraDetailListViewTests.Run();
             CheckModernPanelTransparentMode();

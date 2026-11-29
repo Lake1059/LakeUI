@@ -23,6 +23,9 @@ Friend NotInheritable Class D3D12_RectanglePipeline
     Private _rootSignature As ID3D12RootSignature
     Private _pipelineState As ID3D12PipelineState
     Private _disposed As Boolean
+    Private solidSignature As ID3D12RootSignature
+    Private solidPipeline As ID3D12PipelineState
+    Friend Const SolidBatchLimit As Integer = 7
 
     Friend Sub New(device As ID3D12Device, Optional targetFormat As Format = Format.B8G8R8A8_UNorm)
         Me.targetFormat = targetFormat
@@ -155,30 +158,95 @@ Friend NotInheritable Class D3D12_RectanglePipeline
                           linePoints As Vector4, lineJoin As Vector2)
         If _disposed Then Throw New ObjectDisposedException(NameOf(D3D12_RectanglePipeline))
         If commandList Is Nothing Then Throw New ArgumentNullException(NameOf(commandList))
-        commandList.SetGraphicsRootSignature(_rootSignature)
-        commandList.SetPipelineState(_pipelineState)
-        commandList.SetGraphicsRoot32BitConstants(0, New Single() {
-            startColor.R, startColor.G, startColor.B, startColor.A,
-            endColor.R, endColor.G, endColor.B, endColor.A,
-            gradientTop, gradientHeight,
-            shapeBounds.Left, shapeBounds.Top, shapeBounds.Width, shapeBounds.Height, cornerRadius,
-            strokeWidth, If(strokeMode, 1.0F, 0.0F), cornerMask, If(horizontal, 1.0F, 0.0F), maskRadius,
-            maskBox.Left, maskBox.Top, maskBox.Right, maskBox.Bottom, arc.X, arc.Y, arc.Z, arc.W, scale,
-            CSng(kind), linePoints.X, linePoints.Y, linePoints.Z, linePoints.W, lineJoin.X, lineJoin.Y
-        }, 0)
-        commandList.RSSetViewports(New Viewport() {New Viewport(0, 0, size.Width * scale, size.Height * scale, 0, 1)})
-        commandList.RSSetScissorRects(New Vortice.RawRect() {
-            New Vortice.RawRect(scissor.Left * scale, scissor.Top * scale, scissor.Right * scale, scissor.Bottom * scale)
-        })
-        commandList.OMSetRenderTargets(rtv, Nothing)
-        commandList.IASetPrimitiveTopology(Vortice.Direct3D.PrimitiveTopology.TriangleList)
-        commandList.IASetVertexBuffers(0, New VertexBufferView() {vertexBuffer})
+        Dim bindings = D3D12_DrawState.ForList(commandList)
+        bindings.Bind(_rootSignature, _pipelineState, Vortice.Direct3D.PrimitiveTopology.TriangleList,
+                      size.Width * scale, size.Height * scale,
+                      New Rectangle(scissor.X * scale, scissor.Y * scale, scissor.Width * scale, scissor.Height * scale), rtv)
+        Dim constants = bindings.ShapeConstants
+        constants(0) = startColor.R
+        constants(1) = startColor.G
+        constants(2) = startColor.B
+        constants(3) = startColor.A
+        constants(4) = endColor.R
+        constants(5) = endColor.G
+        constants(6) = endColor.B
+        constants(7) = endColor.A
+        constants(8) = gradientTop
+        constants(9) = gradientHeight
+        constants(10) = shapeBounds.Left
+        constants(11) = shapeBounds.Top
+        constants(12) = shapeBounds.Width
+        constants(13) = shapeBounds.Height
+        constants(14) = cornerRadius
+        constants(15) = strokeWidth
+        constants(16) = If(strokeMode, 1.0F, 0.0F)
+        constants(17) = cornerMask
+        constants(18) = If(horizontal, 1.0F, 0.0F)
+        constants(19) = maskRadius
+        constants(20) = maskBox.Left
+        constants(21) = maskBox.Top
+        constants(22) = maskBox.Right
+        constants(23) = maskBox.Bottom
+        constants(24) = arc.X
+        constants(25) = arc.Y
+        constants(26) = arc.Z
+        constants(27) = arc.W
+        constants(28) = scale
+        constants(29) = CSng(kind)
+        constants(30) = linePoints.X
+        constants(31) = linePoints.Y
+        constants(32) = linePoints.Z
+        constants(33) = linePoints.W
+        constants(34) = lineJoin.X
+        constants(35) = lineJoin.Y
+        commandList.SetGraphicsRoot32BitConstants(0, constants, 0)
+        bindings.BindVertices(vertexBuffer)
         commandList.DrawInstanced(CUInt(vertexCount), 1, 0, 0)
+    End Sub
+
+    Friend Sub RecordSolidBatch(list As ID3D12GraphicsCommandList, rtv As CpuDescriptorHandle, size As Size,
+                                scale As Integer, constants As Single(), count As Integer)
+        If solidPipeline Is Nothing Then CreateSolidPipeline()
+        Dim bindings = D3D12_DrawState.ForList(list)
+        bindings.Bind(solidSignature, solidPipeline, Vortice.Direct3D.PrimitiveTopology.TriangleStrip,
+                      size.Width * scale, size.Height * scale, New Rectangle(0, 0, size.Width * scale, size.Height * scale), rtv)
+        constants(0) = 2.0F / size.Width
+        constants(1) = -2.0F / size.Height
+        list.SetGraphicsRoot32BitConstants(0, constants, 0)
+        list.DrawInstanced(4UI, CUInt(count), 0, 0)
+    End Sub
+
+    Private Sub CreateSolidPipeline()
+        Dim description As New RootSignatureDescription(RootSignatureFlags.None,
+            {New RootParameter(New RootConstants(0, 0, 60), ShaderVisibility.Vertex)}, Array.Empty(Of StaticSamplerDescription)())
+        solidSignature = _device.CreateRootSignature(description, RootSignatureVersion.Version1)
+        Try
+            Dim pipelineDescription As New GraphicsPipelineStateDescription With {
+                .RootSignature = solidSignature,
+                .VertexShader = New ReadOnlyMemory(Of Byte)(D3D12ShaderCompiler.Load("SolidRectangles.vs")),
+                .PixelShader = New ReadOnlyMemory(Of Byte)(D3D12ShaderCompiler.Load("SolidRectangles.ps")),
+                .BlendState = BlendDescription.AlphaBlend,
+                .SampleMask = UInteger.MaxValue,
+                .RasterizerState = RasterizerDescription.CullNone,
+                .DepthStencilState = DepthStencilDescription.None,
+                .PrimitiveTopologyType = PrimitiveTopologyType.Triangle,
+                .RenderTargetFormats = New Format() {targetFormat},
+                .DepthStencilFormat = Format.Unknown,
+                .SampleDescription = New Vortice.DXGI.SampleDescription(1, 0)
+            }
+            solidPipeline = _device.CreateGraphicsPipelineState(Of ID3D12PipelineState)(pipelineDescription)
+        Catch
+            solidSignature.Dispose()
+            solidSignature = Nothing
+            Throw
+        End Try
     End Sub
 
     Public Sub Dispose() Implements IDisposable.Dispose
         If _disposed Then Return
         _disposed = True
+        solidPipeline?.Dispose()
+        solidSignature?.Dispose()
         unitQuad?.Dispose()
         _pipelineState?.Dispose()
         _pipelineState = Nothing

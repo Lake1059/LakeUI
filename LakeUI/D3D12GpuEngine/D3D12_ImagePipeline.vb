@@ -143,16 +143,45 @@ Friend NotInheritable Class D3D12_ImagePipeline
         If subpixel AndAlso subpixelState Is Nothing Then
             subpixelState = CreatePipelineState(targetFormat, subpixel:=True)
         End If
-        list.SetPipelineState(If(subpixel, subpixelState, state))
-        list.SetGraphicsRootSignature(signature)
-        list.SetDescriptorHeaps(heap)
-        list.SetGraphicsRootDescriptorTable(1, If(descriptor.Ptr = 0, heap.GetGPUDescriptorHandleForHeapStart(), descriptor))
-        list.SetGraphicsRoot32BitConstants(0, New Single() {dest.Left, dest.Top, dest.Right, dest.Bottom, surface.Width, surface.Height, opacity, radius, maskBounds.Left, maskBounds.Top, maskBounds.Right, maskBounds.Bottom, corners, sigma, stepX, stepY, uv.X, uv.Y, uv.Width, uv.Height, scale, resolve, If(encode, 1, 0), If(pointSample, 1, 0), If(linearTarget AndAlso sourceSrgb, 1, 0),
-                                                       If(glyphInk.HasValue, 1, 0), If(cubicSampling, 1, 0), 0, ink.R, ink.G, ink.B, ink.A}, 0)
-        list.RSSetViewport(New Viewport(0, 0, surface.Width * scale, surface.Height * scale, 0, 1))
-        list.RSSetScissorRect(New Vortice.RawRect(clip.Left * scale, clip.Top * scale, clip.Right * scale, clip.Bottom * scale))
-        list.OMSetRenderTargets(rtv, Nothing)
-        list.IASetPrimitiveTopology(Vortice.Direct3D.PrimitiveTopology.TriangleStrip)
+        Dim bindings = D3D12_DrawState.ForList(list)
+        bindings.Bind(signature, If(subpixel, subpixelState, state), Vortice.Direct3D.PrimitiveTopology.TriangleStrip,
+                      surface.Width * scale, surface.Height * scale,
+                      New Drawing.Rectangle(clip.X * scale, clip.Y * scale, clip.Width * scale, clip.Height * scale), rtv)
+        bindings.BindTexture(heap, If(descriptor.Ptr = 0, heap.GetGPUDescriptorHandleForHeapStart(), descriptor))
+        Dim constants = bindings.ImageConstants
+        constants(0) = dest.Left
+        constants(1) = dest.Top
+        constants(2) = dest.Right
+        constants(3) = dest.Bottom
+        constants(4) = surface.Width
+        constants(5) = surface.Height
+        constants(6) = opacity
+        constants(7) = radius
+        constants(8) = maskBounds.Left
+        constants(9) = maskBounds.Top
+        constants(10) = maskBounds.Right
+        constants(11) = maskBounds.Bottom
+        constants(12) = corners
+        constants(13) = sigma
+        constants(14) = stepX
+        constants(15) = stepY
+        constants(16) = uv.X
+        constants(17) = uv.Y
+        constants(18) = uv.Width
+        constants(19) = uv.Height
+        constants(20) = scale
+        constants(21) = resolve
+        constants(22) = If(encode, 1, 0)
+        constants(23) = If(pointSample, 1, 0)
+        constants(24) = If(linearTarget AndAlso sourceSrgb, 1, 0)
+        constants(25) = If(glyphInk.HasValue, 1, 0)
+        constants(26) = If(cubicSampling, 1, 0)
+        constants(27) = 0
+        constants(28) = ink.R
+        constants(29) = ink.G
+        constants(30) = ink.B
+        constants(31) = ink.A
+        list.SetGraphicsRoot32BitConstants(0, constants, 0)
         list.DrawInstanced(4, 1, 0, 0)
     End Sub
 

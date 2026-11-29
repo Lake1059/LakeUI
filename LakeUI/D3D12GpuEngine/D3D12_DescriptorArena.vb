@@ -11,6 +11,12 @@ Friend NotInheritable Class D3D12_DescriptorArena
     Private slotIndex As Integer
     Private descriptorIncrement As UInteger
 
+    Friend ReadOnly Property HasPages As Boolean
+        Get
+            Return pages.Count > 0
+        End Get
+    End Property
+
     Friend Sub Reset()
         For i = pages.Count - 1 To RetainedPages Step -1
             pages(i).Dispose()
@@ -41,5 +47,6 @@ Friend NotInheritable Class D3D12_DescriptorArena
             heap.Dispose()
         Next
         pages.Clear()
+        slotIndex = 0
     End Sub
 End Class

@@ -31,6 +31,7 @@ Friend NotInheritable Class D3D12_DeviceManager
     Private _fenceEvent As EventWaitHandle
     Private _generation As Integer
     Private _nextFenceValue As Long
+    Private _lastWaitRegistration As Long
     Private _disposed As Boolean
 
     Friend Sub New()
@@ -114,11 +115,119 @@ Friend NotInheritable Class D3D12_DeviceManager
         If _device IsNot Nothing Then _device.DeviceRemovedReason.CheckError()
     End Sub
 
+    Friend Shared ReadOnly FrameWait As TimeSpan = TimeSpan.FromMilliseconds(8)
+    Private submissionUncertain As Boolean
+    Private ReadOnly pendingLists As New List(Of ID3D12CommandList)(MaxInFlightCommandAllocators)
+    Private pendingFence As Long
+    Friend Interface IFenceUpload
+        ReadOnly Property UploadFence As Long
+        ReadOnly Property LastUploadUse As Long
+        Sub ReleaseIdleUploads()
+    End Interface
+
+    Private ReadOnly uploadsInFlight As New HashSet(Of IFenceUpload)()
+    Private uploadCleanupTimer As Global.System.Windows.Forms.Timer
+    Private ReadOnly submittedLists(0) As ID3D12CommandList
+    Private ReadOnly batchArrays(MaxInFlightCommandAllocators + 1)() As ID3D12CommandList
+
+    Friend ReadOnly Property RequiresRecovery As Boolean
+        Get
+            Return submissionUncertain OrElse IsDeviceRemoved
+        End Get
+    End Property
+
+    Friend Sub TrackUploads(frame As IFenceUpload)
+        uploadsInFlight.Add(frame)
+        If uploadCleanupTimer Is Nothing Then
+            uploadCleanupTimer = New Global.System.Windows.Forms.Timer With {.Interval = 250}
+            AddHandler uploadCleanupTimer.Tick, AddressOf ReleaseCompletedUploads
+        End If
+        If Not uploadCleanupTimer.Enabled Then uploadCleanupTimer.Start()
+    End Sub
+
+    Friend Sub UntrackUploads(frame As IFenceUpload)
+        uploadsInFlight.Remove(frame)
+        If uploadsInFlight.Count = 0 Then uploadCleanupTimer?.Stop()
+    End Sub
+
+    Private Sub ReleaseCompletedUploads(sender As Object, e As EventArgs)
+        If D3D_V5Presentation.IsRendering OrElse RequiresRecovery Then Return
+        Dim completed = _fence.CompletedValue
+        Dim now = Environment.TickCount64
+        uploadsInFlight.RemoveWhere(Function(frame)
+                                        If CULng(frame.UploadFence) > completed OrElse now - frame.LastUploadUse < 500 Then Return False
+                                        frame.ReleaseIdleUploads()
+                                        Return True
+                                    End Function)
+        If uploadsInFlight.Count = 0 Then uploadCleanupTimer.Stop()
+    End Sub
+
+    Friend Function Submit(commands As ID3D12GraphicsCommandList, Optional defer As Boolean = False) As Long
+        CheckDevice()
+        If defer Then
+            If pendingFence = 0 Then pendingFence = Interlocked.Increment(_nextFenceValue)
+            pendingLists.Add(commands)
+            Return pendingFence
+        End If
+        If pendingFence <> 0 Then
+            Dim combinedFence = pendingFence
+            pendingLists.Add(commands)
+            FlushSubmissions()
+            Return combinedFence
+        End If
+        Dim value = Interlocked.Increment(_nextFenceValue)
+        submittedLists(0) = commands
+        Try
+            ExecuteAndSignal(submittedLists, value)
+        Finally
+            submittedLists(0) = Nothing
+        End Try
+        Return value
+    End Function
+
+    Friend Sub BeforeListReset(list As ID3D12GraphicsCommandList)
+        If pendingLists.Contains(list) Then FlushSubmissions()
+    End Sub
+
+    Friend Sub FlushSubmissions()
+        If pendingFence = 0 Then Return
+        Dim count = pendingLists.Count
+        Dim commands = batchArrays(count)
+        If commands Is Nothing Then
+            commands = New ID3D12CommandList(count - 1) {}
+            batchArrays(count) = commands
+        End If
+        Try
+            pendingLists.CopyTo(commands)
+            ExecuteAndSignal(commands, pendingFence)
+        Finally
+            Array.Clear(commands)
+            pendingLists.Clear()
+            pendingFence = 0
+        End Try
+    End Sub
+
+    Private Sub ExecuteAndSignal(lists As ID3D12CommandList(), value As Long)
+        Try
+            _directQueue.ExecuteCommandLists(lists)
+            SignalFence(value)
+        Catch
+            ' A failed signal does not prove that the execution was rejected.
+            submissionUncertain = True
+            Throw
+        End Try
+    End Sub
+
+    Private Sub SignalFence(value As Long)
+        _directQueue.Signal(_fence, CULng(value)).CheckError()
+    End Sub
+
     Friend Function Signal() As Long
         EnsureCreated()
         CheckDevice()
+        FlushSubmissions()
         Dim value = Interlocked.Increment(_nextFenceValue)
-        _directQueue.Signal(_fence, CULng(value)).CheckError()
+        SignalFence(value)
         Return value
     End Function
 
@@ -126,12 +235,19 @@ Friend NotInheritable Class D3D12_DeviceManager
         EnsureCreated()
         CheckDevice()
         If value <= 0 OrElse _fence.CompletedValue >= CULng(value) Then Return True
-        _fence.SetEventOnCompletion(CULng(value), _fenceEvent.SafeWaitHandle.DangerousGetHandle())
+        If value = pendingFence Then FlushSubmissions()
+        If value <> _lastWaitRegistration Then
+            _fence.SetEventOnCompletion(CULng(value), _fenceEvent.SafeWaitHandle.DangerousGetHandle()).CheckError()
+            _lastWaitRegistration = value
+        End If
         Dim elapsed = Stopwatch.StartNew()
         While _fence.CompletedValue < CULng(value)
             Dim remaining = timeout - elapsed.Elapsed
             If remaining <= TimeSpan.Zero Then Return False
-            If Not _fenceEvent.WaitOne(remaining) Then Return False
+            If Not _fenceEvent.WaitOne(remaining) Then
+                CheckDevice()
+                Return _fence.CompletedValue >= CULng(value)
+            End If
             CheckDevice()
         End While
         CheckDevice()
@@ -173,7 +289,7 @@ Friend NotInheritable Class D3D12_DeviceManager
         End SyncLock
 
         Try
-            If Not WaitForFence(slot.LastFence, TimeSpan.FromSeconds(2)) Then Throw New TimeoutException("A shared DX12 command allocator is still in flight.")
+            If Not WaitForFence(slot.LastFence, FrameWait) Then Throw New TimeoutException("A shared DX12 command allocator is still in flight.")
             slot.Allocator.Reset()
             slot.LastFence = 0
             Return slot.Allocator
@@ -204,6 +320,12 @@ Friend NotInheritable Class D3D12_DeviceManager
             release()
             Return
         End If
+        Try
+            FlushSubmissions()
+        Catch ex As Exception
+            ' If submission became uncertain, the new fence below still protects the retirement.
+            System.Diagnostics.Trace.TraceWarning("DX12 retirement submission: {0}", ex.Message)
+        End Try
         Dim value = CULng(Interlocked.Increment(_nextFenceValue))
         Dim signaled = _directQueue.Signal(_fence, value).Success
         If (signaled AndAlso _fence.CompletedValue >= value) OrElse IsDeviceRemoved Then
@@ -250,7 +372,36 @@ Friend NotInheritable Class D3D12_DeviceManager
         Return images
     End Function
 
+    Friend ReadOnly Property NoiseTexture As ID3D12Resource
+        Get
+            Return sharedNoise
+        End Get
+    End Property
+
+    Private sharedNoise As ID3D12Resource
+
+    Friend Sub CacheSubmittedNoise(texture As ID3D12Resource)
+        If sharedNoise Is Nothing Then sharedNoise = texture.QueryInterface(Of ID3D12Resource)()
+    End Sub
+
+    Private backdropSourceKey As Object
+    Private backdropSource As ID3D12Resource
     Private sharedBackdropKey As Object
+
+    Friend Function AcquireBackdropSource(key As Object) As ID3D12Resource
+        If Not Equals(backdropSourceKey, key) Then Return Nothing
+        Return backdropSource?.QueryInterface(Of ID3D12Resource)()
+    End Function
+
+    Friend Sub CacheSubmittedBackdropSource(key As Object, texture As ID3D12Resource)
+        If key Is Nothing OrElse Equals(backdropSourceKey, key) Then Return
+        Const maxSourceBytes As Long = 32L * 1024 * 1024
+        If CLng(texture.Description.Width) * texture.Description.Height * 4L > maxSourceBytes Then Return
+        Dim replacement = texture.QueryInterface(Of ID3D12Resource)()
+        backdropSource?.Dispose()
+        backdropSource = replacement
+        backdropSourceKey = key
+    End Sub
     Private sharedBackdrop As ID3D12Resource
 
     Friend Function AcquireBackdrop(key As Object) As ID3D12Resource
@@ -269,7 +420,7 @@ Friend NotInheritable Class D3D12_DeviceManager
 
     Private Sub ReleaseResourcesNoLock()
         Dim retired As New List(Of IDisposable)()
-        For Each resource In New IDisposable() {floatShapes, floatImages, shapes, images, sharedBackdrop}
+        For Each resource In New IDisposable() {floatShapes, floatImages, shapes, images, sharedBackdrop, backdropSource, sharedNoise}
             If resource IsNot Nothing Then retired.Add(resource)
         Next
         SyncLock _allocatorPoolLock
@@ -294,6 +445,9 @@ Friend NotInheritable Class D3D12_DeviceManager
         images = Nothing
         sharedBackdrop = Nothing
         sharedBackdropKey = Nothing
+        backdropSource = Nothing
+        backdropSourceKey = Nothing
+        sharedNoise = Nothing
         _fenceEvent?.Dispose()
         _fenceEvent = Nothing
         _fence?.Dispose()
@@ -312,6 +466,8 @@ Friend NotInheritable Class D3D12_DeviceManager
         SyncLock _syncRoot
             If _disposed Then Return
             _disposed = True
+            uploadCleanupTimer?.Dispose()
+            uploadsInFlight.Clear()
             ReleaseResourcesNoLock()
         End SyncLock
         GC.SuppressFinalize(Me)

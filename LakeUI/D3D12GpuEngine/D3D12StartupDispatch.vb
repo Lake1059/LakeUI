@@ -1,559 +1,5 @@
-Imports System.Numerics
 Imports System.Runtime.CompilerServices
-Imports Vortice.Mathematics
-
-Public Interface ID3D12Renderable
-    Sub RenderGpu12(context As D3D12_PaintContext)
-End Interface
-
-Public NotInheritable Class D3D12_PaintContext
-    Private presenter As D3D12_CompositionPresenter
-
-    Private ReadOnly backgroundFrame As Long
-    Private ReadOnly completeFrame As Boolean
-    Private backdropClip As Rectangle
-
-    Friend Sub New(target As D3D12_CompositionPresenter)
-        presenter = target
-        backgroundFrame = D3D12_BackgroundDependencies.NextFrame()
-        backdropClip = target.OwnerControl.ClientRectangle
-        completeFrame = target.FrameClip = backdropClip
-    End Sub
-
-    Private origin As Point
-    Private opaqueRect As Rectangle
-
-    Friend Sub AtOffset(offset As Point, draw As Action)
-        Dim old = origin
-        origin.Offset(offset.X, offset.Y)
-        Try
-            draw()
-        Finally
-            origin = old
-        End Try
-    End Sub
-
-    Private Function Map(rect As RectangleF) As RectangleF
-        rect.Offset(origin.X, origin.Y)
-        Return rect
-    End Function
-
-    Public Sub FillRectangle(bounds As Rectangle, color As Drawing.Color)
-        If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        bounds.Offset(origin)
-        If color.A > 0 Then presenter.RenderRectangle(bounds, ToColor(color))
-        If color.A = 255 Then
-            Dim filled = Rectangle.Intersect(bounds, presenter.FrameClip)
-            If Not opaqueRect.Contains(filled) Then opaqueRect = filled
-        End If
-    End Sub
-
-    Public Sub FillRectangle(bounds As RectangleF, color As Drawing.Color)
-        FillRectangle(Rectangle.Round(bounds), color)
-    End Sub
-
-    Public Sub FillRoundedRectangle(bounds As RectangleF, radius As Single, color As Drawing.Color)
-        If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        If color.A = 0 Then Return
-        presenter.RenderRoundedRectangle(Map(bounds), radius, ToColor(color))
-    End Sub
-
-    Friend Sub FillShape(bounds As RectangleF, radius As Single, color As Drawing.Color, Optional last As Drawing.Color = Nothing,
-                         Optional direction As Orientation = Orientation.Horizontal, Optional reverse As Boolean = False,
-                         Optional gradient As RectangleF = Nothing, Optional maskRadius As Single = 0, Optional mask As RectangleF = Nothing)
-        If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        If last.IsEmpty OrElse last.A = 0 Then last = color
-        If last.A = 0 AndAlso color.A = 0 Then Return
-        If gradient.IsEmpty Then gradient = bounds
-        presenter.DrawShape(Rectangle.Round(Map(bounds)), radius, ToColor(If(reverse, last, color)), ToColor(If(reverse, color, last)),
-                            Map(gradient), direction = Orientation.Horizontal, maskRadius, Map(mask))
-    End Sub
-
-    Public Sub StrokeRoundedRectangle(bounds As RectangleF, radius As Single, color As Drawing.Color, width As Single)
-        If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        If width <= 0 OrElse color.A = 0 Then Return
-        presenter.RenderRoundedRectangle(Map(bounds), radius, ToColor(color), width)
-    End Sub
-
-    Public Sub DrawRectangle(bounds As RectangleF, color As Drawing.Color, width As Single)
-        StrokeRoundedRectangle(bounds, 0, color, width)
-    End Sub
-
-    Public Sub DrawLine(start As System.Numerics.Vector2, finish As System.Numerics.Vector2, color As Drawing.Color, width As Single)
-        DrawLineCore(start, finish, color, width, roundCaps:=False)
-    End Sub
-
-    Friend Sub DrawArc(area As RectangleF, width As Single, start As Single, sweep As Single, color As Drawing.Color,
-                       Optional last As Drawing.Color = Nothing, Optional fraction As Single = 1)
-        If last.IsEmpty Then last = color
-        presenter.DrawArc(Map(area), width, start, sweep, ToColor(color), ToColor(last), fraction)
-    End Sub
-
-    Friend Sub DrawHistory(points As System.Numerics.Vector2(), count As Integer, color As Drawing.Color, bottom As Single, width As Single)
-        If count < 2 OrElse color.A = 0 Then Return
-        Dim triangles((count - 1) * 6 - 1) As PointF
-        For i = 0 To count - 2
-            Dim a = points(i)
-            Dim b = points(i + 1)
-            Dim a2 As New System.Numerics.Vector2(a.X, bottom)
-            Dim b2 As New System.Numerics.Vector2(b.X, bottom)
-            If width > 0 Then
-                Dim delta = b - a
-                Dim side As New System.Numerics.Vector2(-delta.Y, delta.X)
-                side *= width / (2 * Math.Max(0.001F, delta.Length()))
-                a2 = a - side
-                b2 = b - side
-                a += side
-                b += side
-            End If
-            Dim k = i * 6
-            triangles(k) = New PointF(a.X + origin.X, a.Y + origin.Y)
-            triangles(k + 1) = New PointF(b.X + origin.X, b.Y + origin.Y)
-            triangles(k + 2) = New PointF(a2.X + origin.X, a2.Y + origin.Y)
-            triangles(k + 3) = triangles(k + 2)
-            triangles(k + 4) = triangles(k + 1)
-            triangles(k + 5) = New PointF(b2.X + origin.X, b2.Y + origin.Y)
-        Next
-        presenter.DrawTriangles(triangles, ToColor(color))
-    End Sub
-
-    Friend Sub FillRoundedTriangle(vertices As System.Numerics.Vector2(), radius As Single, color As Drawing.Color)
-        If color.A = 0 Then Return
-        Dim points As New List(Of PointF)()
-        For i = 0 To 2
-            Dim vertex = vertices(i)
-            Dim before = vertices((i + 2) Mod 3) - vertex
-            Dim after = vertices((i + 1) Mod 3) - vertex
-            If before.LengthSquared() < 0.0001F OrElse after.LengthSquared() < 0.0001F Then Return
-            If radius <= 0 Then
-                points.Add(New PointF(vertex.X + origin.X, vertex.Y + origin.Y))
-                Continue For
-            End If
-            Dim incoming = vertex + System.Numerics.Vector2.Normalize(before) * Math.Min(radius, before.Length() / 2)
-            Dim outgoing = vertex + System.Numerics.Vector2.Normalize(after) * Math.Min(radius, after.Length() / 2)
-            Dim segments = Math.Clamp(CInt(Math.Ceiling(Math.Sqrt(radius * 2))), 2, 32)
-            For j = 0 To segments
-                Dim t = j / CSng(segments)
-                Dim v = incoming * ((1 - t) * (1 - t)) + vertex * (2 * t * (1 - t)) + outgoing * (t * t)
-                points.Add(New PointF(v.X + origin.X, v.Y + origin.Y))
-            Next
-        Next
-        presenter.RenderPolygon(points.ToArray(), ToColor(color))
-    End Sub
-
-    Friend Sub DrawRoundLine(a As System.Numerics.Vector2, b As System.Numerics.Vector2, color As Drawing.Color, width As Single)
-        DrawLineCore(a, b, color, width, roundCaps:=True)
-    End Sub
-
-    Friend Sub DrawJoinedRoundLines(start As Vector2, joint As Vector2, finish As Vector2, color As Drawing.Color, width As Single)
-        If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        If color.A = 0 OrElse width <= 0 Then Return
-        Dim offset As New Vector2(origin.X, origin.Y)
-        presenter.RenderJoinedRoundLines(start + offset, joint + offset, finish + offset, width, ToColor(color))
-    End Sub
-
-    Friend Sub DrawAnimatedCheckMark(bounds As RectangleF, inset As Single, progress As Single, color As Drawing.Color, width As Single)
-        If color.A = 0 OrElse width <= 0 Then Return
-        Dim start As New Vector2(bounds.Left + inset, bounds.Top + bounds.Height * 0.5F)
-        Dim joint As New Vector2(bounds.Left + bounds.Width * 0.4F, bounds.Bottom - inset)
-        Dim finish As New Vector2(bounds.Right - inset, bounds.Top + inset)
-        Dim firstLength = Vector2.Distance(start, joint)
-        Dim lastLength = Vector2.Distance(joint, finish)
-        Dim length = firstLength + lastLength
-        If length < 0.01F Then Return
-
-        Dim visibleLength = length * progress
-        If visibleLength <= firstLength Then
-            DrawRoundLine(start, Vector2.Lerp(start, joint, If(firstLength > 0, visibleLength / firstLength, 0.0F)), color, width)
-        Else
-            Dim fraction = If(lastLength > 0, (visibleLength - firstLength) / lastLength, 0.0F)
-            DrawJoinedRoundLines(start, joint, Vector2.Lerp(joint, finish, fraction), color, width)
-        End If
-    End Sub
-
-    Private Sub DrawLineCore(start As Vector2, finish As Vector2, color As Drawing.Color, width As Single, roundCaps As Boolean)
-        If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        If width <= 0 OrElse color.A = 0 Then Return
-        Dim offset As New System.Numerics.Vector2(origin.X, origin.Y)
-        presenter.RenderLine(start + offset, finish + offset, width, ToColor(color), roundCaps)
-    End Sub
-
-    Public Sub FillEllipse(bounds As RectangleF, color As Drawing.Color)
-        If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        If color.A > 0 Then presenter.RenderEllipse(Map(bounds), ToColor(color), 0)
-    End Sub
-
-    Public Sub StrokeEllipse(bounds As RectangleF, color As Drawing.Color, width As Single)
-        If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        If color.A = 0 OrElse width <= 0 Then Return
-        presenter.RenderEllipse(Map(bounds), ToColor(color), width)
-    End Sub
-
-    Private Function ToColor(color As Drawing.Color) As Color4
-        Dim value = D3D_HdrOutput.MapColor4(color)
-        If Not presenter.FloatTarget Then Return value
-        Return New Color4(DecodeSrgb(value.R), DecodeSrgb(value.G), DecodeSrgb(value.B), value.A)
-    End Function
-
-    Private Shared Function DecodeSrgb(value As Single) As Single
-        If value <= 0.04045F Then Return value / 12.92F
-        Return MathF.Pow((value + 0.055F) / 1.055F, 2.4F)
-    End Function
-
-    Public Function PushClip(bounds As RectangleF) As IDisposable
-        If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        Return New ClipScope(Me, Rectangle.Round(Map(bounds)))
-    End Function
-
-    Friend ReadOnly Property DirtyRectangle As Rectangle
-        Get
-            Dim clip = presenter.FrameClip
-            clip.Offset(-origin.X, -origin.Y)
-            Return clip
-        End Get
-    End Property
-
-    Friend Function IntersectsDirty(bounds As RectangleF) As Boolean
-        Return bounds.IntersectsWith(DirtyRectangle)
-    End Function
-
-    Private NotInheritable Class ClipScope
-        Implements IDisposable
-        Private target As D3D12_PaintContext
-        Private ReadOnly previous As Rectangle
-        Private ReadOnly previousBackdrop As Rectangle
-        Friend Sub New(context As D3D12_PaintContext, bounds As Rectangle)
-            target = context
-            previous = target.presenter.FrameClip
-            previousBackdrop = target.backdropClip
-            target.presenter.FrameClip = Rectangle.Intersect(previous, bounds)
-            target.backdropClip = Rectangle.Intersect(previousBackdrop, bounds)
-        End Sub
-        Public Sub Dispose() Implements IDisposable.Dispose
-            If target Is Nothing Then Return
-            target.presenter.FrameClip = previous
-            target.backdropClip = previousBackdrop
-            target = Nothing
-        End Sub
-    End Class
-
-    Friend Sub DrawPanelShape(area As RectangleF, radius As Single, stroke As Single, corners As Integer, color As Drawing.Color)
-        If color.A = 0 Then Return
-        If stroke > 0 Then
-            area.Inflate(stroke / 2, stroke / 2)
-            radius += stroke / 2
-        End If
-        presenter.RenderPanelShape(Rectangle.Round(Map(area)), ToColor(color), radius, stroke, corners)
-    End Sub
-
-    Public Sub DrawImage(image As Image, destination As RectangleF)
-        DrawMaskedImage(image, destination, Nothing, 0, 0)
-    End Sub
-
-    Friend Sub DrawCubicImage(image As Image, destination As RectangleF)
-        If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        If image Is Nothing Then Return
-        Dim bounds = Map(destination)
-        If bounds.Width <= 0 OrElse bounds.Height <= 0 OrElse Not bounds.IntersectsWith(presenter.FrameClip) Then Return
-        Dim width = image.Width
-        Dim height = image.Height
-        Dim resize = width <> bounds.Width * presenter.SampleScale OrElse height <> bounds.Height * presenter.SampleScale
-        presenter.DrawLinearTile(width, height, Function() DecodeImage(image), bounds, Nothing, False, Nothing,
-                                 Vortice.DXGI.Format.B8G8R8A8_UNorm, cubicSampling:=resize)
-    End Sub
-
-    Private Shared ReadOnly immutableImageKeys As New ConditionalWeakTable(Of Image, Object)()
-
-    ' For decoder-owned images whose contents do not change during their lifetime.
-    Friend Sub DrawImmutableImage(image As Image, destination As RectangleF)
-        Dim key = (immutableImageKeys.GetValue(image, Function(source) New Object()), D3D_HdrOutput.ImageRevision)
-        presenter.DrawLinearTile(image.Width, image.Height, Function() DecodeImage(image), Map(destination), Nothing, False, key,
-                                 Vortice.DXGI.Format.B8G8R8A8_UNorm)
-    End Sub
-
-    Friend Sub DrawMaskedImage(image As Image, destination As RectangleF, mask As RectangleF, radius As Single, corners As Integer)
-        If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        If image Is Nothing OrElse destination.Width <= 0 OrElse destination.Height <= 0 Then Return
-        Dim mappedDestination = Map(destination)
-        If Not mappedDestination.IntersectsWith(presenter.FrameClip) Then Return
-        presenter.DrawPremultipliedImage(image.Width, image.Height, DecodeImage(image), mappedDestination, 1, Map(mask), radius, corners)
-    End Sub
-
-    Friend Shared Function DecodeImage(image As Image) As Byte()
-        Using bitmap As New Bitmap(image.Width, image.Height, Imaging.PixelFormat.Format32bppPArgb)
-            Using graphics = Drawing.Graphics.FromImage(bitmap)
-                graphics.CompositingMode = Drawing2D.CompositingMode.SourceCopy
-                graphics.DrawImage(image, New Rectangle(0, 0, bitmap.Width, bitmap.Height), 0, 0, image.Width, image.Height, GraphicsUnit.Pixel)
-            End Using
-            D3D_HdrOutput.MapBitmapForImageUpload(bitmap)
-            Dim data = bitmap.LockBits(New Rectangle(0, 0, bitmap.Width, bitmap.Height), Imaging.ImageLockMode.ReadOnly, Imaging.PixelFormat.Format32bppPArgb)
-            Dim bytes(bitmap.Width * bitmap.Height * 4 - 1) As Byte
-            Try
-                For y = 0 To bitmap.Height - 1
-                    Runtime.InteropServices.Marshal.Copy(data.Scan0 + y * data.Stride, bytes, y * bitmap.Width * 4, bitmap.Width * 4)
-                Next
-            Finally
-                bitmap.UnlockBits(data)
-            End Try
-            Return bytes
-        End Using
-    End Function
-
-    Friend Sub DrawBlurredBackdrop(image As Image, bounds As RectangleF, radius As Integer, passes As Integer, downsample As Integer)
-        If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        presenter.DrawBlurredBackdrop(image, Map(bounds), radius, passes, downsample)
-    End Sub
-
-    Friend Sub DrawNoise(bounds As RectangleF, scale As Single, opacity As Byte)
-        presenter.DrawNoise(Map(bounds), scale, opacity)
-    End Sub
-
-    Public Sub DrawPremultipliedImage(width As Integer, height As Integer, pixels As Byte(), dest As RectangleF, Optional opacity As Single = 1.0F)
-        If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        presenter.DrawPremultipliedImage(width, height, pixels, Map(dest), opacity)
-    End Sub
-
-    Friend Sub DrawGlyphCoverage(width As Integer, height As Integer, pixels As Byte(), dest As RectangleF, ink As Color4, Optional subpixel As Boolean = False)
-        presenter.DrawGlyphCoverage(width, height, pixels, Map(dest), ink, subpixel)
-    End Sub
-
-    ''' <summary>Draws tightly packed premultiplied RGBA16F scRGB pixels from the given normalized source rectangle.</summary>
-    Public Sub DrawLinearImage(width As Integer, height As Integer, pixels As Byte(), dest As RectangleF,
-                               Optional sourceUV As RectangleF = Nothing, Optional nearest As Boolean = False)
-        DrawLinearTile(width, height, Function() pixels, dest, sourceUV, nearest, Nothing)
-    End Sub
-
-    Friend Sub DrawLinearTile(width As Integer, height As Integer, getPixels As Func(Of Byte()), dest As RectangleF,
-                              uv As RectangleF, nearest As Boolean, key As Object)
-        If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        presenter.DrawLinearTile(width, height, getPixels, Map(dest), uv, nearest, key)
-    End Sub
-
-    Friend Sub FillCoverageMask(bounds As Rectangle, color As Drawing.Color, key As Object, rasterize As Func(Of Integer, Byte()))
-        If color.A = 0 OrElse bounds.Width <= 0 OrElse bounds.Height <= 0 Then Return
-        bounds.Offset(origin)
-        If Not bounds.IntersectsWith(presenter.FrameClip) Then Return
-        Dim scale = presenter.SampleScale
-        Dim ink = ToColor(color)
-        presenter.DrawGlyphBatch(key, ink,
-                                 Sub() presenter.DrawGlyphCoverage(bounds.Width * scale, bounds.Height * scale, rasterize(scale), bounds, ink),
-                                 bounds.Location)
-    End Sub
-
-    Public Sub DrawText(text As String, font As Font, color As Drawing.Color, bounds As RectangleF, dpiScale As Single,
-                        Optional alignment As Vortice.DirectWrite.TextAlignment = Vortice.DirectWrite.TextAlignment.Leading,
-                        Optional vertical As Vortice.DirectWrite.ParagraphAlignment = Vortice.DirectWrite.ParagraphAlignment.Near,
-                        Optional wordWrap As Boolean = False, Optional trim As Boolean = False)
-        If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        If String.IsNullOrEmpty(text) OrElse bounds.Width <= 0 OrElse bounds.Height <= 0 OrElse color.A = 0 Then Return
-        ' Component coverage is valid only where this paint has established opaque pixels.
-        Dim subpixel = GlobalOptions.GlobalTextQuality = GlobalOptions.TextQualityMode.ClearType AndAlso
-            presenter.SampleScale = 1 AndAlso Not presenter.FloatTarget AndAlso
-            opaqueRect.Contains(Rectangle.Intersect(Rectangle.Round(Map(bounds)), presenter.FrameClip))
-        ' An integral translation keeps the same raster phase after a layout or scroll change.
-        Dim placement As New Point(CInt(Math.Floor(bounds.X)), CInt(Math.Floor(bounds.Y)))
-        Dim rasterBounds As New RectangleF(bounds.X - placement.X, bounds.Y - placement.Y, bounds.Width, bounds.Height)
-        Dim key = (text, font.Name, font.SizeInPoints, font.Style, rasterBounds, dpiScale, subpixel, alignment, vertical, wordWrap, trim, TextQualityKey())
-        Using PushClip(bounds)
-            If presenter.FrameClip.Width <= 0 OrElse presenter.FrameClip.Height <= 0 Then Return
-            Dim offset As New Point(origin.X + placement.X, origin.Y + placement.Y)
-            presenter.DrawGlyphBatch(key, ToColor(color), Sub() RasterizeText(text, font, color, bounds, dpiScale, alignment, vertical, wordWrap, trim:=trim, subpixel:=subpixel), offset)
-        End Using
-    End Sub
-
-    Friend Sub DrawTransformedText(text As String, font As Font, color As Drawing.Color, bounds As RectangleF, dpiScale As Single,
-                                   transform As System.Numerics.Matrix3x2)
-        If String.IsNullOrEmpty(text) OrElse font Is Nothing OrElse color.A = 0 OrElse bounds.Width <= 0 OrElse bounds.Height <= 0 Then Return
-        Dim key = (text, font.Name, font.SizeInPoints, font.Style, bounds, origin, dpiScale, transform, D3D_HdrOutput.VectorColorRevision, TextQualityKey())
-        presenter.DrawGlyphBatch(key, ToColor(color), Sub() RasterizeText(text, font, color, bounds, dpiScale,
-                       Vortice.DirectWrite.TextAlignment.Center, Vortice.DirectWrite.ParagraphAlignment.Center, False, transform))
-    End Sub
-
-    Friend Sub DrawTextLayout(layout As Vortice.DirectWrite.IDWriteTextLayout, color As Drawing.Color, location As System.Numerics.Vector2)
-        If layout Is Nothing OrElse color.A = 0 Then Return
-        Using renderer As New D3D12_GlyphRenderer(Me, ToColor(color), Nothing, presenter.SampleScale)
-            layout.Draw(renderer, location.X, location.Y)
-        End Using
-    End Sub
-
-    Friend Sub FillPolygon(points As PointF(), color As Drawing.Color)
-        If color.A = 0 Then Return
-        Dim translated = points.Select(Function(p) New PointF(p.X + origin.X, p.Y + origin.Y)).ToArray()
-        presenter.RenderPolygon(translated, ToColor(color))
-    End Sub
-
-    Private Shared Function TextQualityKey() As (GlobalOptions.TextQualityMode, Vortice.DirectWrite.RenderingMode, Vortice.DirectWrite.GridFitMode)
-        Return (GlobalOptions.GlobalTextQuality, GlobalOptions.OutlineText.RenderingMode, GlobalOptions.OutlineText.GridFitMode)
-    End Function
-
-    Private Sub RasterizeText(text As String, font As Font, color As Drawing.Color, bounds As RectangleF, dpiScale As Single,
-                              alignment As Vortice.DirectWrite.TextAlignment, vertical As Vortice.DirectWrite.ParagraphAlignment, wordWrap As Boolean,
-                              Optional transform As System.Numerics.Matrix3x2? = Nothing, Optional trim As Boolean = False, Optional subpixel As Boolean = False)
-        Dim dw = D3D_D2DInterop.GetDWriteFactory()
-        Using format = D3D_TextMeasureHelper.CreateDWriteTextFormat(font, dpiScale),
-              layout = dw.CreateTextLayout(text, format, bounds.Width, bounds.Height),
-              renderer As New D3D12_GlyphRenderer(Me, ToColor(color), transform, presenter.SampleScale, subpixel)
-            layout.WordWrapping = If(wordWrap, Vortice.DirectWrite.WordWrapping.Wrap, Vortice.DirectWrite.WordWrapping.NoWrap)
-            layout.TextAlignment = alignment
-            layout.ParagraphAlignment = vertical
-            If trim Then
-                Dim options As New Vortice.DirectWrite.Trimming With {.Granularity = Vortice.DirectWrite.TrimmingGranularity.Character}
-                Using sign = dw.CreateEllipsisTrimmingSign(format)
-                    layout.SetTrimming(options, sign)
-                End Using
-            End If
-            layout.Draw(renderer, bounds.Left, bounds.Top)
-        End Using
-    End Sub
-
-    Public Function DrawBackgroundSource(source As Control, clip As Drawing.Rectangle) As Boolean
-        If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        Dim owner = presenter.OwnerControl
-        If clip.Width <= 0 OrElse clip.Height <= 0 Then clip = owner.ClientRectangle
-        clip.Offset(origin)
-        clip = Rectangle.Intersect(clip, backdropClip)
-        If clip.Width <= 0 OrElse clip.Height <= 0 Then Return False
-
-        ' A native-transparent panel contributes no pixels. Walk out to the first surface
-        ' just as the automatic path does, but keep watching the original source's topology.
-        Dim resolved = source
-        Dim forwarders As HashSet(Of Control) = Nothing
-        While resolved IsNot Nothing AndAlso Not resolved.IsDisposed AndAlso resolved IsNot owner AndAlso
-              TryCast(resolved, D3D_INativeTransparentPresentationSource)?.UseNativeTransparentPresentation = True
-            If forwarders Is Nothing Then forwarders = New HashSet(Of Control)()
-            If Not forwarders.Add(resolved) Then
-                resolved = Nothing
-                Exit While
-            End If
-            WatchSource(resolved)
-            Dim nextSource As Control = Nothing
-            Dim provider = TryCast(resolved, D3D_IBackgroundSourceProvider)
-            If provider IsNot Nothing AndAlso provider.TryGetBackgroundSource(nextSource) AndAlso nextSource IsNot Nothing AndAlso Not nextSource.IsDisposed Then
-                resolved = nextSource
-            Else
-                resolved = resolved.Parent
-                While resolved IsNot Nothing AndAlso Not D3D12_BackgroundDependencies.IsSurfaceSource(resolved)
-                    Dim transparent = TryCast(resolved, D3D_INativeTransparentPresentationSource)
-                    If transparent IsNot Nothing AndAlso Not resolved.IsDisposed Then Exit While
-                    resolved = resolved.Parent
-                End While
-            End If
-        End While
-        Dim covered = DrawBackdrop(resolved, clip, explicitSource:=True)
-        If Not covered.IsEmpty Then Return True
-        Return DrawInherited(clip, owner.Parent, resolved, fillOwnerColor:=True)
-    End Function
-
-    Friend Sub DrawInheritedBackdrop()
-        Dim owner = presenter.OwnerControl
-        DrawInherited(backdropClip, owner.Parent, Nothing, fillOwnerColor:=False)
-    End Sub
-
-    Private Function DrawInherited(clip As Rectangle, ancestor As Control, skip As Control, fillOwnerColor As Boolean) As Boolean
-        While ancestor IsNot Nothing
-            If ancestor IsNot skip Then
-                Dim covered = DrawBackdrop(ancestor, clip, explicitSource:=False)
-                If Not covered.IsEmpty Then
-                    DrawUncovered(clip, covered, ancestor.Parent, skip, fillOwnerColor)
-                    Return True
-                End If
-            End If
-            ancestor = ancestor.Parent
-        End While
-        If Not fillOwnerColor OrElse presenter.OwnerControl.BackColor.A = 0 Then Return False
-        clip.Offset(-origin.X, -origin.Y)
-        FillRectangle(clip, presenter.OwnerControl.BackColor)
-        Return True
-    End Function
-
-    Private Function DrawUncovered(clip As Rectangle, covered As Rectangle, ancestor As Control, skip As Control, fillOwnerColor As Boolean) As Boolean
-        If covered.IsEmpty Then Return DrawInherited(clip, ancestor, skip, fillOwnerColor)
-        If clip = covered Then Return False
-        ' Fill only the remainder, not the area already composited with the explicit surface.
-        DrawInheritedPart(Rectangle.FromLTRB(clip.Left, clip.Top, clip.Right, covered.Top), ancestor, skip, fillOwnerColor)
-        DrawInheritedPart(Rectangle.FromLTRB(clip.Left, covered.Bottom, clip.Right, clip.Bottom), ancestor, skip, fillOwnerColor)
-        DrawInheritedPart(Rectangle.FromLTRB(clip.Left, covered.Top, covered.Left, covered.Bottom), ancestor, skip, fillOwnerColor)
-        DrawInheritedPart(Rectangle.FromLTRB(covered.Right, covered.Top, clip.Right, covered.Bottom), ancestor, skip, fillOwnerColor)
-        Return True
-    End Function
-
-    Private Sub DrawInheritedPart(clip As Rectangle, ancestor As Control, skip As Control, fillOwnerColor As Boolean)
-        If clip.Width > 0 AndAlso clip.Height > 0 Then DrawInherited(clip, ancestor, skip, fillOwnerColor)
-    End Sub
-
-    Private Sub WatchSource(source As Control)
-        D3D12_BackgroundDependencies.Sample(presenter.OwnerControl, source, backgroundFrame, Rectangle.Empty, Nothing, completeFrame)
-    End Sub
-
-    Private Function DrawBackdrop(source As Control, clip As Rectangle, explicitSource As Boolean) As Rectangle
-        Dim owner = presenter.OwnerControl
-        If source Is Nothing OrElse source Is owner OrElse source.IsDisposed Then Return Rectangle.Empty
-        If Not D3D12_BackgroundDependencies.IsSurfaceSource(source) Then
-            If TypeOf source Is D3D_INativeTransparentPresentationSource Then WatchSource(source)
-            Return Rectangle.Empty
-        End If
-        If Not D3D12_BackgroundDependencies.Accept(owner, source) Then Return Rectangle.Empty
-        If Not source.IsHandleCreated Then
-            WatchSource(source)
-            Return Rectangle.Empty
-        End If
-        Dim offset = owner.PointToClient(source.PointToScreen(Point.Empty))
-        Dim mapped = Rectangle.Intersect(clip, New Rectangle(offset, source.ClientSize))
-        Dim form = TryCast(source, Form)
-        If form IsNot Nothing AndAlso Not explicitSource AndAlso TypeOf owner Is ThisIsYourWindow.ChromeOverlayControl Then Return Rectangle.Empty
-        If mapped.Width <= 0 OrElse mapped.Height <= 0 Then
-            WatchSource(source)
-            Return Rectangle.Empty
-        End If
-        Dim region = mapped
-        region.Offset(-offset.X, -offset.Y)
-        D3D12_BackgroundDependencies.Sample(owner, source, backgroundFrame, region, offset, completeFrame)
-
-        Dim sourcePresenter = D3D12StartupDispatch.FindPresenter(source)
-        Dim caption = form IsNot Nothing AndAlso ThisIsYourWindow.UsesCaptionBackdrop12(form, owner)
-        If form IsNot Nothing AndAlso (caption OrElse Not D3D_V5Presentation.IsV5Control(form) OrElse Not TypeOf form Is ID3D12Renderable) Then
-            DrawExplicitFallback(source, clip, mapped, explicitSource)
-            If mapped.IntersectsWith(presenter.FrameClip) Then
-                Dim local = mapped
-                local.Offset(-origin.X, -origin.Y)
-                Using PushClip(local)
-                    If explicitSource OrElse caption Then
-                        ThisIsYourWindow.DrawFormSurface12(Me, form, New Point(offset.X - origin.X, offset.Y - origin.Y))
-                    ElseIf Not ThisIsYourWindow.DrawFormBackdrop12(Me, form, owner, New Point(offset.X - origin.X, offset.Y - origin.Y)) Then
-                        FillRectangle(local, form.BackColor)
-                    End If
-                End Using
-            End If
-            Return mapped
-        End If
-        If sourcePresenter?.RetainedContent Is Nothing OrElse Not sourcePresenter.PendingDamage.IsEmpty OrElse Not sourcePresenter.MatchesOwner() Then
-            ' The dependency is recorded before requesting this producer. A producer
-            ' in another branch can finish later in the current or next batch.
-            D3D_V5Presentation.RequestRenderBatched(source, markSurfaceDirty:=False)
-        End If
-        If sourcePresenter?.RetainedContent Is Nothing OrElse sourcePresenter.BufferSize.Width <> source.ClientSize.Width OrElse
-           sourcePresenter.BufferSize.Height <> source.ClientSize.Height Then
-            Return Rectangle.Empty
-        End If
-        DrawExplicitFallback(source, clip, mapped, explicitSource)
-        If mapped.IntersectsWith(presenter.FrameClip) Then
-            presenter.DrawSource(sourcePresenter, New Rectangle(offset, source.ClientSize), mapped)
-        End If
-        Return mapped
-    End Function
-
-    Private Sub DrawExplicitFallback(source As Control, clip As Rectangle, mapped As Rectangle, explicitSource As Boolean)
-        If Not explicitSource OrElse mapped = clip Then Return
-        ' Lay down the fallback first so premultiplied pixels on the explicit surface
-        ' also blend correctly where a partially overlapping source is translucent.
-        DrawInherited(clip, presenter.OwnerControl.Parent, source, fillOwnerColor:=True)
-    End Sub
-
-    Friend Sub EndFrame(success As Boolean)
-        If success Then D3D12_BackgroundDependencies.EndFrame(presenter.OwnerControl, backgroundFrame, completeFrame)
-        presenter = Nothing
-    End Sub
-End Class
+Imports System.Diagnostics
 
 Friend Module D3D12StartupDispatch
     Private group As D3D12_DeviceManager
@@ -566,6 +12,39 @@ Friend Module D3D12StartupDispatch
     Private Const ParkedBudget As Long = 48L * 1024 * 1024
     Private parkedBytes As Long
     Private batchDepth As Integer
+    Private ReadOnly startupValidatedHosts As New HashSet(Of Form)()
+
+    Private ReadOnly pendingAtlases As New HashSet(Of D3D12_WindowAtlas)()
+    Private ReadOnly atlasRetries As New Dictionary(Of D3D12_WindowAtlas, RetryState)()
+    Private ReadOnly ownerRetries As New Dictionary(Of Control, RetryState)()
+    Private retryTimer As Timer
+    Private flushingAtlases As Boolean
+    Private renderingOwner As Control
+    Private releaseRenderingOwner As Boolean
+
+    Private Structure RetryState
+        Public Attempts As Integer
+        Public Errors As Integer
+        Public Due As Long
+    End Structure
+
+    Friend ReadOnly Property IsBatchActive As Boolean
+        Get
+            Return batchDepth > 0 OrElse flushingAtlases
+        End Get
+    End Property
+
+    Friend ReadOnly Property IsRecordingBatch As Boolean
+        Get
+            Return batchDepth > 0
+        End Get
+    End Property
+
+    Friend ReadOnly Property IsPublishing As Boolean
+        Get
+            Return flushingAtlases
+        End Get
+    End Property
 
     Friend Sub BeginBatch()
         batchDepth += 1
@@ -573,21 +52,142 @@ Friend Module D3D12StartupDispatch
 
     Friend Sub EndBatch()
         batchDepth -= 1
-        If batchDepth <> 0 OrElse RenderBackendStartup.Failure IsNot Nothing Then Return
+        If batchDepth = 0 Then
+            startupValidatedHosts.Clear()
+            FlushAtlases()
+            If recovering OrElse RenderBackendStartup.Failure IsNot Nothing Then Return
+            Try
+                ' If every atlas was deferred, still execute producers for background consumers.
+                group?.FlushSubmissions()
+            Catch ex As Exception
+                If Not ScheduleDeviceRecovery(ex) Then ReportStartupFailure(ex)
+            End Try
+        End If
+    End Sub
+
+    Friend Sub QueueAtlas(atlas As D3D12_WindowAtlas)
+        pendingAtlases.Add(atlas)
+    End Sub
+
+    Private Sub FlushAtlases()
+        If flushingAtlases OrElse recovering OrElse pendingAtlases.Count = 0 OrElse RenderBackendStartup.Failure IsNot Nothing Then Return
+        flushingAtlases = True
         Try
-            For Each atlas In atlases.Values.ToArray()
-                atlas.Flush()
+            For Each atlas In pendingAtlases.ToArray()
+                If IsWaiting(atlasRetries, atlas) Then Continue For
+                Try
+                    Dim state As RetryState
+                    If atlasRetries.TryGetValue(atlas, state) AndAlso state.Errors >= 3 Then
+                        If Not atlas.TryRebuildPresentation() Then
+                            BackOff(atlasRetries, atlas, Nothing, preserveErrors:=True)
+                            Continue For
+                        End If
+                        state.Errors = 0
+                        atlasRetries(atlas) = state
+                    End If
+                    If atlas.Flush() Then
+                        If Not atlas.HasPendingPublication Then pendingAtlases.Remove(atlas)
+                        atlasRetries.Remove(atlas)
+                    Else
+                        BackOff(atlasRetries, atlas, Nothing)
+                    End If
+                Catch ex As Exception
+                    If ScheduleDeviceRecovery(ex) Then Exit For
+                    If ReportStartupFailure(ex) Then Exit For
+                    BackOff(atlasRetries, atlas, ex)
+                End Try
             Next
-        Catch ex As Exception
-            If Not ScheduleDeviceRecovery(ex) Then RenderBackendStartup.Failed(ex)
+        Finally
+            flushingAtlases = False
         End Try
     End Sub
+
+    Private Function IsWaiting(Of T)(retries As Dictionary(Of T, RetryState), item As T) As Boolean
+        Dim state As RetryState
+        Return Not RenderBackendSwitching.InTransition AndAlso retries.TryGetValue(item, state) AndAlso state.Due > Environment.TickCount64
+    End Function
+
+    Private Sub BackOff(Of T)(retries As Dictionary(Of T, RetryState), item As T, failure As Exception,
+                             Optional preserveErrors As Boolean = False)
+        Dim state As RetryState
+        retries.TryGetValue(item, state)
+        If failure IsNot Nothing Then
+            If state.Errors = 0 Then Trace.TraceWarning("DX12 frame retry: {0}", failure)
+            state.Errors = Math.Min(state.Errors + 1, 3)
+        ElseIf Not preserveErrors Then
+            state.Errors = 0
+        End If
+        state.Due = Environment.TickCount64 + (16 << Math.Min(state.Attempts, 6))
+        state.Attempts = Math.Min(state.Attempts + 1, 7)
+        retries(item) = state
+        ArmRetryTimer()
+    End Sub
+
+    Private Sub ArmRetryTimer()
+        If retryTimer Is Nothing Then
+            retryTimer = New Timer()
+            AddHandler retryTimer.Tick, AddressOf RetryTick
+            AddHandler Application.ThreadExit, AddressOf RenderingThreadExit
+        End If
+        Dim nextDue = If(recovering, Environment.TickCount64 + 16, Long.MaxValue)
+        For Each state In ownerRetries.Values
+            nextDue = Math.Min(nextDue, state.Due)
+        Next
+        For Each state In atlasRetries.Values
+            nextDue = Math.Min(nextDue, state.Due)
+        Next
+        If nextDue = Long.MaxValue Then
+            retryTimer.Stop()
+        Else
+            retryTimer.Interval = CInt(Math.Clamp(nextDue - Environment.TickCount64, 16L, 1024L))
+            retryTimer.Start()
+        End If
+    End Sub
+
+    Private Sub RetryTick(sender As Object, e As EventArgs)
+        retryTimer.Stop()
+        If RenderBackendStartup.Requested <> RenderBackend.Direct3D12 OrElse RenderBackendStartup.Failure IsNot Nothing Then Return
+        If D3D_V5Presentation.IsRendering OrElse D3D_RenderUpdate.IsActive OrElse RenderBackendSwitching.InTransition Then
+            ArmRetryTimer()
+            Return
+        End If
+        If recovering Then
+            RecoverDevice()
+            Return
+        End If
+        Dim flushOwners As Boolean
+        For Each owner In ownerRetries.Keys.ToArray()
+            If owner.IsDisposed OrElse Not owner.IsHandleCreated OrElse owner.ClientSize.Width <= 0 OrElse owner.ClientSize.Height <= 0 OrElse
+               Not (D3D_ControlTreeWalker.IsEffectivelyVisible(owner) OrElse D3D12_BackgroundDependencies.HasVisibleConsumers(owner)) Then
+                ownerRetries.Remove(owner)
+            ElseIf Not IsWaiting(ownerRetries, owner) Then
+                D3D_V5Presentation.RequestRenderBatched(owner, markSurfaceDirty:=False)
+                flushOwners = True
+            End If
+        Next
+        If flushOwners Then D3D_V5Presentation.FlushPendingFrame()
+        FlushAtlases()
+        If retryTimer IsNot Nothing Then ArmRetryTimer()
+    End Sub
+
+    Private Sub RenderingThreadExit(sender As Object, e As EventArgs)
+        If ownerThread = 0 OrElse ownerThread = Environment.CurrentManagedThreadId Then ReleaseBackend()
+    End Sub
+
+    Private Function ReportStartupFailure(ex As Exception) As Boolean
+        If TypeOf ex Is TimeoutException Then Return False
+        If RenderBackendStartup.Active.HasValue AndAlso Not RenderBackendSwitching.InTransition Then Return False
+        RenderBackendStartup.Failed(ex)
+        If Not RenderBackendSwitching.InTransition AndAlso ownerThread = Environment.CurrentManagedThreadId Then ReleaseBackend()
+        Return True
+    End Function
 
     Friend Function NeedsPresentation(owner As Control) As Boolean
         If RenderBackendStartup.IsDesignerPreview Then Return True
         Dim presenter = FindPresenter(owner)
         Return presenter Is Nothing OrElse Not presenter.PendingDamage.IsEmpty OrElse
-            Not presenter.HasPublishedFrame OrElse Not presenter.MatchesOwner()
+            Not presenter.HasPublishedFrame OrElse Not presenter.MatchesOwner() OrElse
+            (presenter.Atlas IsNot Nothing AndAlso presenter.Atlas.Host IsNot FindAtlasHost(owner))
     End Function
 
     Friend Sub RequestPresentation(owner As Control)
@@ -598,6 +198,8 @@ Friend Module D3D12StartupDispatch
         Dim presenter = FindPresenter(owner)
         If presenter Is Nothing Then Return
         If dirty.Width <= 0 OrElse dirty.Height <= 0 Then dirty = owner.ClientRectangle
+        dirty = Rectangle.Intersect(dirty, owner.ClientRectangle)
+        If dirty.Width <= 0 OrElse dirty.Height <= 0 Then Return
         presenter.PendingDamage = If(presenter.PendingDamage.IsEmpty, dirty, Rectangle.Union(presenter.PendingDamage, dirty))
     End Sub
 
@@ -620,7 +222,10 @@ Friend Module D3D12StartupDispatch
     End Sub
 
     Friend Sub Render(owner As Control)
-        If RenderBackendStartup.Failure IsNot Nothing OrElse recovering Then Return
+        Dim current = Environment.CurrentManagedThreadId
+        Dim previous = Threading.Volatile.Read(ownerThread)
+        If previous <> 0 AndAlso previous <> current Then Return ' DX12 state is owned by one UI thread.
+        If RenderBackendStartup.Failure IsNot Nothing OrElse recovering OrElse IsWaiting(ownerRetries, owner) Then Return
         Dim designerPreview = RenderBackendStartup.IsDesignerPreview
         Dim source = TryCast(owner, ID3D12Renderable)
         If source Is Nothing Then
@@ -629,31 +234,50 @@ Friend Module D3D12StartupDispatch
                 Dim host = D3D_RenderCore.ResolveCompositorForm(owner)
                 ' A DX12 frame can publish while a window is still waiting for its first display.
                 ' Keep first-display fallback available and isolate failures in the running window.
-                If host Is Nothing OrElse Not WindowFirstFrame.IsPending(host) Then Return
+                If host IsNot Nothing AndAlso WindowFirstFrame.IsPending(host) Then
+                    WindowFirstFrame.ReportFailure(host, New NotSupportedException($"Missing native DX12 renderer for {owner.GetType().FullName}."))
+                End If
+                Return
             End If
         End If
+        renderingOwner = owner
         Try
-            Dim current = Environment.CurrentManagedThreadId
-            Dim previous = Threading.Interlocked.CompareExchange(ownerThread, current, 0)
-            If previous <> 0 AndAlso previous <> current Then Throw New NotSupportedException("The DX12 backend requires a single rendering UI thread.")
-            If Not designerPreview AndAlso RenderBackendStartup.Active Is Nothing Then CheckVisibleTree(D3D_RenderCore.ResolveCompositorForm(owner))
+            previous = Threading.Interlocked.CompareExchange(ownerThread, current, 0)
+            If previous <> 0 AndAlso previous <> current Then Return
+            If Not designerPreview AndAlso RenderBackendStartup.Active Is Nothing Then
+                Dim host = D3D_RenderCore.ResolveCompositorForm(owner)
+                If host IsNot Nothing AndAlso (batchDepth = 0 OrElse startupValidatedHosts.Add(host)) Then CheckVisibleTree(host)
+            End If
             If source Is Nothing Then Throw New NotSupportedException($"Missing native DX12 renderer for {owner.GetType().FullName}.")
+            ' A skipped chrome draw would otherwise publish the transparent clear as a frame.
+            Dim chrome = TryCast(owner, ThisIsYourWindow.ChromeOverlayControl)
+            If chrome IsNot Nothing AndAlso Not chrome.CanRenderChrome12 Then
+                ownerRetries.Remove(owner)
+                Return
+            End If
+            chrome?.PrepareChrome12()
             If group Is Nothing Then group = New D3D12_DeviceManager()
             Dim presenter = presenters.GetValue(owner, AddressOf Attach)
             Unpark(presenter)
             presenter.Resize()
             Dim visible = D3D_ControlTreeWalker.IsEffectivelyVisible(owner)
-            If visible AndAlso presenter.Atlas Is Nothing Then AttachAtlas(presenter)
-            Dim chromeKey = TryCast(owner, ThisIsYourWindow.ChromeOverlayControl)?.ChromeCacheKey()
+            If visible Then
+                Dim host = FindAtlasHost(owner)
+                If presenter.Atlas IsNot Nothing AndAlso presenter.Atlas.Host IsNot host Then DetachAtlas(presenter)
+                If presenter.Atlas Is Nothing Then AttachAtlas(presenter, host)
+            End If
+            Dim chromeKey = chrome?.ChromeCacheKey()
             Dim damage = presenter.PendingDamage
             presenter.PendingDamage = Rectangle.Empty
             If Not designerPreview AndAlso presenter.RetainedContent IsNot Nothing AndAlso
                (damage.IsEmpty OrElse (chromeKey IsNot Nothing AndAlso Equals(chromeKey, presenter.ChromeKey))) Then
-                If visible AndAlso Not presenter.HasPublishedFrame Then presenter.StageRetainedContent()
+                If visible AndAlso Not presenter.HasPublishedFrame AndAlso Not presenter.Atlas.HasPublicationFor(presenter) Then
+                    presenter.StageRetainedContent()
+                End If
             Else
-                Dim coverage = TryCast(owner, D3D_IGpuDirtyRegionCoverage)
-                If designerPreview OrElse coverage Is Nothing OrElse Not coverage.CoversDirtyRegion(damage) Then damage = Rectangle.Empty
                 Try
+                    Dim coverage = TryCast(owner, D3D_IGpuDirtyRegionCoverage)
+                    If designerPreview OrElse coverage Is Nothing OrElse Not coverage.CoversDirtyRegion(damage) Then damage = Rectangle.Empty
                     presenter.RenderFrame(Sub(context)
                         Dim opacity = TryCast(owner, D3D_IBackgroundOpacitySource)
                         Dim provider = TryCast(owner, D3D_IBackgroundSourceProvider)
@@ -671,22 +295,25 @@ Friend Module D3D12StartupDispatch
                 End Try
                 presenter.ChromeKey = chromeKey
             End If
-            If Not visible Then
+            If Not D3D_ControlTreeWalker.IsEffectivelyVisible(owner) Then
                 Dim retirements As New List(Of Action)()
                 ParkPresenter(presenter, retirements)
                 RetireFrameResources(retirements)
                 TrimParkedSurfaces()
-            ElseIf batchDepth = 0 Then
-                presenter.Atlas.Flush()
             End If
+            ownerRetries.Remove(owner)
+            If batchDepth = 0 Then FlushAtlases()
         Catch ex As Exception
             If ScheduleDeviceRecovery(ex) Then Return
-            If RenderBackendStartup.Active Is Nothing AndAlso ownerThread = Environment.CurrentManagedThreadId Then
-                ReleaseFailedStartup()
-                group?.Dispose()
-                group = Nothing
+            If releaseRenderingOwner OrElse owner.IsDisposed OrElse Not owner.IsHandleCreated Then Return
+            If Not ReportStartupFailure(ex) Then BackOff(ownerRetries, owner, ex)
+        Finally
+            renderingOwner = Nothing
+            If releaseRenderingOwner Then
+                releaseRenderingOwner = False
+                ReleasePresenter(owner)
+                If Not owner.IsDisposed AndAlso owner.IsHandleCreated AndAlso D3D_V5Presentation.IsV5Control(owner) Then RequestPresentation(owner)
             End If
-            RenderBackendStartup.Failed(ex)
         End Try
     End Sub
 
@@ -699,23 +326,30 @@ Friend Module D3D12StartupDispatch
     Private Function ScheduleDeviceRecovery(failure As Exception) As Boolean
         If recovering Then Return True
         If RenderBackendSwitching.InTransition OrElse RenderBackendStartup.Active <> RenderBackend.Direct3D12 Then Return False
-        If group Is Nothing OrElse Not (group.IsDeviceRemoved OrElse D3D_DeviceManager.IsDeviceLostException(failure)) Then Return False
-        Dim anchor = presenters.Select(Function(pair) pair.Key).FirstOrDefault(Function(c) c.IsHandleCreated AndAlso Not c.IsDisposed)
-        If anchor Is Nothing Then Return False
+        If group Is Nothing Then Return False
+        If Not group.RequiresRecovery Then
+            Select Case failure.HResult
+                Case &H887A0005, &H887A0006, &H887A0007, &H887A0020 ' Device removed, hung, reset or driver internal error.
+                Case Else
+                    Return False
+            End Select
+        End If
         recovering = True
-        Try
-            anchor.BeginInvoke(New MethodInvoker(AddressOf RecoverDevice))
-            Return True
-        Catch ex As InvalidOperationException
-            recovering = False
-            Return False
-        End Try
+        Trace.TraceWarning("DX12 device recovery: {0}", failure)
+        ArmRetryTimer()
+        Return True
     End Function
 
     Private Sub RecoverDevice()
-        recovering = False
-        If RenderBackendStartup.Requested <> RenderBackend.Direct3D12 Then Return
-        RenderBackendSwitching.RecoverDx12()
+        ' Keep the published route and replay all live trees on a new generation.
+        ' A window without a live HWND will request its frame when shown again.
+        Dim hosts = Application.OpenForms.Cast(Of Form)().Cast(Of Control)().Concat(atlases.Keys).
+            Where(Function(host) Not host.IsDisposed AndAlso Not host.InvokeRequired).Distinct().ToArray()
+        ReleaseBackend()
+        For Each host In hosts
+            D3D_V5Presentation.RequestPresentationTree(host)
+        Next
+        D3D_V5Presentation.FlushPendingFrame()
     End Sub
 
     Friend Sub Install(candidate As D3D12_DeviceManager)
@@ -723,18 +357,41 @@ Friend Module D3D12StartupDispatch
         group = candidate
     End Sub
 
+    Friend Sub FlushTransitionFrames()
+        ' A switch can wait briefly for back-pressure without pumping unrelated UI messages.
+        Dim started = Stopwatch.GetTimestamp()
+        While (ownerRetries.Count > 0 OrElse atlasRetries.Count > 0) AndAlso
+              RenderBackendStartup.Failure Is Nothing AndAlso Stopwatch.GetElapsedTime(started).TotalMilliseconds < 250
+            For Each owner In ownerRetries.Keys.ToArray()
+                D3D_V5Presentation.RequestRenderBatched(owner, markSurfaceDirty:=False)
+            Next
+            D3D_V5Presentation.FlushPendingFrame()
+            FlushAtlases()
+            If ownerRetries.Count > 0 OrElse atlasRetries.Count > 0 Then Threading.Thread.Sleep(1)
+        End While
+    End Sub
+
     Friend Sub DrainForSwitch()
         If group IsNot Nothing AndAlso Not group.WaitForIdle(TimeSpan.FromSeconds(2)) Then Throw New TimeoutException("DX12 queue drain timed out.")
     End Sub
 
     Friend Sub ReleaseBackend()
-        ReleaseFailedStartup()
+        recovering = False
+        ownerRetries.Clear()
+        atlasRetries.Clear()
+        pendingAtlases.Clear()
+        If retryTimer IsNot Nothing Then
+            RemoveHandler Application.ThreadExit, AddressOf RenderingThreadExit
+            retryTimer.Dispose()
+            retryTimer = Nothing
+        End If
+        ReleasePresenters()
         group?.Dispose()
         group = Nothing
         ownerThread = 0
     End Sub
 
-    Private Sub ReleaseFailedStartup()
+    Private Sub ReleasePresenters()
         For Each pair In presenters.ToArray()
             ReleasePresenter(pair.Key, notifyConsumers:=False)
         Next
@@ -749,17 +406,22 @@ Friend Module D3D12StartupDispatch
         AddHandler owner.Invalidated, AddressOf InvalidatePaint
         AddHandler owner.VisibleChanged, AddressOf VisibilityChanged
         AddHandler owner.HandleDestroyed, AddressOf HandleDestroyed
+        AddHandler owner.ParentChanged, AddressOf ParentChanged
         Return presenter
     End Function
 
-    Private Sub AttachAtlas(presenter As D3D12_CompositionPresenter)
-        Dim root = presenter.OwnerControl
+    Private Function FindAtlasHost(owner As Control) As Control
+        Dim root = owner
         While root.Parent IsNot Nothing
             root = root.Parent
         End While
+        Return root
+    End Function
+
+    Private Sub AttachAtlas(presenter As D3D12_CompositionPresenter, root As Control)
         Dim atlas As D3D12_WindowAtlas = Nothing
         If Not atlases.TryGetValue(root, atlas) Then
-            atlas = New D3D12_WindowAtlas(group)
+            atlas = New D3D12_WindowAtlas(group, root)
             atlases.Add(root, atlas)
         End If
         atlas.Attach(presenter)
@@ -771,9 +433,13 @@ Friend Module D3D12StartupDispatch
         If atlas Is Nothing Then Return
         presenter.Atlas = Nothing
         atlas.Detach(presenter)
+        presenter.InvalidatePublication()
+        If Not atlas.HasPendingPublication Then
+            pendingAtlases.Remove(atlas)
+            atlasRetries.Remove(atlas)
+        End If
         If atlas.Count = 0 Then
-            Dim root = atlases.First(Function(item) item.Value Is atlas).Key
-            atlases.Remove(root)
+            atlases.Remove(atlas.Host)
             atlas.Dispose()
         End If
     End Sub
@@ -786,7 +452,11 @@ Friend Module D3D12StartupDispatch
 
     Private Sub VisibilityChanged(sender As Object, e As EventArgs)
         Dim owner = DirectCast(sender, Control)
-        If owner.Visible AndAlso owner.IsHandleCreated AndAlso Not owner.IsDisposed Then RequestPresentation(owner)
+        If owner.Visible AndAlso owner.IsHandleCreated AndAlso Not owner.IsDisposed Then
+            RequestPresentation(owner)
+        ElseIf Not owner.Visible Then
+            D3D_V5Presentation.ReleaseHiddenSubtreeResources(owner)
+        End If
     End Sub
 
     Friend Sub ReleaseHiddenSubtreeResources(root As Control, keepPage As Boolean)
@@ -846,14 +516,23 @@ Friend Module D3D12StartupDispatch
     End Sub
 
     Friend Sub SuspendPresentation(owner As Control)
-        ReleasePresenter(owner)
+        If owner Is renderingOwner Then
+            releaseRenderingOwner = True
+        Else
+            ReleasePresenter(owner)
+        End If
+    End Sub
+
+    Private Sub ParentChanged(sender As Object, e As EventArgs)
+        D3D_V5Presentation.RequestPresentationTree(DirectCast(sender, Control))
     End Sub
 
     Private Sub HandleDestroyed(sender As Object, e As EventArgs)
-        ReleasePresenter(DirectCast(sender, Control))
+        SuspendPresentation(DirectCast(sender, Control))
     End Sub
 
     Private Sub ReleasePresenter(owner As Control, Optional notifyConsumers As Boolean = True)
+        ownerRetries.Remove(owner)
         Dim presenter = FindPresenter(owner)
         If presenter Is Nothing Then Return
         D3D12_BackgroundDependencies.Remove(owner)
@@ -861,6 +540,7 @@ Friend Module D3D12StartupDispatch
         RemoveHandler owner.Invalidated, AddressOf InvalidatePaint
         RemoveHandler owner.VisibleChanged, AddressOf VisibilityChanged
         RemoveHandler owner.HandleDestroyed, AddressOf HandleDestroyed
+        RemoveHandler owner.ParentChanged, AddressOf ParentChanged
         Unpark(presenter)
         DetachAtlas(presenter)
         presenter.Dispose()

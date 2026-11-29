@@ -118,6 +118,10 @@ dotnet LakeUI.Tests/bin/Release/net11.0-windows10.0.17763.0/LakeUI.Tests.dll --d
 
 当前有效路线是：
 
+V5 的失效合并、批次排序和后端路由位于同项目的 `RenderBackend` 目录。
+DX11 的窗口表面和呈现器生命周期在本目录，DX12 的控件纹理、窗口 Atlas、队列和重试策略在 `D3D12GpuEngine`。
+DX12 先在控件持久纹理中绘制，再向 Atlas 提交脏区复制。Atlas 记录尚待 Present 的帧和尚待 DirectComposition Commit 的帧，分别重试。交换链重建复用控件纹理，设备重建重新绘制当前可见窗口树。
+
 V5 控件：`Control.OnPaint` -> `D3D_PaintBridge.PaintRenderable` -> `D3D_V5Presentation.Paint` -> `D3D_ControlSurface` -> `D3D_IGpuRenderable.RenderGpu` -> `D3D_HwndCompositionPresenter.Present` -> 批次末尾 `IDCompositionDevice.Commit`。
 
 V5 不提供 HDC/Graphics 兼容桥；未迁移的原生控件继续使用 WinForms 自身绘制，不会进入 GPU 引擎。
