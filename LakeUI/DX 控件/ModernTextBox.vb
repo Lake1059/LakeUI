@@ -3124,9 +3124,41 @@ Public Class ModernTextBox
         _caretVisible = False
         请求GPU渲染()
     End Sub
+    Protected Overrides Sub SetBoundsCore(x As Integer, y As Integer, width As Integer, height As Integer, specified As BoundsSpecified)
+        If Not 保留只读视口 OrElse _visualLines.Count = 0 OrElse (width = Me.Width AndAlso height = Me.Height) Then
+            MyBase.SetBoundsCore(x, y, width, height, specified)
+            Return
+        End If
+
+        ' 宽度改变会重新折行，因此用首个可见字符而不是旧的视觉行号定位。
+        Dim previousSize As Size = Me.Size
+        Dim topIndex As Integer = _scrollLineOffset
+        Dim anchor = _visualLines(topIndex)
+        Dim offsetWithinLine = _scrollPixelOffset - topIndex * _scaledLineHeight
+        Dim maxOffset = MaxScrollPixelOffset()
+        Dim wasAtBottom = maxOffset > 0 AndAlso _scrollPixelOffset >= maxOffset - ScrollStopThreshold
+
+        MyBase.SetBoundsCore(x, y, width, height, specified)
+        If Size = previousSize Then Return
+
+        If wasAtBottom Then
+            ScrollToBottom()
+        Else
+            SetScrollPixelOffset(GetVisualLineIndex(anchor.LogicalLine, anchor.StartCol) * _scaledLineHeight + offsetWithinLine)
+            UpdateScrollBar()
+            请求GPU渲染()
+        End If
+    End Sub
+
+    Private ReadOnly Property 保留只读视口 As Boolean
+        Get
+            Return 启用多行 AndAlso 启用只读模式 AndAlso _preserveScrollPosition
+        End Get
+    End Property
+
     Protected Overrides Sub OnSizeChanged(e As EventArgs)
         MyBase.OnSizeChanged(e)
-        RefreshVisualLayout(True)
+        RefreshVisualLayout(Not 保留只读视口)
         请求GPU渲染()
     End Sub
     Protected Overrides Sub OnPaddingChanged(e As EventArgs)
