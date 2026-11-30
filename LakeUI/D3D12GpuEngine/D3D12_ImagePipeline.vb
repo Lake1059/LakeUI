@@ -11,6 +11,7 @@ Friend NotInheritable Class D3D12_ImagePipeline
     Private signature As ID3D12RootSignature
     Private state As ID3D12PipelineState
     Private subpixelState As ID3D12PipelineState
+    Private solidHeap As ID3D12DescriptorHeap
 
     Friend Sub New(device As ID3D12Device, Optional targetFormat As Format = Format.B8G8R8A8_UNorm)
         Me.device = device
@@ -51,15 +52,30 @@ Friend NotInheritable Class D3D12_ImagePipeline
                     Optional retained As GlyphBatch = Nothing, Optional maskBounds As Drawing.RectangleF = Nothing,
                     Optional radius As Single = 0, Optional corners As Integer = 0, Optional tile As Single = 0, Optional scale As Integer = 1, Optional uploadFormat As Format = Format.B8G8R8A8_UNorm,
                     Optional sourceUV As Drawing.RectangleF = Nothing, Optional pointSample As Boolean = False, Optional glyphInk As Color4? = Nothing, Optional subpixel As Boolean = False,
-                    Optional uploadArena As D3D12_UploadArena = Nothing, Optional descriptorArena As D3D12_DescriptorArena = Nothing)
-        Dim texture = UploadTexture(list, resources, If(retained?.Resources, resources), width, height, pixels, uploadFormat, uploadArena)
+                    Optional uploadArena As D3D12_UploadArena = Nothing, Optional descriptorArena As D3D12_DescriptorArena = Nothing,
+                    Optional imageStorage As Boolean = False)
+        Dim texture = UploadTexture(list, resources, If(retained?.Resources, resources), width, height, pixels, uploadFormat, uploadArena, imageStorage:=imageStorage)
         DrawTexture(list, resources, rtv, texture, dest, surface, opacity, clip, retained, maskBounds, radius, corners, If(tile > 0, -1, 0), tile, tile, scale:=scale, uv:=sourceUV, pointSample:=pointSample, glyphInk:=glyphInk, subpixel:=subpixel, descriptorArena:=descriptorArena)
     End Sub
 
     Friend Function UploadTexture(list As ID3D12GraphicsCommandList, resources As List(Of IDisposable), owners As List(Of IDisposable),
-                                  width As Integer, height As Integer, pixels As Byte(), uploadFormat As Format, Optional arena As D3D12_UploadArena = Nothing) As ID3D12Resource
-        Dim rowBytes = width * If(uploadFormat = Format.R16G16B16A16_Float, 8, If(uploadFormat = Format.R8_UNorm, 1, 4))
-        Dim desc = ResourceDescription.Texture2D(uploadFormat, CUInt(width), CUInt(height), 1, 1)
+                                  width As Integer, height As Integer, pixels As Byte(), uploadFormat As Format, Optional arena As D3D12_UploadArena = Nothing,
+                                  Optional packGray As Boolean = False, Optional imageStorage As Boolean = False) As ID3D12Resource
+        Dim format = uploadFormat
+        Dim grayFormat = Format.Unknown
+        If (imageStorage OrElse packGray) AndAlso uploadFormat = Format.B8G8R8A8_UNorm Then
+            Dim properties = D3D_BitmapStorage.Analyze(pixels, pixels.Length)
+            If imageStorage Then format = D3D_BitmapStorage.ColorFormat(properties.Opaque)
+            If packGray AndAlso properties.Gray Then grayFormat = If(properties.Opaque, Format.R8_UNorm, Format.R8G8_UNorm)
+        End If
+        Dim desc = ResourceDescription.Texture2D(format, CUInt(width), CUInt(height), 1, 1)
+        If grayFormat <> Format.Unknown Then
+            Dim compact = ResourceDescription.Texture2D(grayFormat, CUInt(width), CUInt(height), 1, 1)
+            If device.GetResourceAllocationInfo(0, compact).SizeInBytes < device.GetResourceAllocationInfo(0, desc).SizeInBytes Then desc = compact
+        End If
+        Dim stride = D3D_BitmapStorage.PixelBytes(desc.Format)
+        Dim rowBytes = width * stride
+        Dim pack = desc.Format <> uploadFormat
         Dim texture = device.CreateCommittedResource(HeapType.Default, desc, ResourceStates.CopyDest)
         owners.Add(texture)
         Dim layout(0) As PlacedSubresourceFootPrint
@@ -79,17 +95,43 @@ Friend NotInheritable Class D3D12_ImagePipeline
         End If
         layout(0).Offset = CULng(baseOffset)
         Dim mapped = upload.Map(Of Byte)(0, baseOffset + CInt(total))
+        Dim converted As Byte() = Nothing
         Try
+            If pack Then converted = Buffers.ArrayPool(Of Byte).Shared.Rent(rowBytes)
             For y = 0 To height - 1
-                pixels.AsSpan(y * rowBytes, rowBytes).CopyTo(mapped.Slice(baseOffset + y * CInt(layout(0).Footprint.RowPitch), rowBytes))
+                Dim rowOffset = baseOffset + y * CInt(layout(0).Footprint.RowPitch)
+                If pack Then
+                    D3D_BitmapStorage.PackRow(pixels, y * width * 4, converted, 0, width, desc.Format)
+                    converted.AsSpan(0, rowBytes).CopyTo(mapped.Slice(rowOffset, rowBytes))
+                Else
+                    pixels.AsSpan(y * rowBytes, rowBytes).CopyTo(mapped.Slice(rowOffset, rowBytes))
+                End If
             Next
         Finally
+            If converted IsNot Nothing Then Buffers.ArrayPool(Of Byte).Shared.Return(converted)
             upload.Unmap(0, New Range(CUInt(baseOffset), CUInt(baseOffset + CInt(total))))
         End Try
         list.CopyTextureRegion(New TextureCopyLocation(texture, 0UI), 0, 0, 0, New TextureCopyLocation(upload, layout(0)), Nothing)
         list.ResourceBarrierTransition(texture, ResourceStates.CopyDest, ResourceStates.PixelShaderResource)
         Return texture
     End Function
+
+    Private Shared Function TextureView(format As Format, mapping As UInteger) As ShaderResourceViewDescription
+        Return New ShaderResourceViewDescription With {
+            .Format = format, .ViewDimension = ShaderResourceViewDimension.Texture2D,
+            .Shader4ComponentMapping = mapping, .Texture2D = New Texture2DShaderResourceView With {.MipLevels = 1}
+        }
+    End Function
+
+    Friend Sub DrawSolid(list As ID3D12GraphicsCommandList, rtv As CpuDescriptorHandle, color As Color4,
+                         dest As Drawing.RectangleF, surface As Size, opacity As Single, clip As Drawing.Rectangle,
+                         maskBounds As Drawing.RectangleF, radius As Single, corners As Integer, scale As Integer)
+        If solidHeap Is Nothing Then
+            solidHeap = device.CreateDescriptorHeap(New DescriptorHeapDescription(DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView, 1, DescriptorHeapFlags.ShaderVisible))
+            device.CreateShaderResourceView(Nothing, TextureView(Format.B8G8R8A8_UNorm, ShaderComponentMapping.Default), solidHeap.GetCPUDescriptorHandleForHeapStart())
+        End If
+        DrawDescriptor(list, rtv, solidHeap, dest, surface, opacity, clip, maskBounds, radius, corners, scale:=scale, solidColor:=color)
+    End Sub
 
     Friend Sub DrawTexture(list As ID3D12GraphicsCommandList, resources As List(Of IDisposable), rtv As CpuDescriptorHandle,
                            texture As ID3D12Resource, dest As Drawing.RectangleF, surface As Size, opacity As Single, clip As Drawing.Rectangle,
@@ -101,13 +143,22 @@ Friend NotInheritable Class D3D12_ImagePipeline
                            Optional cubicSampling As Boolean = False)
         Dim heap As ID3D12DescriptorHeap
         Dim gpu As GpuDescriptorHandle
+        Dim format = texture.Description.Format
+        Dim view As ShaderResourceViewDescription? = Nothing
+        ' Expand the original color and alpha before hardware filtering. R8 glyph
+        ' coverage keeps its existing shader path and does not use the image swizzle.
+        If Not glyphInk.HasValue AndAlso (format = Format.R8_UNorm OrElse format = Format.R8G8_UNorm) Then
+            Const gray = ShaderComponentMappingSource.FromMemoryComponent0
+            Dim alpha = If(format = Format.R8_UNorm, ShaderComponentMappingSource.ForceValue1, ShaderComponentMappingSource.FromMemoryComponent1)
+            view = TextureView(format, ShaderComponentMapping.Encode(gray, gray, gray, alpha))
+        End If
         If retained Is Nothing AndAlso descriptorArena IsNot Nothing Then
-            heap = descriptorArena.Allocate(device, texture, gpu)
+            heap = descriptorArena.Allocate(device, texture, gpu, view)
         Else
             heap = device.CreateDescriptorHeap(New DescriptorHeapDescription(DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView, 1, DescriptorHeapFlags.ShaderVisible))
             Dim owners = If(retained?.Resources, resources)
             owners.Add(heap)
-            device.CreateShaderResourceView(texture, Nothing, heap.GetCPUDescriptorHandleForHeapStart())
+            device.CreateShaderResourceView(texture, view, heap.GetCPUDescriptorHandleForHeapStart())
             gpu = heap.GetGPUDescriptorHandleForHeapStart()
         End If
         If retained IsNot Nothing Then
@@ -137,9 +188,9 @@ Friend NotInheritable Class D3D12_ImagePipeline
                               Optional radius As Single = 0, Optional corners As Integer = 0, Optional sigma As Single = 0,
                     Optional stepX As Single = 0, Optional stepY As Single = 0, Optional uv As Drawing.RectangleF = Nothing, Optional scale As Integer = 1, Optional resolve As Integer = 0,
                               Optional encode As Boolean = False, Optional pointSample As Boolean = False, Optional sourceSrgb As Boolean = True, Optional glyphInk As Color4? = Nothing, Optional subpixel As Boolean = False,
-                              Optional descriptor As GpuDescriptorHandle = Nothing, Optional cubicSampling As Boolean = False)
+                              Optional descriptor As GpuDescriptorHandle = Nothing, Optional cubicSampling As Boolean = False, Optional solidColor As Color4? = Nothing)
         If uv.IsEmpty Then uv = New Drawing.RectangleF(0, 0, 1, 1)
-        Dim ink = glyphInk.GetValueOrDefault()
+        Dim ink = If(solidColor, glyphInk.GetValueOrDefault())
         If subpixel AndAlso subpixelState Is Nothing Then
             subpixelState = CreatePipelineState(targetFormat, subpixel:=True)
         End If
@@ -176,7 +227,7 @@ Friend NotInheritable Class D3D12_ImagePipeline
         constants(24) = If(linearTarget AndAlso sourceSrgb, 1, 0)
         constants(25) = If(glyphInk.HasValue, 1, 0)
         constants(26) = If(cubicSampling, 1, 0)
-        constants(27) = 0
+        constants(27) = If(solidColor.HasValue, 1, 0)
         constants(28) = ink.R
         constants(29) = ink.G
         constants(30) = ink.B
@@ -186,6 +237,7 @@ Friend NotInheritable Class D3D12_ImagePipeline
     End Sub
 
     Public Sub Dispose() Implements IDisposable.Dispose
+        solidHeap?.Dispose()
         subpixelState?.Dispose()
         state?.Dispose()
         signature?.Dispose()

@@ -1,4 +1,4 @@
-cbuffer Quad : register(b0) { float4 bounds; float2 surfaceSize; float opacity; float radius; float4 maskBox; float cornerBits; float sigma; float2 sampleStep; float4 uvRect; float renderScale; float resolveScale; float encodeSdr; float pointSample; float decodeSrgb; float glyphMask; float cubicSampling; float padding; float4 glyphInk; }
+cbuffer Quad : register(b0) { float4 bounds; float2 surfaceSize; float opacity; float radius; float4 maskBox; float cornerBits; float sigma; float2 sampleStep; float4 uvRect; float renderScale; float resolveScale; float encodeSdr; float pointSample; float decodeSrgb; float glyphMask; float cubicSampling; float solidImage; float4 glyphInk; }
 Texture2D<float4> sourceImage : register(t0);
 SamplerState imageSampler : register(s0);
 SamplerState repeatSampler : register(s1);
@@ -110,6 +110,8 @@ float4 PS(Vertex v) : SV_Target {
         }
         return sum / total;
     }
+    [branch]
+    if (solidImage > 0) return TransferColor(glyphInk) * (opacity * coverage);
     [branch]
     if (cubicSampling > 0) return TransferColor(SampleCubic(v.uv)) * (opacity * coverage);
     return TransferColor(sourceImage.Sample(imageSampler, v.uv)) * (opacity * coverage);

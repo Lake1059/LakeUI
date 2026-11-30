@@ -16,6 +16,7 @@ Friend NotInheritable Class D3D12_GlyphPage
     Private ReadOnly bytesPerPixel As Integer
     Private texture As ID3D12Resource
     Friend ReadOnly Heap As ID3D12DescriptorHeap
+    Friend ReadOnly CacheBytes As Long
     Private x, y, row As Integer
     Private ReadOnly format As Format
 
@@ -28,6 +29,7 @@ Friend NotInheritable Class D3D12_GlyphPage
         Try
             Dim desc = ResourceDescription.Texture2D(format, CUInt(pageWidth), CUInt(Height), 1, 1)
             texture = device.CreateCommittedResource(HeapType.Default, desc, ResourceStates.PixelShaderResource)
+            CacheBytes = CLng(device.GetResourceAllocationInfo(0UI, desc).SizeInBytes) + 65536L
             Heap = device.CreateDescriptorHeap(New DescriptorHeapDescription(DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView, 1, DescriptorHeapFlags.ShaderVisible))
             device.CreateShaderResourceView(texture, Nothing, Heap.GetCPUDescriptorHandleForHeapStart())
         Catch
@@ -39,12 +41,10 @@ Friend NotInheritable Class D3D12_GlyphPage
     Friend Function Pack(device As ID3D12Device, list As ID3D12GraphicsCommandList, width As Integer, height As Integer,
                          pixels As Byte(), arena As D3D12_UploadArena, uploads As List(Of IDisposable), ByRef uv As Drawing.RectangleF) As Boolean
         If width > pageWidth OrElse height > Me.Height Then Return False
-        If x + width > pageWidth Then
-            x = 0
-            y += row
-            row = 0
-        End If
-        If y + height > Me.Height Then Return False
+        Dim wrapped = x + width > pageWidth
+        Dim targetX = If(wrapped, 0, x)
+        Dim targetY = If(wrapped, y + row, y)
+        If targetY + height > Me.Height Then Return False
         Dim sourcePitch = width * bytesPerPixel
         Dim rowPitch = (sourcePitch + 255) And Not 255
         Dim upload = arena.Allocate(device, rowPitch * height, 512, uploads)
@@ -61,11 +61,12 @@ Friend NotInheritable Class D3D12_GlyphPage
             .Footprint = New SubresourceFootPrint With {.Format = format, .Width = CUInt(width), .Height = CUInt(height), .Depth = 1, .RowPitch = CUInt(rowPitch)}
         }
         list.ResourceBarrierTransition(texture, ResourceStates.PixelShaderResource, ResourceStates.CopyDest)
-        list.CopyTextureRegion(New TextureCopyLocation(texture, 0UI), CUInt(x), CUInt(y), 0, New TextureCopyLocation(upload.Resource, footprint))
+        list.CopyTextureRegion(New TextureCopyLocation(texture, 0UI), CUInt(targetX), CUInt(targetY), 0, New TextureCopyLocation(upload.Resource, footprint))
         list.ResourceBarrierTransition(texture, ResourceStates.CopyDest, ResourceStates.PixelShaderResource)
-        uv = New Drawing.RectangleF(x / CSng(pageWidth), y / CSng(Me.Height), width / CSng(pageWidth), height / CSng(Me.Height))
-        x += width
-        row = Math.Max(row, height)
+        uv = New Drawing.RectangleF(targetX / CSng(pageWidth), targetY / CSng(Me.Height), width / CSng(pageWidth), height / CSng(Me.Height))
+        x = targetX + width
+        y = targetY
+        row = If(wrapped, height, Math.Max(row, height))
         Return True
     End Function
 

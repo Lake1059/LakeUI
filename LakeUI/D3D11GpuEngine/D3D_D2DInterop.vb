@@ -498,6 +498,8 @@ Public Module D3D_D2DInterop
         If rt Is Nothing OrElse bmp Is Nothing Then Return Nothing
         sourceRect = Rectangle.Intersect(New Rectangle(0, 0, bmp.Width, bmp.Height), sourceRect)
         If sourceRect.Width <= 0 OrElse sourceRect.Height <= 0 Then Return Nothing
+        Dim context = TryCast(rt, ID2D1DeviceContext)
+        If context IsNot Nothing Then Return D3D_ImageCache.UploadBitmap(context, bmp, sourceRect)
 
         Dim data As BitmapData = bmp.LockBits(
             sourceRect,

@@ -250,7 +250,7 @@ Public NotInheritable Class D3D12_PaintContext
         DrawMaskedImage(image, destination, Nothing, 0, 0)
     End Sub
 
-    Friend Sub DrawCubicImage(image As Image, destination As RectangleF)
+    Friend Sub DrawCubicImage(image As Image, destination As RectangleF, Optional immutable As Boolean = False)
         If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
         If image Is Nothing Then Return
         Dim bounds = Map(destination)
@@ -258,7 +258,8 @@ Public NotInheritable Class D3D12_PaintContext
         Dim width = image.Width
         Dim height = image.Height
         Dim resize = width <> bounds.Width * presenter.SampleScale OrElse height <> bounds.Height * presenter.SampleScale
-        presenter.DrawLinearTile(width, height, Function() DecodeImage(image), bounds, Nothing, False, Nothing,
+        Dim key As Object = If(immutable, CObj(ImageCacheKey(image)), Nothing)
+        presenter.DrawLinearTile(width, height, Function() DecodeImage(image), bounds, Nothing, False, key,
                                  Vortice.DXGI.Format.B8G8R8A8_UNorm, cubicSampling:=resize)
     End Sub
 
@@ -284,29 +285,46 @@ Public NotInheritable Class D3D12_PaintContext
     End Function
 
     Friend Shared Function DecodeImage(image As Image) As Byte()
-        Using bitmap As New Bitmap(image.Width, image.Height, Imaging.PixelFormat.Format32bppPArgb)
-            Using graphics = Drawing.Graphics.FromImage(bitmap)
-                graphics.CompositingMode = Drawing2D.CompositingMode.SourceCopy
-                graphics.DrawImage(image, New Rectangle(0, 0, bitmap.Width, bitmap.Height), 0, 0, image.Width, image.Height, GraphicsUnit.Pixel)
+        SyncLock image
+            Dim source = TryCast(image, Bitmap)
+            If source IsNot Nothing AndAlso source.PixelFormat = Imaging.PixelFormat.Format32bppPArgb AndAlso Not D3D_HdrOutput.ShouldMapImages Then
+                Return ReadPArgb(source)
+            End If
+            Using bitmap As New Bitmap(image.Width, image.Height, Imaging.PixelFormat.Format32bppPArgb)
+                Using graphics = Drawing.Graphics.FromImage(bitmap)
+                    graphics.CompositingMode = Drawing2D.CompositingMode.SourceCopy
+                    graphics.DrawImage(image, New Rectangle(0, 0, bitmap.Width, bitmap.Height), 0, 0, image.Width, image.Height, GraphicsUnit.Pixel)
+                End Using
+                D3D_HdrOutput.MapBitmapForImageUpload(bitmap)
+                Return ReadPArgb(bitmap)
             End Using
-            D3D_HdrOutput.MapBitmapForImageUpload(bitmap)
-            Dim data = bitmap.LockBits(New Rectangle(0, 0, bitmap.Width, bitmap.Height), Imaging.ImageLockMode.ReadOnly, Imaging.PixelFormat.Format32bppPArgb)
-            Dim bytes(bitmap.Width * bitmap.Height * 4 - 1) As Byte
-            Try
-                For y = 0 To bitmap.Height - 1
-                    Runtime.InteropServices.Marshal.Copy(data.Scan0 + y * data.Stride, bytes, y * bitmap.Width * 4, bitmap.Width * 4)
+        End SyncLock
+    End Function
+
+    Private Shared Function ReadPArgb(bitmap As Bitmap) As Byte()
+        Dim width = bitmap.Width
+        Dim height = bitmap.Height
+        Dim data = bitmap.LockBits(New Rectangle(0, 0, width, height), Imaging.ImageLockMode.ReadOnly, Imaging.PixelFormat.Format32bppPArgb)
+        Try
+            Dim stride = width * 4
+            Dim bytes(stride * height - 1) As Byte
+            If data.Stride = stride Then
+                Runtime.InteropServices.Marshal.Copy(data.Scan0, bytes, 0, bytes.Length)
+            Else
+                For y = 0 To height - 1
+                    Runtime.InteropServices.Marshal.Copy(data.Scan0 + y * data.Stride, bytes, y * stride, stride)
                 Next
-            Finally
-                bitmap.UnlockBits(data)
-            End Try
+            End If
             Return bytes
-        End Using
+        Finally
+            bitmap.UnlockBits(data)
+        End Try
     End Function
 
     Friend Sub DrawBlurredBackdrop(image As Image, bounds As RectangleF, radius As Integer, passes As Integer, downsample As Integer,
-                                    Optional sourceVersion As Integer = 0)
+                                    Optional sourceVersion As Integer = 0, Optional sourceIdentity As Object = Nothing)
         If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        presenter.DrawBlurredBackdrop(image, Map(bounds), radius, passes, downsample, sourceVersion)
+        presenter.DrawBlurredBackdrop(image, Map(bounds), radius, passes, downsample, sourceVersion, sourceIdentity)
     End Sub
 
     Friend Sub DrawNoise(bounds As RectangleF, scale As Single, opacity As Byte)

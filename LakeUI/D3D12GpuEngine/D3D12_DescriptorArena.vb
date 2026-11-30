@@ -25,7 +25,7 @@ Friend NotInheritable Class D3D12_DescriptorArena
         slotIndex = 0
     End Sub
 
-    Friend Function Allocate(device As ID3D12Device, texture As ID3D12Resource, ByRef gpu As GpuDescriptorHandle) As ID3D12DescriptorHeap
+    Friend Function Allocate(device As ID3D12Device, texture As ID3D12Resource, ByRef gpu As GpuDescriptorHandle, Optional view As ShaderResourceViewDescription? = Nothing) As ID3D12DescriptorHeap
         Dim pageIndex = slotIndex \ PageSize
         Dim offset = CULng(slotIndex Mod PageSize) * descriptorIncrement
         If pageIndex = pages.Count Then
@@ -38,7 +38,7 @@ Friend NotInheritable Class D3D12_DescriptorArena
         cpu.Ptr = New UIntPtr(cpu.Ptr.ToUInt64() + offset)
         gpu = heap.GetGPUDescriptorHandleForHeapStart()
         gpu.Ptr += offset
-        device.CreateShaderResourceView(texture, Nothing, cpu)
+        device.CreateShaderResourceView(texture, view, cpu)
         Return heap
     End Function
 

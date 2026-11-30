@@ -192,7 +192,7 @@ Partial Public Class ThisIsYourWindow
     Private Sub 绘制图标_DX12(context As D3D12_PaintContext, s As PerFormState)
         Dim img = 获取标题栏图标(s)
         If img Is Nothing Then Return
-        context.DrawCubicImage(img, s.IconRect)
+        context.DrawCubicImage(img, s.IconRect, immutable:=_图标来源 = IconSourceEnum.FormIcon)
     End Sub
 
     Private Sub 绘制控制按钮_DX12(context As D3D12_PaintContext, s As PerFormState, rect As Rectangle, htValue As Integer)

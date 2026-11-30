@@ -78,6 +78,7 @@ Friend NotInheritable Class D3D_RenderCacheBudgetCoordinator
                         失败所有者.Add(所有者)
                         Continue For
                     End Try
+                    If 使用时钟 = Long.MaxValue Then Continue For
                     Dim 优先级 As Integer = 0
                     Dim 优先级所有者 = TryCast(所有者, D3D_IRenderCachePriority)
                     If 优先级所有者 IsNot Nothing Then

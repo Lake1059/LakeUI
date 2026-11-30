@@ -131,7 +131,7 @@ Public NotInheritable Class D3D_WindowCompositor
 
         Select Case level
             Case D3DCacheCleanupLevel.TrimToBudget
-                Try : TextureCache.TrimToBudget(force:=False) : Catch : End Try
+                ' The process coordinator trims after the compositor pass.
 
             Case D3DCacheCleanupLevel.ReleaseVolatileCaches
                 ReleaseVolatileCachesNoThrow()
@@ -165,7 +165,6 @@ Public NotInheritable Class D3D_WindowCompositor
     Private Sub ReleaseVolatileCachesNoThrow()
         Try : BrushCache.Invalidate() : Catch : End Try
         Try : BackdropRenderer.Invalidate() : Catch : End Try
-        Try : TextureCache.TrimToBudget(force:=False) : Catch : End Try
         Try : D3D_GpuCache.TrimToBudget() : Catch : End Try
     End Sub
 

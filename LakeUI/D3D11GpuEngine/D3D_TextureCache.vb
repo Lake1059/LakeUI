@@ -19,10 +19,18 @@ Public NotInheritable Class D3D_TextureCache
     Private _维护已排队 As Boolean
     Private _disposed As Boolean
 
-    Public Property BudgetBytes As Long = 256L * 1024L * 1024L
+    Private _protectedKey As Object
+
+    Public Property BudgetBytes As Long
+        Get
+            Return GlobalOptions.GpuCacheBudgetBytes
+        End Get
+        Set(value As Long)
+            GlobalOptions.GpuCacheBudgetBytes = value
+        End Set
+    End Property
 
     Public Sub New()
-        SyncBudget()
         D3D_GpuCache.Register(Me)
     End Sub
 
@@ -46,9 +54,11 @@ Public NotInheritable Class D3D_TextureCache
 
     Private ReadOnly Property OldestUseTick As Long Implements D3D_IRenderCacheOwner.OldestUseTick
         Get
-            If _frameUseDepth > 0 Then Return Long.MaxValue
-            If _使用顺序.First Is Nothing Then Return Long.MaxValue
-            Return _使用顺序.First.Value.LastUsed
+            If _frameUseDepth > 0 Then
+                _trimPending = True
+                Return Long.MaxValue
+            End If
+            Return If(OldestEligibleEntry()?.Value.LastUsed, Long.MaxValue)
         End Get
     End Property
 
@@ -57,10 +67,23 @@ Public NotInheritable Class D3D_TextureCache
             _trimPending = True
             Return False
         End If
-        If _entries.Count = 0 Then Return False
-        Dim 最旧项 = _使用顺序.First.Value
-        RemoveEntry(最旧项.Key, 最旧项)
+        Dim node = OldestEligibleEntry()
+        If node Is Nothing Then Return False
+        Dim entry = node.Value
+        RemoveEntry(entry.Key, entry)
         Return True
+    End Function
+
+    Private Function OldestEligibleEntry() As LinkedListNode(Of D3D_TextureCacheEntry)
+        Dim node = _使用顺序.First
+        If node IsNot Nothing AndAlso _protectedKey IsNot Nothing AndAlso Object.Equals(node.Value.Key, _protectedKey) Then node = node.Next
+        Return node
+    End Function
+
+    Friend Function PeekTexture(Of T As {Class, IDisposable})(key As Object, generation As Integer) As T
+        Dim entry As D3D_TextureCacheEntry = Nothing
+        If _disposed OrElse key Is Nothing OrElse Not _entries.TryGetValue(key, entry) OrElse entry.Generation <> generation Then Return Nothing
+        Return TryCast(entry.Resource, T)
     End Function
 
     Friend Function ContainsTexture(Of T As IDisposable)(key As Object, generation As Integer) As Boolean
@@ -79,10 +102,19 @@ Public NotInheritable Class D3D_TextureCache
                                                         generation As Integer,
                                                         gpuBytes As Long,
                                                         factory As Func(Of T)) As T
+        Return AcquireTextureCore(key, generation, gpuBytes, factory, Nothing)
+    End Function
+
+    Friend Function AcquireSizedTexture(Of T As IDisposable)(key As Object, generation As Integer,
+                                                              factory As Func(Of T), sizeOf As Func(Of T, Long)) As T
+        Return AcquireTextureCore(key, generation, 0, factory, sizeOf)
+    End Function
+
+    Private Function AcquireTextureCore(Of T As IDisposable)(key As Object, generation As Integer, gpuBytes As Long,
+                                                              factory As Func(Of T), sizeOf As Func(Of T, Long)) As T
         If _disposed Then Throw New ObjectDisposedException(NameOf(D3D_TextureCache))
         If key Is Nothing Then Throw New ArgumentException("Texture cache key is required.", NameOf(key))
         If factory Is Nothing Then Throw New ArgumentNullException(NameOf(factory))
-        SyncBudget()
 
         Dim entry As D3D_TextureCacheEntry = Nothing
         If _entries.TryGetValue(key, entry) Then
@@ -101,7 +133,7 @@ Public NotInheritable Class D3D_TextureCache
         Dim resource = factory()
         If resource Is Nothing Then Return Nothing
 
-        entry = New D3D_TextureCacheEntry(key, resource, generation, Math.Max(0, gpuBytes), NextClock())
+        entry = New D3D_TextureCacheEntry(key, resource, generation, Math.Max(0, If(sizeOf Is Nothing, gpuBytes, sizeOf(resource))), NextClock())
         _entries(key) = entry
         entry.使用节点 = _使用顺序.AddLast(entry)
         _totalGpuBytes += entry.GpuBytes
@@ -131,20 +163,16 @@ Public NotInheritable Class D3D_TextureCache
         _维护已排队 = False
         If _disposed OrElse Not _trimPending OrElse _frameUseDepth > 0 Then Return
         _trimPending = False
-        TrimToBudget(force:=False)
-        D3D_GpuCache.TrimToBudget(Me)
+        D3D_GpuCache.TrimToBudget(immediate:=GlobalOptions.GpuCacheBudgetBytes = 0)
     End Sub
 
     Private Sub RequestBudgetTrim(Optional protectedKey As Object = Nothing)
-        SyncBudget()
         If _frameUseDepth > 0 Then
             _trimPending = True
             Return
         End If
 
-        TrimToBudget(force:=False, protectedKey:=protectedKey)
-        ' 新资源创建完成后才允许触发全局预算维护；这是低频、可控的入口。
-        D3D_GpuCache.TrimToBudget(Me)
+        TrimThroughCoordinator(protectedKey, immediate:=GlobalOptions.GpuCacheBudgetBytes = 0)
     End Sub
 
     ''' <summary>
@@ -194,19 +222,22 @@ Public NotInheritable Class D3D_TextureCache
     ''' protectedKey 用于保护刚创建并即将返回给调用方的资源；即使单个资源超过预算，也不能在返回前把它 Dispose。
     ''' </summary>
     Public Sub TrimToBudget(force As Boolean, Optional protectedKey As Object = Nothing)
-        SyncBudget()
         If force Then
             ReleaseAll()
             Return
         End If
 
-        While _totalGpuBytes > BudgetBytes AndAlso _entries.Count > 0
-            Dim 最旧节点 = _使用顺序.First
-            If Object.Equals(最旧节点.Value.Key, protectedKey) Then 最旧节点 = 最旧节点.Next
-            If 最旧节点 Is Nothing Then Exit While
-            Dim 最旧项 = 最旧节点.Value
-            RemoveEntry(最旧项.Key, 最旧项)
-        End While
+        TrimThroughCoordinator(protectedKey, immediate:=True)
+    End Sub
+
+    Private Sub TrimThroughCoordinator(protectedKey As Object, immediate As Boolean)
+        Dim previous = _protectedKey
+        _protectedKey = protectedKey
+        Try
+            D3D_GpuCache.TrimToBudget(immediate:=immediate)
+        Finally
+            _protectedKey = previous
+        End Try
     End Sub
 
     Public Sub ReleaseAll() Implements D3D_IRenderCacheOwner.ReleaseAll
@@ -223,10 +254,6 @@ Public NotInheritable Class D3D_TextureCache
     Private Function NextClock() As Long
         Return D3D_GpuCache.NextTick()
     End Function
-
-    Private Sub SyncBudget()
-        BudgetBytes = Math.Max(0L, GlobalOptions.GpuCacheBudgetBytes)
-    End Sub
 
     Private Sub RemoveEntry(key As Object, entry As D3D_TextureCacheEntry)
         If Not _entries.Remove(key) Then Return

@@ -137,7 +137,7 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
                _currentFrameSourceRevision <> Volatile.Read(_sourceRevision) Then Return False
             ' The worker cannot swap or recycle the bitmap while the GPU upload is being recorded.
             context.DrawBlurredBackdrop(_currentFrame, target, Volatile.Read(_radius), Volatile.Read(_passes), Volatile.Read(_downsample),
-                                        sourceVersion:=_frameVersion)
+                                        sourceVersion:=_frameVersion, sourceIdentity:=_dx12SourceIdentity)
         End SyncLock
         context.FillRectangle(target, tint)
         context.DrawNoise(target, _noiseScale, noise)
@@ -145,6 +145,7 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
     End Function
     Private _spareFrame As Bitmap
     ' 每次 worker 在 _frameLock 内交换 _currentFrame 时自增。UI 端 GPU 源缓存据此判断是否要重传。
+    Private ReadOnly _dx12SourceIdentity As New Object()
     Private _frameVersion As Integer
 
     ' ── D2D 1.1 GPU blur 缓存（UI 线程独占；设备丢失或目标尺寸变化时重建）──
@@ -486,7 +487,7 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
         Dim total As Long = 0
         If _gpuSource IsNot Nothing Then
             Dim ps = _gpuSource.PixelSize
-            total += EstimateBitmapBytes(ps.Width, ps.Height)
+            total += CLng(ps.Width) * ps.Height * D3D_BitmapStorage.PixelBytes(_gpuSource.PixelFormat.Format)
         End If
         If _gpuTarget IsNot Nothing Then total += EstimateBitmapBytes(_gpuTargetSize.Width, _gpuTargetSize.Height)
         If _noiseD2DBitmap IsNot Nothing Then total += EstimateBitmapBytes(D3D_NoiseTexture.Edge, D3D_NoiseTexture.Edge)
@@ -1191,25 +1192,11 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
                 uploadFrame = _currentFrame
             End If
 
-            Dim data As BitmapData = uploadFrame.LockBits(
-                New Rectangle(0, 0, uploadFrame.Width, uploadFrame.Height),
-                ImageLockMode.ReadOnly,
-                PixelFormat.Format32bppPArgb)
-            Try
-                Dim props As New BitmapProperties1(
-                    New Vortice.DCommon.PixelFormat(Vortice.DXGI.Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied),
-                    96.0F, 96.0F,
-                    BitmapOptions.None)
-                _gpuSource = deviceContext.CreateBitmap(
-                    New Vortice.Mathematics.SizeI(uploadFrame.Width, uploadFrame.Height),
-                    data.Scan0, CUInt(data.Stride), props)
-                _gpuSourceVersion = sourceVersion
-                _gpuSourceOwnerContext = New WeakReference(deviceContext)
-                sourceSize = New Size(uploadFrame.Width, uploadFrame.Height)
-                _lastGpuUse = D3D_GpuCache.NextTick()
-            Finally
-                uploadFrame.UnlockBits(data)
-            End Try
+            sourceSize = New Size(uploadFrame.Width, uploadFrame.Height)
+            _gpuSource = D3D_ImageCache.UploadBitmap(deviceContext, uploadFrame, New Rectangle(Point.Empty, sourceSize))
+            _gpuSourceVersion = sourceVersion
+            _gpuSourceOwnerContext = New WeakReference(deviceContext)
+            _lastGpuUse = D3D_GpuCache.NextTick()
             If useMappedStaticFrame Then DisposeMappedStaticFrameNoLock()
         End SyncLock
 

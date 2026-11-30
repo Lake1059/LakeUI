@@ -5,7 +5,7 @@ Imports Vortice.DXGI
 
 ' All child HWNDs of one host sample independent rectangles in one flip chain.
 Friend NotInheritable Class D3D12_WindowAtlas
-    Implements IDisposable
+    Implements IDisposable, D3D_IRenderCacheOwner
 
     Private NotInheritable Class Slot
         Public Presenter As D3D12_CompositionPresenter
@@ -13,6 +13,7 @@ Friend NotInheritable Class D3D12_WindowAtlas
         Public Visual As IDCompositionVisual
         Public PendingRegions(1) As Rectangle
         Public Bounds As Rectangle
+        Public NeedsBinding As Boolean = True
     End Class
 
     Private ReadOnly manager As D3D12_DeviceManager
@@ -34,6 +35,7 @@ Friend NotInheritable Class D3D12_WindowAtlas
         End Get
     End Property
     Private atlasSize As Size
+    Private atlasBytes As Long
     Private activeFormat As Format = Format.B8G8R8A8_UNorm
     Private rtvHeap As ID3D12DescriptorHeap
     Private ReadOnly descriptors As D3D12_DescriptorArena() = {New D3D12_DescriptorArena(), New D3D12_DescriptorArena()}
@@ -70,6 +72,7 @@ Friend NotInheritable Class D3D12_WindowAtlas
         Me.Host = host
         factory = Global.Vortice.DXGI.DXGI.CreateDXGIFactory2(Of IDXGIFactory2)(False)
         composition = DComp.DCompositionCreateDevice2(Of IDCompositionDevice)(Nothing)
+        D3D_GpuCache.Register(Me)
     End Sub
 
     Friend Sub Attach(presenter As D3D12_CompositionPresenter)
@@ -121,64 +124,83 @@ Friend NotInheritable Class D3D12_WindowAtlas
     End Sub
 
     Private Sub Arrange()
-        Dim ordered = slots.Values.OrderByDescending(Function(v) v.Presenter.BufferSize.Height).ToArray()
-        Dim maxWidth = ordered.Max(Function(v) v.Presenter.BufferSize.Width)
-        Dim bestArea As Long = Long.MaxValue
-        Dim nextSize As Size
-        Dim positions As New Dictionary(Of Slot, Rectangle)()
-        ' Try shelf widths at actual control boundaries to avoid a mostly empty square atlas.
-        Dim widths As New HashSet(Of Integer) From {maxWidth}
-        For Each slot In ordered
-            Dim w = slot.Presenter.BufferSize.Width
-            For Each existing In widths.ToArray()
-                If existing + w <= Math.Min(8192, maxWidth * 3) Then widths.Add(existing + w)
-                If widths.Count > 128 Then Exit For
-            Next
-            If widths.Count > 128 Then Exit For
-        Next
-        For Each width In widths
-            Dim x, y, row, usedWidth As Integer
-            For Each slot In ordered
-                Dim size = slot.Presenter.BufferSize
-                If x + size.Width > width Then
-                    x = 0
-                    y += row
-                    row = 0
-                End If
-                positions(slot) = New Rectangle(x, y, size.Width, size.Height)
-                x += size.Width
-                usedWidth = Math.Max(usedWidth, x)
-                row = Math.Max(row, size.Height)
-            Next
-            Dim height = y + row
-            Dim area = CLng(usedWidth) * height
-            If height > 16384 OrElse area >= bestArea Then Continue For
-            bestArea = area
-            nextSize = New Size(usedWidth, height)
-            For Each slot In ordered
-                slot.Bounds = positions(slot)
-            Next
-        Next
-        If nextSize.IsEmpty Then Throw New NotSupportedException("Visible HWND textures exceed the DX12 atlas dimensions.")
+        Dim ordered = slots.Values.ToArray()
+        Dim sizes = Array.ConvertAll(ordered, Function(slot) New Size(slot.Presenter.BufferSize.Width, slot.Presenter.BufferSize.Height))
+        Dim bounds As Rectangle() = Nothing
+        Dim nextSize = PackSlots(sizes, bounds)
         Dim requested = RequestedFormat()
         nextSize = ChooseBufferSize(nextSize, If(requested = Format.R16G16B16A16_Float, 8, 4))
-        If nextSize <> atlasSize OrElse requested <> activeFormat OrElse buffers.Any(Function(buffer) buffer Is Nothing) OrElse
-           (requested = Format.R16G16B16A16_Float AndAlso rtvHeap Is Nothing) Then
-            RebuildChain(nextSize, requested)
-        End If
-        For Each slot In slots.Values
-            Dim r = slot.Bounds
-            Array.Fill(slot.PendingRegions, New Rectangle(Point.Empty, r.Size))
-            slot.Visual.SetContent(chain).CheckError()
+        Dim rebuild = nextSize <> atlasSize OrElse requested <> activeFormat OrElse chain Is Nothing
+        If rebuild Then RebuildChain(nextSize, requested)
+        For i = 0 To ordered.Length - 1
+            Dim slot = ordered(i)
+            Dim r = bounds(i)
+            If Not slot.NeedsBinding AndAlso slot.Bounds = r Then Continue For
+            If slot.NeedsBinding Then slot.Visual.SetContent(chain).CheckError()
             slot.Visual.SetClip(New Vortice.RawRectF(r.Left, r.Top, r.Right, r.Bottom)).CheckError()
             slot.Visual.SetOffsetX(CSng(-r.Left)).CheckError()
             slot.Visual.SetOffsetY(CSng(-r.Top)).CheckError()
+            slot.Bounds = r
+            slot.NeedsBinding = False
+            Array.Fill(slot.PendingRegions, New Rectangle(Point.Empty, r.Size))
             If slot.Presenter.RetainedContent IsNot Nothing Then pending.Add(slot.Presenter)
+            layoutNeedsCommit = True
         Next
         layoutDirty = False
-        layoutNeedsCommit = True
         preparedIndex = -1
     End Sub
+
+    Friend Shared Function PackSlots(sizes As Size(), ByRef bounds As Rectangle()) As Size
+        Const maxDimension As Integer = 16384
+        Dim area = Long.MaxValue
+        Dim atlas As Size
+        Dim positions(sizes.Length - 1) As Rectangle
+        bounds = New Rectangle(sizes.Length - 1) {}
+        ' Test both shelf orientations. Tall/narrow controls and short/wide controls otherwise
+        ' waste opposite edges of the atlas. Every candidate starts from an empty shelf.
+        For orientation = 0 To 1
+            Dim transpose = orientation = 1
+            Dim ordered = Enumerable.Range(0, sizes.Length).OrderByDescending(Function(i) If(transpose, sizes(i).Width, sizes(i).Height)).ToArray()
+            Dim widest = sizes.Max(Function(size) If(transpose, size.Height, size.Width))
+            If widest > maxDimension Then Continue For
+            Dim widths As New HashSet(Of Integer) From {widest}
+            Dim widthLimit = Math.Min(maxDimension, Math.Max(8192, widest))
+            For Each i In ordered
+                Dim slotWidth = If(transpose, sizes(i).Height, sizes(i).Width)
+                For Each existing In widths.ToArray()
+                    If existing + slotWidth <= widthLimit Then widths.Add(existing + slotWidth)
+                    If widths.Count >= 128 Then Exit For
+                Next
+                If widths.Count >= 128 Then Exit For
+            Next
+            widths.Add(widthLimit)
+            For Each width In widths
+                Dim x As Integer = 0, y As Integer = 0, row As Integer = 0, usedWidth As Integer = 0
+                For Each i In ordered
+                    Dim size = sizes(i)
+                    Dim w = If(transpose, size.Height, size.Width)
+                    Dim h = If(transpose, size.Width, size.Height)
+                    If x + w > width Then
+                        x = 0
+                        y += row
+                        row = 0
+                    End If
+                    positions(i) = If(transpose, New Rectangle(y, x, h, w), New Rectangle(x, y, w, h))
+                    x += w
+                    usedWidth = Math.Max(usedWidth, x)
+                    row = Math.Max(row, h)
+                Next
+                Dim height = y + row
+                Dim candidateArea = CLng(usedWidth) * height
+                If height > maxDimension OrElse candidateArea >= area Then Continue For
+                area = candidateArea
+                atlas = If(transpose, New Size(height, usedWidth), New Size(usedWidth, height))
+                Array.Copy(positions, bounds, positions.Length)
+            Next
+        Next
+        If atlas.IsEmpty Then Throw New NotSupportedException("Visible HWND textures exceed the DX12 atlas dimensions.")
+        Return atlas
+    End Function
 
     Private Function ChooseBufferSize(content As Size, pixelBytes As Integer) As Size
         Const maxExtraBytes As Long = 2L * 1024 * 1024
@@ -241,6 +263,10 @@ Friend NotInheritable Class D3D12_WindowAtlas
         rtvHeap = nextHeap
         activeFormat = format
         atlasSize = size
+        atlasBytes = manager.GetAllocationBytes(nextBuffers(0)) * nextBuffers.Length
+        For Each slot In slots.Values
+            slot.NeedsBinding = True
+        Next
         ' The visuals keep displaying the previous chain until the new frame is committed.
         If oldChain IsNot Nothing Then manager.RetireAfterGpu(Sub()
                                                                 oldHeap?.Dispose()
@@ -277,6 +303,7 @@ Friend NotInheritable Class D3D12_WindowAtlas
         chain?.Dispose()
         chain = Nothing
         atlasSize = Size.Empty
+        atlasBytes = 0
         Return True
     End Function
 
@@ -401,7 +428,28 @@ Friend NotInheritable Class D3D12_WindowAtlas
         conversions(index).Clear()
     End Sub
 
+    Private ReadOnly Property CacheBytes As Long Implements D3D_IRenderCacheOwner.CacheBytes
+        Get
+            Return atlasBytes
+        End Get
+    End Property
+
+    Private ReadOnly Property OldestUseTick As Long Implements D3D_IRenderCacheOwner.OldestUseTick
+        Get
+            Return Long.MaxValue
+        End Get
+    End Property
+
+    Private Function TrimOldest() As Boolean Implements D3D_IRenderCacheOwner.TrimOldest
+        Return False ' Both flip buffers belong to the active compositor working set.
+    End Function
+
+    Private Sub ReleaseAllBudgeted() Implements D3D_IRenderCacheOwner.ReleaseAll
+        ' ReleaseBackend owns the chain and its attached HWND visuals.
+    End Sub
+
     Public Sub Dispose() Implements IDisposable.Dispose
+        atlasBytes = 0
         manager.RetireAfterGpu(AddressOf ReleaseGpuResources)
         composition.Dispose()
         factory.Dispose()

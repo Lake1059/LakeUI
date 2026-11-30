@@ -21,7 +21,6 @@ Friend NotInheritable Class D3D12_DeviceManager
     Private ReadOnly _allocatorPoolLock As New Object()
     Private ReadOnly _allocatorPool As New List(Of CommandAllocatorSlot)()
     Private ReadOnly _requestedAdapterLuid As Nullable(Of Vortice.Luid)
-    Private _allocatorPoolCursor As Integer
     Private _activeAllocator As CommandAllocatorSlot
     Private _factory As IDXGIFactory4
     Private _adapter As IDXGIAdapter1
@@ -32,6 +31,9 @@ Friend NotInheritable Class D3D12_DeviceManager
     Private _generation As Integer
     Private _nextFenceValue As Long
     Private _lastWaitRegistration As Long
+    Private _allocatorLastUse As Long
+    Private Const WarmCommandAllocators As Integer = 4
+    Friend ReadOnly Textures As New D3D12_TextureCache()
     Private _disposed As Boolean
 
     Friend Sub New()
@@ -40,6 +42,10 @@ Friend NotInheritable Class D3D12_DeviceManager
     Friend Sub New(adapterLuid As Vortice.Luid)
         _requestedAdapterLuid = adapterLuid
     End Sub
+
+    Friend Function GetAllocationBytes(resource As ID3D12Resource) As Long
+        Return CLng(Device.GetResourceAllocationInfo(0UI, resource.Description).SizeInBytes)
+    End Function
 
     Friend ReadOnly Property DeviceGeneration As Integer
         Get
@@ -122,6 +128,7 @@ Friend NotInheritable Class D3D12_DeviceManager
     Friend Interface IFenceUpload
         ReadOnly Property UploadFence As Long
         ReadOnly Property LastUploadUse As Long
+        Sub ReleaseCompletedReferences()
         Sub ReleaseIdleUploads()
     End Interface
 
@@ -138,8 +145,12 @@ Friend NotInheritable Class D3D12_DeviceManager
 
     Friend Sub TrackUploads(frame As IFenceUpload)
         uploadsInFlight.Add(frame)
+        ArmCleanupTimer()
+    End Sub
+
+    Private Sub ArmCleanupTimer()
         If uploadCleanupTimer Is Nothing Then
-            uploadCleanupTimer = New Global.System.Windows.Forms.Timer With {.Interval = 250}
+            uploadCleanupTimer = New Global.System.Windows.Forms.Timer With {.Interval = 100}
             AddHandler uploadCleanupTimer.Tick, AddressOf ReleaseCompletedUploads
         End If
         If Not uploadCleanupTimer.Enabled Then uploadCleanupTimer.Start()
@@ -147,7 +158,7 @@ Friend NotInheritable Class D3D12_DeviceManager
 
     Friend Sub UntrackUploads(frame As IFenceUpload)
         uploadsInFlight.Remove(frame)
-        If uploadsInFlight.Count = 0 Then uploadCleanupTimer?.Stop()
+        If uploadsInFlight.Count = 0 AndAlso _allocatorPool.Count <= WarmCommandAllocators Then uploadCleanupTimer?.Stop()
     End Sub
 
     Private Sub ReleaseCompletedUploads(sender As Object, e As EventArgs)
@@ -155,11 +166,22 @@ Friend NotInheritable Class D3D12_DeviceManager
         Dim completed = _fence.CompletedValue
         Dim now = Environment.TickCount64
         uploadsInFlight.RemoveWhere(Function(frame)
-                                        If CULng(frame.UploadFence) > completed OrElse now - frame.LastUploadUse < 500 Then Return False
+                                        If CULng(frame.UploadFence) > completed Then Return False
+                                        frame.ReleaseCompletedReferences()
+                                        If now - frame.LastUploadUse < 500 Then Return False
                                         frame.ReleaseIdleUploads()
                                         Return True
                                     End Function)
-        If uploadsInFlight.Count = 0 Then uploadCleanupTimer.Stop()
+        SyncLock _allocatorPoolLock
+            If _activeAllocator Is Nothing AndAlso now - _allocatorLastUse >= 500 Then
+                For i = _allocatorPool.Count - 1 To WarmCommandAllocators Step -1
+                    If CULng(_allocatorPool(i).LastFence) > completed Then Continue For
+                    _allocatorPool(i).Allocator.Dispose()
+                    _allocatorPool.RemoveAt(i)
+                Next
+            End If
+            If uploadsInFlight.Count = 0 AndAlso _allocatorPool.Count <= WarmCommandAllocators Then uploadCleanupTimer.Stop()
+        End SyncLock
     End Sub
 
     Friend Function Submit(commands As ID3D12GraphicsCommandList, Optional defer As Boolean = False) As Long
@@ -264,14 +286,13 @@ Friend NotInheritable Class D3D12_DeviceManager
         SyncLock _allocatorPoolLock
             If _activeAllocator IsNot Nothing Then Throw New InvalidOperationException("A DX12 command allocator is already recording.")
             Dim completedFence = _fence.CompletedValue
-            For offset = 0 To _allocatorPool.Count - 1
-                Dim index = (_allocatorPoolCursor + offset) Mod _allocatorPool.Count
-                Dim candidate = _allocatorPool(index)
-                If candidate.LastFence = 0 OrElse CULng(candidate.LastFence) <= completedFence Then
+            Dim oldest As CommandAllocatorSlot = Nothing
+            For Each candidate In _allocatorPool
+                If CULng(candidate.LastFence) <= completedFence Then
                     slot = candidate
-                    _allocatorPoolCursor = (index + 1) Mod _allocatorPool.Count
                     Exit For
                 End If
+                If oldest Is Nothing OrElse candidate.LastFence < oldest.LastFence Then oldest = candidate
             Next
             If slot Is Nothing Then
                 If _allocatorPool.Count < MaxInFlightCommandAllocators Then
@@ -279,10 +300,8 @@ Friend NotInheritable Class D3D12_DeviceManager
                         .Allocator = _device.CreateCommandAllocator(Of ID3D12CommandAllocator)(CommandListType.Direct)
                     }
                     _allocatorPool.Add(slot)
-                    _allocatorPoolCursor = _allocatorPool.Count Mod MaxInFlightCommandAllocators
                 Else
-                    slot = _allocatorPool(_allocatorPoolCursor)
-                    _allocatorPoolCursor = (_allocatorPoolCursor + 1) Mod MaxInFlightCommandAllocators
+                    slot = oldest
                 End If
             End If
             _activeAllocator = slot
@@ -304,6 +323,8 @@ Friend NotInheritable Class D3D12_DeviceManager
             If _activeAllocator Is Nothing Then Throw New InvalidOperationException("No DX12 command allocator is recording.")
             _activeAllocator.LastFence = fenceValue
             _activeAllocator = Nothing
+            _allocatorLastUse = Environment.TickCount64
+            If _allocatorPool.Count > WarmCommandAllocators Then ArmCleanupTimer()
         End SyncLock
     End Sub
 
@@ -372,55 +393,9 @@ Friend NotInheritable Class D3D12_DeviceManager
         Return images
     End Function
 
-    Friend ReadOnly Property NoiseTexture As ID3D12Resource
-        Get
-            Return sharedNoise
-        End Get
-    End Property
-
-    Private sharedNoise As ID3D12Resource
-
-    Friend Sub CacheSubmittedNoise(texture As ID3D12Resource)
-        If sharedNoise Is Nothing Then sharedNoise = texture.QueryInterface(Of ID3D12Resource)()
-    End Sub
-
-    Private backdropSourceKey As Object
-    Private backdropSource As ID3D12Resource
-    Private sharedBackdropKey As Object
-
-    Friend Function AcquireBackdropSource(key As Object) As ID3D12Resource
-        If Not Equals(backdropSourceKey, key) Then Return Nothing
-        Return backdropSource?.QueryInterface(Of ID3D12Resource)()
-    End Function
-
-    Friend Sub CacheSubmittedBackdropSource(key As Object, texture As ID3D12Resource)
-        If key Is Nothing OrElse Equals(backdropSourceKey, key) Then Return
-        Const maxSourceBytes As Long = 32L * 1024 * 1024
-        If CLng(texture.Description.Width) * texture.Description.Height * 4L > maxSourceBytes Then Return
-        Dim replacement = texture.QueryInterface(Of ID3D12Resource)()
-        backdropSource?.Dispose()
-        backdropSource = replacement
-        backdropSourceKey = key
-    End Sub
-    Private sharedBackdrop As ID3D12Resource
-
-    Friend Function AcquireBackdrop(key As Object) As ID3D12Resource
-        If Not Equals(sharedBackdropKey, key) Then Return Nothing
-        Return sharedBackdrop?.QueryInterface(Of ID3D12Resource)()
-    End Function
-
-    ' Publish only after execution on the shared DIRECT queue. Every consumer owns a fence-held reference.
-    Friend Sub CacheSubmittedBackdrop(key As Object, texture As ID3D12Resource)
-        If key Is Nothing OrElse Equals(sharedBackdropKey, key) Then Return
-        Dim replacement = texture.QueryInterface(Of ID3D12Resource)()
-        sharedBackdrop?.Dispose()
-        sharedBackdrop = replacement
-        sharedBackdropKey = key
-    End Sub
-
     Private Sub ReleaseResourcesNoLock()
         Dim retired As New List(Of IDisposable)()
-        For Each resource In New IDisposable() {floatShapes, floatImages, shapes, images, sharedBackdrop, backdropSource, sharedNoise}
+        For Each resource In New IDisposable() {floatShapes, floatImages, shapes, images}
             If resource IsNot Nothing Then retired.Add(resource)
         Next
         SyncLock _allocatorPoolLock
@@ -437,17 +412,12 @@ Friend NotInheritable Class D3D12_DeviceManager
         SyncLock _allocatorPoolLock
             _allocatorPool.Clear()
             _activeAllocator = Nothing
-            _allocatorPoolCursor = 0
         End SyncLock
         floatShapes = Nothing
         floatImages = Nothing
         shapes = Nothing
         images = Nothing
-        sharedBackdrop = Nothing
-        sharedBackdropKey = Nothing
-        backdropSource = Nothing
-        backdropSourceKey = Nothing
-        sharedNoise = Nothing
+        Textures.ReleaseAll()
         _fenceEvent?.Dispose()
         _fenceEvent = Nothing
         _fence?.Dispose()

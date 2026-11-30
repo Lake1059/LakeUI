@@ -11,6 +11,7 @@ internal static class LowCostOptimizationTests
     {
         CheckImageSnapshotLoading();
         CheckImageTextureDoesNotRootSource();
+        CheckTextureCachesShareBudget();
         CheckRamMonitorHistoryBufferReuse();
         CheckFullInvalidationControlsUseDefaultPath();
         CheckAnimationInvalidationSemantics();
@@ -95,6 +96,29 @@ internal static class LowCostOptimizationTests
         D3D_V5Presentation.RequestRender(control);
         control.ImageSource = null;
         return weak;
+    }
+
+    private static void CheckTextureCachesShareBudget()
+    {
+        const long itemBytes = 4096;
+        var originalBudget = GlobalOptions.GpuCacheBudgetBytes;
+        using var firstCache = new D3D_TextureCache();
+        using var secondCache = new D3D_TextureCache();
+        try
+        {
+            var existingBytes = D3D_GpuCache.TotalCacheBytes();
+            GlobalOptions.GpuCacheBudgetBytes = existingBytes + 3 * itemBytes;
+            firstCache.AcquireTexture("old", 1, itemBytes, () => new MemoryStream());
+            secondCache.AcquireTexture("recent", 1, itemBytes, () => new MemoryStream());
+            firstCache.AcquireTexture("new", 1, itemBytes, () => new MemoryStream());
+            secondCache.BudgetBytes = existingBytes + 2 * itemBytes;
+
+            RenderingRegression.Require(firstCache.BudgetBytes == secondCache.BudgetBytes, "Both texture caches must share one budget.");
+            RenderingRegression.Require(!firstCache.ContainsTexture<MemoryStream>("old", 1) &&
+                firstCache.ContainsTexture<MemoryStream>("new", 1) && secondCache.ContainsTexture<MemoryStream>("recent", 1),
+                "The global budget must evict the oldest eligible texture across caches.");
+        }
+        finally { GlobalOptions.GpuCacheBudgetBytes = originalBudget; }
     }
 
     private static void CheckAnimationInvalidationSemantics()

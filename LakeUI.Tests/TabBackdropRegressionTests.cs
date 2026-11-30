@@ -127,6 +127,24 @@ internal static class TabBackdropRegressionTests
 
         if (backend == RenderBackend.Direct3D12 && vertical)
         {
+            select(1);
+            Drain();
+            var parked = D3D12StartupDispatch.FindPresenter(firstChild);
+            RenderingRegression.Require(parked is { Atlas: null, RetainedContent: not null }, "The hidden page must retain its snapshot.");
+            var hiddenAt = System.Diagnostics.Stopwatch.StartNew();
+            while (hiddenAt.ElapsedMilliseconds < 5200)
+            {
+                Application.DoEvents();
+                Thread.Sleep(15);
+            }
+            RenderingRegression.Require(ReferenceEquals(parked, D3D12StartupDispatch.FindPresenter(firstChild)),
+                "A hidden snapshot must survive the former timeout while the global budget allows it.");
+            var drawsBeforeReveal = firstChild.DrawCount;
+            select(0);
+            RequireFrame(firstChild, backend);
+            Drain();
+            RenderingRegression.Require(firstChild.DrawCount == drawsBeforeReveal, "The retained snapshot must publish without rerendering.");
+
             var originalBudget = GlobalOptions.GpuCacheBudgetBytes;
             try
             {
@@ -325,7 +343,7 @@ internal static class TabBackdropRegressionTests
         }
         else
         {
-            pixel = ReadDx12Pixel(control, x, y);
+            pixel = ReadDx12Pixels(control, new Rectangle(x, y, 1, 1));
         }
         RenderingRegression.Require(pixel.Length == 4, "Expected one BGRA pixel from the presented surface.");
         var actual = Color.FromArgb(pixel[3], pixel[2], pixel[1], pixel[0]);
@@ -333,28 +351,37 @@ internal static class TabBackdropRegressionTests
             $"{backend} {control.GetType().Name} at ({x},{y}) expected {expected.ToArgb():X8}, got {actual.ToArgb():X8}.");
     }
 
-    private static byte[] ReadDx12Pixel(Control control, int x, int y)
+    internal static byte[] ReadDx12Pixels(Control control, Rectangle region)
     {
         var texture = D3D12StartupDispatch.FindPresenter(control)?.RetainedContent
             ?? throw new InvalidOperationException($"No retained surface for {control.GetType().Name}.");
         var manager = D3D12StartupDispatch.CurrentGroup;
         RenderingRegression.Require(texture.Description.Format == Format.B8G8R8A8_UNorm, "Expected an SDR surface for pixel readback.");
-        using var buffer = manager.Device.CreateCommittedResource(HeapType.Readback, ResourceDescription.Buffer(256), ResourceStates.CopyDest);
+        var stride = (region.Width * 4 + 255) & ~255;
+        var length = stride * region.Height;
+        using var buffer = manager.Device.CreateCommittedResource(HeapType.Readback, ResourceDescription.Buffer((ulong)length), ResourceStates.CopyDest);
         using var allocator = manager.Device.CreateCommandAllocator(CommandListType.Direct);
         using var commands = manager.Device.CreateCommandList<ID3D12GraphicsCommandList>(0, CommandListType.Direct, allocator, null);
         var layout = new PlacedSubresourceFootPrint { Footprint = new SubresourceFootPrint
         {
-            Format = Format.B8G8R8A8_UNorm, Width = 1, Height = 1, Depth = 1, RowPitch = 256
+            Format = Format.B8G8R8A8_UNorm, Width = (uint)region.Width, Height = (uint)region.Height, Depth = 1, RowPitch = (uint)stride
         } };
         commands.ResourceBarrierTransition(texture, ResourceStates.PixelShaderResource, ResourceStates.CopySource);
         commands.CopyTextureRegion(new TextureCopyLocation(buffer, layout), 0, 0, 0,
-            new TextureCopyLocation(texture, 0), new Vortice.Mathematics.Box(x, y, 0, x + 1, y + 1, 1));
+            new TextureCopyLocation(texture, 0), new Vortice.Mathematics.Box(region.Left, region.Top, 0, region.Right, region.Bottom, 1));
         commands.ResourceBarrierTransition(texture, ResourceStates.CopySource, ResourceStates.PixelShaderResource);
         commands.Close();
         manager.DirectQueue.ExecuteCommandLists([commands]);
         RenderingRegression.Require(manager.WaitForIdle(TimeSpan.FromSeconds(3)), "DX12 readback timed out.");
-        var bytes = buffer.Map<byte>(0, 4);
-        try { return bytes.ToArray(); }
+        var bytes = buffer.Map<byte>(0, length);
+        try
+        {
+            var rowBytes = region.Width * 4;
+            var result = new byte[rowBytes * region.Height];
+            for (var y = 0; y < region.Height; y++)
+                bytes.Slice(y * stride, rowBytes).CopyTo(result.AsSpan(y * rowBytes, rowBytes));
+            return result;
+        }
         finally { buffer.Unmap(0); }
     }
 

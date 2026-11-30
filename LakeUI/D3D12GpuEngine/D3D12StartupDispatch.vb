@@ -8,9 +8,6 @@ Friend Module D3D12StartupDispatch
     Private ReadOnly presenters As New ConditionalWeakTable(Of Control, D3D12_CompositionPresenter)()
 
     Private ReadOnly atlases As New Dictionary(Of Control, D3D12_WindowAtlas)()
-    Private ReadOnly parked As New LinkedList(Of D3D12_CompositionPresenter)()
-    Private Const ParkedBudget As Long = 48L * 1024 * 1024
-    Private parkedBytes As Long
     Private batchDepth As Integer
     Private ReadOnly startupValidatedHosts As New HashSet(Of Form)()
 
@@ -59,6 +56,7 @@ Friend Module D3D12StartupDispatch
             Try
                 ' If every atlas was deferred, still execute producers for background consumers.
                 group?.FlushSubmissions()
+                D3D_GpuCache.TrimToBudget()
             Catch ex As Exception
                 If Not ScheduleDeviceRecovery(ex) Then ReportStartupFailure(ex)
             End Try
@@ -258,7 +256,6 @@ Friend Module D3D12StartupDispatch
             chrome?.PrepareChrome12()
             If group Is Nothing Then group = New D3D12_DeviceManager()
             Dim presenter = presenters.GetValue(owner, AddressOf Attach)
-            Unpark(presenter)
             presenter.Resize()
             Dim visible = D3D_ControlTreeWalker.IsEffectivelyVisible(owner)
             If visible Then
@@ -299,7 +296,6 @@ Friend Module D3D12StartupDispatch
                 Dim retirements As New List(Of Action)()
                 ParkPresenter(presenter, retirements)
                 RetireFrameResources(retirements)
-                TrimParkedSurfaces()
             End If
             ownerRetries.Remove(owner)
             If batchDepth = 0 Then FlushAtlases()
@@ -473,17 +469,12 @@ Friend Module D3D12StartupDispatch
             End If
         Next
         RetireFrameResources(retirements)
-        TrimParkedSurfaces()
+        If Not D3D_RenderUpdate.IsActive Then D3D_GpuCache.TrimToBudget(immediate:=True)
     End Sub
 
     Private Sub ParkPresenter(presenter As D3D12_CompositionPresenter, retirements As List(Of Action))
         DetachAtlas(presenter)
         presenter.Park(retirements)
-        If presenter.ParkedNode IsNot Nothing OrElse presenter.RetainedContent Is Nothing Then Return
-        Dim allocation = group.Device.GetResourceAllocationInfo(0UI, presenter.RetainedContent.Description)
-        presenter.ParkedBytes = CLng(allocation.SizeInBytes)
-        presenter.ParkedNode = parked.AddLast(presenter)
-        parkedBytes += presenter.ParkedBytes
     End Sub
 
     Private Sub RetireFrameResources(retirements As List(Of Action))
@@ -493,26 +484,6 @@ Friend Module D3D12StartupDispatch
                                      release()
                                  Next
                              End Sub)
-    End Sub
-
-    Friend Sub TrimParkedSurfaces()
-        ' A hidden surface with a live consumer is still part of the display working set.
-        Dim limit = Math.Min(ParkedBudget, GlobalOptions.GpuCacheBudgetBytes \ 4)
-        Dim node = parked.First
-        While node IsNot Nothing AndAlso parkedBytes > limit
-            Dim following = node.Next
-            Dim owner = node.Value.OwnerControl
-            If Not D3D12_BackgroundDependencies.HasVisibleConsumers(owner) Then ReleasePresenter(owner)
-            node = following
-        End While
-    End Sub
-
-    Private Sub Unpark(presenter As D3D12_CompositionPresenter)
-        If presenter.ParkedNode Is Nothing Then Return
-        parked.Remove(presenter.ParkedNode)
-        parkedBytes -= presenter.ParkedBytes
-        presenter.ParkedNode = Nothing
-        presenter.ParkedBytes = 0
     End Sub
 
     Friend Sub SuspendPresentation(owner As Control)
@@ -541,7 +512,6 @@ Friend Module D3D12StartupDispatch
         RemoveHandler owner.VisibleChanged, AddressOf VisibilityChanged
         RemoveHandler owner.HandleDestroyed, AddressOf HandleDestroyed
         RemoveHandler owner.ParentChanged, AddressOf ParentChanged
-        Unpark(presenter)
         DetachAtlas(presenter)
         presenter.Dispose()
         If notifyConsumers Then D3D12_BackgroundDependencies.SourceChanged(owner)
