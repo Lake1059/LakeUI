@@ -370,9 +370,7 @@ Public NotInheritable Class D3D12_PaintContext
         If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
         If String.IsNullOrEmpty(text) OrElse bounds.Width <= 0 OrElse bounds.Height <= 0 OrElse color.A = 0 Then Return
         ' Component coverage is valid only where this paint has established opaque pixels.
-        Dim subpixel = GlobalOptions.GlobalTextQuality = GlobalOptions.TextQualityMode.ClearType AndAlso
-            presenter.SampleScale = 1 AndAlso Not presenter.FloatTarget AndAlso
-            opaqueRect.Contains(Rectangle.Intersect(Rectangle.Round(Map(bounds)), presenter.FrameClip))
+        Dim subpixel = CanUseSubpixelText(bounds)
         ' An integral translation keeps the same raster phase after a layout or scroll change.
         Dim placement As New Point(CInt(Math.Floor(bounds.X)), CInt(Math.Floor(bounds.Y)))
         Dim rasterBounds As New RectangleF(bounds.X - placement.X, bounds.Y - placement.Y, bounds.Width, bounds.Height)
@@ -398,6 +396,27 @@ Public NotInheritable Class D3D12_PaintContext
             layout.Draw(renderer, location.X, location.Y)
         End Using
     End Sub
+
+    Friend Sub DrawCachedTextLayout(layout As Vortice.DirectWrite.IDWriteTextLayout, color As Drawing.Color,
+                                    bounds As RectangleF, layoutKey As Object)
+        If layout Is Nothing OrElse color.A = 0 OrElse presenter.FrameClip.IsEmpty Then Return
+        Dim subpixel = CanUseSubpixelText(bounds)
+        Dim placement As New Point(CInt(Math.Floor(bounds.X)), CInt(Math.Floor(bounds.Y)))
+        Dim key = (layoutKey, bounds.X - placement.X, bounds.Y - placement.Y, subpixel, TextQualityKey())
+        Dim ink = ToColor(color)
+        presenter.DrawGlyphBatch(key, ink,
+            Sub()
+                Using renderer As New D3D12_GlyphRenderer(Me, ink, Nothing, presenter.SampleScale, subpixel)
+                    layout.Draw(renderer, bounds.X, bounds.Y)
+                End Using
+            End Sub, New Point(origin.X + placement.X, origin.Y + placement.Y))
+    End Sub
+
+    Private Function CanUseSubpixelText(bounds As RectangleF) As Boolean
+        Return GlobalOptions.GlobalTextQuality = GlobalOptions.TextQualityMode.ClearType AndAlso
+            presenter.SampleScale = 1 AndAlso Not presenter.FloatTarget AndAlso
+            opaqueRect.Contains(Rectangle.Intersect(Rectangle.Round(Map(bounds)), presenter.FrameClip))
+    End Function
 
     Friend Sub FillPolygon(points As PointF(), color As Drawing.Color)
         If color.A = 0 Then Return

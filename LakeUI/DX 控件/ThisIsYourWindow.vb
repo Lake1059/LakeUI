@@ -1246,13 +1246,13 @@ Public Class ThisIsYourWindow
         Dim targetAlpha As Integer = CInt(Math.Round(s.OriginalOpacity * 255))
         Dim syncShadow As Boolean = (_阴影模式 = ShadowModeEnum.Layer) AndAlso s.ShadowForm IsNot Nothing
         Dim duration As Integer = _动画持续时间
-        Dim t As PrecisionTimer = 创建UI精度计时器(frm, FrameIntervalMilliseconds(60))
+        Dim t As New D3D_AnimationHelper(frm) With {.FPS = 60, .FrameLoopRequestsInvalidate = False}
         Dim startTicks As Long = Stopwatch.GetTimestamp()
-        AddHandler t.Tick, Sub(sender, ev)
+        t.StartFrameLoop(Sub(sender, ev)
                                Dim elapsed As Double = (Stopwatch.GetTimestamp() - startTicks) * 1000.0R / Stopwatch.Frequency
                                Dim ratio As Double = Math.Min(1.0, elapsed / CDbl(duration))
                                If Not s.AnimatingShow OrElse elapsed >= duration OrElse frm.IsDisposed Then
-                                   t.Stop() : t.Dispose()
+                                   t.Dispose()
                                    s.AnimatingShow = False
                                    If Not frm.IsDisposed Then
                                        SetLayeredWindowAttributes(frm.Handle, 0, CByte(targetAlpha), LWA_ALPHA)
@@ -1268,8 +1268,7 @@ Public Class ThisIsYourWindow
                                        s.ShadowForm.SetGlobalAlpha(CByte(CInt(Math.Round(255 * ratio))))
                                    End If
                                End If
-                           End Sub
-        t.Start()
+                           End Sub)
     End Sub
 
 #End Region
@@ -4691,10 +4690,10 @@ Public Class ThisIsYourWindow
                             SetWindowLongPtr(hWnd, GWL_EXSTYLE, New IntPtr(exStyle Or WS_EX_LAYERED))
                         End If
                         Dim syncShadow As Boolean = (_owner._阴影模式 = ShadowModeEnum.Layer) AndAlso _state.ShadowForm IsNot Nothing
-                        Dim t As PrecisionTimer = 创建UI精度计时器(frm, FrameIntervalMilliseconds(60))
+                        Dim t As New D3D_AnimationHelper(frm) With {.FPS = 60, .FrameLoopRequestsInvalidate = False}
                         Dim startTicks As Long = Stopwatch.GetTimestamp()
                         Dim duration As Integer = _owner._动画持续时间
-                        AddHandler t.Tick, Sub(s, ev)
+                        t.StartFrameLoop(Sub(s, ev)
                                                Dim elapsed As Double = (Stopwatch.GetTimestamp() - startTicks) * 1000.0R / Stopwatch.Frequency
                                                If elapsed >= duration OrElse frm.IsDisposed Then
                                                    If Not frm.IsDisposed Then
@@ -4703,7 +4702,7 @@ Public Class ThisIsYourWindow
                                                            _state.ShadowForm.SetGlobalAlpha(0)
                                                        End If
                                                    End If
-                                                   t.Stop() : t.Dispose()
+                                                   t.Dispose()
                                                    If Not frm.IsDisposed Then frm.Close()
                                                    Dim closeCancelled As Boolean = Not frm.IsDisposed AndAlso frm.Visible
                                                    If closeCancelled Then
@@ -4726,8 +4725,7 @@ Public Class ThisIsYourWindow
                                                        _state.ShadowForm.SetGlobalAlpha(CByte(CInt(Math.Round(255 * ratio))))
                                                    End If
                                                End If
-                                           End Sub
-                        t.Start()
+                                           End Sub)
                         Return
                     End If
                     MyBase.WndProc(m)

@@ -99,6 +99,15 @@ Public Class PrecisionTimer
     Private _同步对象 As ISynchronizeInvoke
     Private _自动重置 As Boolean = True
 
+    ' Only the animation scheduler uses absolute QPC deadlines. Public Interval behavior is unchanged.
+    Friend FrameContext As WindowsFormsSynchronizationContext
+    Private _frameDeadline As Long
+    Private _deadlineChanged As AutoResetEvent
+
+    Friend Sub SetFrameDeadline(ticks As Long)
+        If Interlocked.Exchange(_frameDeadline, ticks) <> ticks Then _deadlineChanged?.Set()
+    End Sub
+
     Private _调度线程 As Thread
     Private _工作线程组 As List(Of Thread)
     Private _工作队列 As BlockingCollection(Of Object)
@@ -118,6 +127,9 @@ Public Class PrecisionTimer
         Public 高精度句柄 As SafeWaitHandle
         Public 定时器等待 As Win32等待句柄
         Public 工作队列 As BlockingCollection(Of Object)
+        Public DeadlineChanged As AutoResetEvent
+        Public FrameContext As WindowsFormsSynchronizationContext
+        Public FrameThread As Thread
     End Class
 
 #End Region
@@ -303,13 +315,17 @@ Public Class PrecisionTimer
             _定时器等待 = New Win32等待句柄(_高精度句柄)
             _停止信号 = New ManualResetEvent(False)
 
+            If FrameContext IsNot Nothing Then _deadlineChanged = New AutoResetEvent(False)
             启用高精度时钟()
             _高精度引用已加 = True
 
             Dim ctx As New 运行上下文 With {
                 .停止信号 = _停止信号,
                 .高精度句柄 = _高精度句柄,
-                .定时器等待 = _定时器等待
+                .定时器等待 = _定时器等待,
+                .DeadlineChanged = _deadlineChanged,
+                .FrameContext = FrameContext,
+                .FrameThread = If(FrameContext Is Nothing, Nothing, Thread.CurrentThread)
             }
 
             If _分发模式 = DispatchModeEnum.NonBlocking AndAlso _同步对象 Is Nothing Then
@@ -341,7 +357,8 @@ Public Class PrecisionTimer
             _调度线程.Start()
         Catch
             Interlocked.Exchange(_运行中, 0)
-            清理资源(_工作队列, _停止信号, _高精度句柄, _定时器等待, _高精度引用已加)
+            清理资源(_工作队列, _停止信号, _高精度句柄, _定时器等待, _高精度引用已加, _deadlineChanged)
+            _deadlineChanged = Nothing
             _工作队列 = Nothing
             _停止信号 = Nothing
             _高精度句柄 = Nothing
@@ -369,6 +386,8 @@ Public Class PrecisionTimer
         Dim 引用已加 = _高精度引用已加
         Dim 句柄 = _高精度句柄
         Dim 等待 = _定时器等待
+        Dim deadlineChanged = _deadlineChanged
+        _deadlineChanged = Nothing
 
         _调度线程 = Nothing
         _工作线程组 = Nothing
@@ -389,7 +408,7 @@ Public Class PrecisionTimer
         '    (亦即 UI 线程)，调度线程或 worker 也可能通过 Control.Invoke 反向等待该线程，
         '    在此线程上同步 Join 同样会死锁——因此一并按异步处理。
         Dim sync = _同步对象
-        Dim 需要异步Join As Boolean = (sync IsNot Nothing AndAlso Not sync.InvokeRequired) _
+        Dim 需要异步Join As Boolean = deadlineChanged IsNot Nothing OrElse (sync IsNot Nothing AndAlso Not sync.InvokeRequired) _
             OrElse TypeOf SynchronizationContext.Current Is System.Windows.Forms.WindowsFormsSynchronizationContext
 
         If 需要异步Join Then
@@ -410,7 +429,7 @@ Public Class PrecisionTimer
                             Next
                         End If
                     Finally
-                        清理资源(队列, 停止, 句柄, 等待, 引用已加)
+                        清理资源(队列, 停止, 句柄, 等待, 引用已加, deadlineChanged)
                     End Try
                 End Sub)
         Else
@@ -431,7 +450,7 @@ Public Class PrecisionTimer
                     Next
                 End If
             Finally
-                清理资源(队列, 停止, 句柄, 等待, 引用已加)
+                清理资源(队列, 停止, 句柄, 等待, 引用已加, deadlineChanged)
             End Try
         End If
     End Sub
@@ -440,7 +459,7 @@ Public Class PrecisionTimer
                      停止 As ManualResetEvent,
                      句柄 As SafeWaitHandle,
                      等待 As Win32等待句柄,
-                     引用已加 As Boolean)
+                     引用已加 As Boolean, deadlineChanged As AutoResetEvent)
         Try
             If 引用已加 Then
                 关闭高精度时钟()
@@ -455,6 +474,7 @@ Public Class PrecisionTimer
 
         Try
             停止?.Dispose()
+            deadlineChanged?.Dispose()
         Catch
         End Try
 
@@ -484,6 +504,10 @@ Public Class PrecisionTimer
         Dim 高精度句柄本地 = ctx.高精度句柄
         Dim 定时器等待本地 = ctx.定时器等待
         Try
+            If ctx.FrameContext IsNot Nothing Then
+                RunFrameDeadlines(ctx)
+                Return
+            End If
             Dim 频率 As Long = Stopwatch.Frequency
             Dim 间隔Tick As Long = CLng(频率 * (_间隔毫秒 / 1000.0))
             If 间隔Tick < 1 Then 间隔Tick = 1
@@ -564,6 +588,49 @@ Public Class PrecisionTimer
     End Sub
 
 #End Region
+
+    Private Sub RunFrameDeadlines(ctx As 运行上下文)
+        Dim waitHandles As WaitHandle() = {ctx.停止信号, ctx.DeadlineChanged, ctx.定时器等待}
+        Dim signals As WaitHandle() = {ctx.停止信号, ctx.DeadlineChanged}
+        Dim dispatch As SendOrPostCallback =
+            Sub(state)
+                If Not ctx.停止信号.WaitOne(0) Then RaiseEvent Tick(Me, EventArgs.Empty)
+            End Sub
+        ' Refine only the final fraction of a millisecond for fast animation deadlines.
+        ' Longer deadlines remain fully waitable and can be brought forward by another helper.
+        Dim fineWaitTicks = Stopwatch.Frequency \ 2500
+        Dim fastWaitTicks = Stopwatch.Frequency \ 400
+        While ctx.FrameThread.IsAlive
+            ctx.DeadlineChanged.WaitOne(0)
+            Dim deadline = Interlocked.Read(_frameDeadline)
+            Dim remaining = deadline - Stopwatch.GetTimestamp()
+            If remaining > 0 Then
+                If remaining <= fineWaitTicks Then
+                    If ctx.停止信号.WaitOne(0) Then Return
+                    While Stopwatch.GetTimestamp() < deadline AndAlso Interlocked.Read(_frameDeadline) = deadline
+                        Thread.SpinWait(24)
+                    End While
+                    Continue While
+                End If
+                Dim waitTicks = If(remaining <= fastWaitTicks, remaining - fineWaitTicks, remaining)
+                Dim due = -Math.Max(1L, CLng(Math.Ceiling(waitTicks * (10000000.0 / Stopwatch.Frequency))))
+                If SetWaitableTimer(ctx.高精度句柄.DangerousGetHandle(), due, 0, IntPtr.Zero, IntPtr.Zero, False) Then
+                    If WaitHandle.WaitAny(waitHandles) = 0 Then Return
+                Else
+                    If WaitHandle.WaitAny(signals, 1) = 0 Then Return
+                End If
+                Continue While
+            End If
+            If ctx.停止信号.WaitOne(0) Then Return
+            ' Send serializes this tick with the UI. The UI publishes the next deadline before returning.
+            Try
+                ctx.FrameContext.Send(dispatch, Nothing)
+            Catch
+                ' A shutting-down message loop can reject Send. Avoid spinning on an expired deadline.
+                If ctx.停止信号.WaitOne(16) Then Return
+            End Try
+        End While
+    End Sub
 
 #Region "派发"
 

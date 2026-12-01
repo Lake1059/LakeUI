@@ -742,10 +742,14 @@ Public Class PixelPictureBox
             StopMotion()
             Return
         End If
-        If _motion.IsFrameLoopRunning Then Return
-        _lastMotionTicks = Stopwatch.GetTimestamp()
-        _nextFrameTicks = _lastMotionTicks + MillisecondsToTicks(_source.GetFrameDelayMilliseconds(_frameIndex))
-        _motion.StartFrameLoop(AddressOf MotionTick)
+        If Not _motion.IsFrameLoopRunning Then
+            _lastMotionTicks = Stopwatch.GetTimestamp()
+            _nextFrameTicks = _lastMotionTicks + MillisecondsToTicks(_source.GetFrameDelayMilliseconds(_frameIndex))
+            _motion.SetFrameLoopNotBefore(If(_zoomRunning, 0L, _nextFrameTicks))
+            _motion.StartFrameLoop(AddressOf MotionTick)
+        Else
+            _motion.SetFrameLoopNotBefore(If(_zoomRunning, 0L, _nextFrameTicks))
+        End If
     End Sub
 
     Private Function AnimationCanAdvance() As Boolean
@@ -758,6 +762,7 @@ Public Class PixelPictureBox
         If _zoomRunning Then AdvanceZoom(now)
 
         If AnimationCanAdvance() AndAlso now >= _nextFrameTicks Then
+            Dim previousFrame = _frameIndex
             Dim advanced = 0
             Do
                 _frameIndex += 1
@@ -774,7 +779,7 @@ Public Class PixelPictureBox
                 advanced += 1
             Loop While advanced < Math.Max(1, _source.FrameCount * 2) AndAlso now >= _nextFrameTicks
             If advanced >= _source.FrameCount * 2 AndAlso now >= _nextFrameTicks Then _nextFrameTicks = now + MillisecondsToTicks(_source.GetFrameDelayMilliseconds(_frameIndex))
-            _motionDirty = True
+            _motionDirty = _motionDirty OrElse previousFrame <> _frameIndex
         End If
         If _motionDirty Then UpdatePixelUnderPointer()
         UpdateMotionState()

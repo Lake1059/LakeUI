@@ -1,3 +1,4 @@
+Imports System.Numerics
 Imports SharpGen.Runtime
 Imports Vortice.Direct2D1
 Imports Vortice.DirectWrite
@@ -36,6 +37,11 @@ Public NotInheritable Class FloatingToolTipForm
     Private _backdrop As D3D_PopupBackdropRenderer
     Private _lastMeasureKey As String = Nothing
     Private _lastMeasuredSize As Size = Size.Empty
+    Private _textLayout As IDWriteTextLayout
+    Private _layoutText As String
+    Private _layoutFont As Font
+    Private _layoutDpi As Single
+    Private _layoutRasterKey As Object
     Private _selectionAnchor As Integer = 0
     Private _selectionCaret As Integer = 0
     Private _isMouseSelecting As Boolean = False
@@ -200,10 +206,14 @@ Public NotInheritable Class FloatingToolTipForm
 
         DrawBackground_GPU(context, bw, w, h, Not hasBackdrop)
 
-        Dim textRect As RectangleF = GetTextRectangle()
-        DrawSelection_GPU(context, textRect)
-        context.DrawText(_tipText, TipFont(), _style.ForeColor, textRect,
-                         TextFormatFlags.WordBreak Or TextFormatFlags.NoPadding Or TextFormatFlags.Left Or TextFormatFlags.Top)
+        Dim textRect = GetTextRectangle()
+        Dim layout = GetTipTextLayout(textRect)
+        If layout Is Nothing Then Return
+        Dim selectionColor = EffectiveSelectionFocusColor()
+        For Each rect In GetSelectionRectangles(layout, textRect)
+            context.FillRectangle(rect, selectionColor)
+        Next
+        context.DrawTextLayout(layout, _style.ForeColor, New Vector2(textRect.X, textRect.Y))
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
@@ -281,74 +291,64 @@ Public NotInheritable Class FloatingToolTipForm
         Return D3D_TextMeasureHelper.MeasureWrappedText_D2D(text, font, contentW, OwnerDpiScale(), Nothing)
     End Function
 
-    Private Sub DrawSelection_GPU(context As D3D_PaintContext, textRect As RectangleF)
-        If Not IsSelectableCopyEnabled() Then Return
-        Dim length As Integer = SelectionLength()
-        If context Is Nothing OrElse length <= 0 OrElse textRect.Width <= 0 OrElse textRect.Height <= 0 Then Return
-
-        Dim start As Integer = SelectionStart()
-        Using fmt = CreateTipTextFormat()
-            If fmt Is Nothing Then Return
-            Using layout = D3D_D2DInterop.GetDWriteFactory().CreateTextLayout(_tipText, fmt,
-                                                                          Math.Max(1.0F, textRect.Width),
-                                                                          Math.Max(1.0F, textRect.Height))
-                Dim metrics(Math.Max(1, length + 1) - 1) As HitTestMetrics
-                Dim actual As UInteger = 0
-                Try
-                    layout.HitTestTextRange(CUInt(start), CUInt(length), textRect.X, textRect.Y, metrics, actual)
-                Catch
-                    Return
-                End Try
-                If actual <= 0 Then Return
-
-                Dim selectionBrush = context.Compositor.BrushCache.GetSolidBrush(context.DeviceContext,
-                                                                                 EffectiveSelectionFocusColor(),
-                                                                                 context.DeviceGeneration)
-                Dim count As Integer = Math.Min(metrics.Length, CInt(actual))
-                For i As Integer = 0 To count - 1
-                    Dim m = metrics(i)
-                    If m.Width <= 0.0F OrElse m.Height <= 0.0F Then Continue For
-                    context.DeviceContext.FillRectangle(New Vortice.Mathematics.Rect(m.Left, m.Top, m.Width, m.Height), selectionBrush)
-                Next
+    ' Paint and hit testing must use the same laid-out glyphs and uniform line spacing on both backends.
+    Friend Function GetTipTextLayout(bounds As RectangleF) As IDWriteTextLayout
+        If String.IsNullOrEmpty(_tipText) OrElse bounds.Width <= 0 OrElse bounds.Height <= 0 Then Return Nothing
+        Dim font = TipFont()
+        Dim dpi = OwnerDpiScale()
+        If _textLayout Is Nothing OrElse _layoutText <> _tipText OrElse Not Equals(_layoutFont, font) OrElse _layoutDpi <> dpi Then
+            _textLayout?.Dispose()
+            _textLayout = Nothing
+            Using format = D3D_TextMeasureHelper.CreateDWriteTextFormat(font, dpi)
+                format.TextAlignment = TextAlignment.Leading
+                format.ParagraphAlignment = ParagraphAlignment.Near
+                format.WordWrapping = WordWrapping.Wrap
+                D3D_TextMeasureHelper.ApplyUniformLineSpacing(format, font, dpi)
+                _textLayout = D3D_D2DInterop.GetDWriteFactory().CreateTextLayout(_tipText, format, bounds.Width, bounds.Height)
             End Using
-        End Using
-    End Sub
+            _layoutText = _tipText
+            _layoutFont = font
+            _layoutDpi = dpi
+            _layoutRasterKey = New Object()
+        ElseIf _textLayout.MaxWidth <> bounds.Width OrElse _textLayout.MaxHeight <> bounds.Height Then
+            _textLayout.MaxWidth = bounds.Width
+            _textLayout.MaxHeight = bounds.Height
+            _layoutRasterKey = New Object()
+        End If
+        Return _textLayout
+    End Function
+
+    Friend Function GetSelectionRectangles(layout As IDWriteTextLayout, bounds As RectangleF) As RectangleF()
+        Dim length = SelectionLength()
+        If Not IsSelectableCopyEnabled() OrElse length <= 0 Then Return Array.Empty(Of RectangleF)()
+        Dim metrics(Math.Max(1, length + 1) - 1) As HitTestMetrics
+        Dim actual As UInteger
+        Try
+            layout.HitTestTextRange(CUInt(SelectionStart()), CUInt(length), bounds.X, bounds.Y, metrics, actual)
+        Catch ex As SharpGenException
+            Return Array.Empty(Of RectangleF)()
+        End Try
+        Dim rectangles As New List(Of RectangleF)(Math.Min(metrics.Length, CInt(actual)))
+        For i = 0 To Math.Min(metrics.Length, CInt(actual)) - 1
+            Dim hit = metrics(i)
+            Dim rect = RectangleF.Intersect(bounds, New RectangleF(hit.Left, hit.Top, hit.Width, hit.Height))
+            If rect.Width > 0 AndAlso rect.Height > 0 Then rectangles.Add(rect)
+        Next
+        Return rectangles.ToArray()
+    End Function
 
     Private Function TextPositionFromPoint(point As Point) As Integer
         If Not IsSelectableCopyEnabled() Then Return 0
-        If String.IsNullOrEmpty(_tipText) Then Return 0
-
-        Dim textRect As RectangleF = GetTextRectangle()
-        If textRect.Width <= 0 OrElse textRect.Height <= 0 Then Return 0
-
-        Using fmt = CreateTipTextFormat()
-            If fmt Is Nothing Then Return 0
-            Using layout = D3D_D2DInterop.GetDWriteFactory().CreateTextLayout(_tipText, fmt,
-                                                                          Math.Max(1.0F, textRect.Width),
-                                                                          Math.Max(1.0F, textRect.Height))
-                Dim trailing As RawBool = False
-                Dim inside As RawBool = False
-                Dim metrics As HitTestMetrics
-                layout.HitTestPoint(point.X - textRect.X, point.Y - textRect.Y, trailing, inside, metrics)
-
-                Dim pos As Integer = CInt(metrics.TextPosition)
-                If CBool(trailing) Then pos += Math.Max(1, CInt(metrics.Length))
-                Return Math.Max(0, Math.Min(_tipText.Length, pos))
-            End Using
-        End Using
-    End Function
-
-    Private Function CreateTipTextFormat() As IDWriteTextFormat
-        Dim font As Font = TipFont()
-        If font Is Nothing Then Return Nothing
-
-        Dim sizePx As Single = D3D_D2DInterop.GetDWriteFontSizePx(font, OwnerDpiScale())
-        Dim fmt = D3D_D2DInterop.CreateTextFormat(font, sizePx)
-        fmt.TextAlignment = TextAlignment.Leading
-        fmt.ParagraphAlignment = ParagraphAlignment.Near
-        fmt.WordWrapping = WordWrapping.Wrap
-        D3D_TextMeasureHelper.ApplyUniformLineSpacing(fmt, font, OwnerDpiScale())
-        Return fmt
+        Dim bounds = GetTextRectangle()
+        Dim layout = GetTipTextLayout(bounds)
+        If layout Is Nothing Then Return 0
+        Dim trailing As RawBool
+        Dim inside As RawBool
+        Dim hit As HitTestMetrics
+        layout.HitTestPoint(point.X - bounds.X, point.Y - bounds.Y, trailing, inside, hit)
+        Dim position = CInt(hit.TextPosition)
+        If CBool(trailing) Then position += CInt(hit.Length)
+        Return Math.Clamp(position, 0, _tipText.Length)
     End Function
 
     Private Function GetTextRectangle() As RectangleF
@@ -674,6 +674,10 @@ Public NotInheritable Class FloatingToolTipForm
 
     Protected Overrides Sub Dispose(disposing As Boolean)
         If disposing Then
+            _textLayout?.Dispose()
+            _textLayout = Nothing
+            _layoutFont = Nothing
+            _layoutRasterKey = Nothing
             RemoveOwnerStateHandlers()
             RemoveMessageFilter()
             If _closeTimer IsNot Nothing Then

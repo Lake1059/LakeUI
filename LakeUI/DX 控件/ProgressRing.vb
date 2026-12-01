@@ -6,8 +6,8 @@ Public Class ProgressRing
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, D3D_IGpuDirtyRegionCoverage, V5_IGpuPresentationSource
 
     Public Sub New()
+        动画调度器 = New D3D_AnimationHelper(Me) With {.FPS = 动画帧率值, .FrameLoopRequestsInvalidate = False}
         InitializeComponent()
-        动画调度器 = New D3D_AnimationHelper(Me) With {.FPS = 动画帧率值}
     End Sub
 
 #Region "背景源"
@@ -55,12 +55,7 @@ Public Class ProgressRing
             context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), MyBase.BackColor)
         End If
 
-        Select Case 动画样式
-            Case StyleEnum.Win11
-                绘制Win11样式_GPU(context)
-            Case StyleEnum.Win10
-                绘制Win10样式_GPU(context)
-        End Select
+        ProgressRingRenderer.DrawFrame(context, GetRingFrame(), 圆弧颜色)
 
         If Not Enabled AndAlso 禁用时遮罩颜色.A > 0 Then
             Dim brush = context.Compositor.BrushCache.GetSolidBrush(context.DeviceContext, 禁用时遮罩颜色, context.DeviceGeneration)
@@ -79,21 +74,17 @@ Public Class ProgressRing
         Return dirtyRegion.Width > 0 AndAlso dirtyRegion.Height > 0
     End Function
 
-    Private Sub 绘制Win11样式_GPU(context As D3D_PaintContext)
-        Dim s As Single = DpiScale()
-        Dim 绘制区域 As RectangleF = 获取内容绘制区域()
-        ProgressRingRenderer.RenderWin11(context, 绘制区域, 圆弧颜色, 圆弧厚度值 * s,
-                                       动画运行中, 秒表.Elapsed.TotalMilliseconds,
-                                       DesignMode, 动画周期时长)
-    End Sub
+    Private Function SampleRingFrame() As ProgressRingRenderer.RingFrame
+        If 圆弧颜色.A = 0 OrElse (动画样式 <> StyleEnum.Win11 AndAlso 动画样式 <> StyleEnum.Win10) Then Return Nothing
+        Return ProgressRingRenderer.SampleFrame(获取内容绘制区域(), 圆弧厚度值 * DpiScale(),
+                                                 动画运行中, 秒表.Elapsed.TotalMilliseconds,
+                                                 DesignMode, 动画周期时长, 动画样式 = StyleEnum.Win10)
+    End Function
 
-    Private Sub 绘制Win10样式_GPU(context As D3D_PaintContext)
-        Dim s As Single = DpiScale()
-        Dim 绘制区域 As RectangleF = 获取内容绘制区域()
-        ProgressRingRenderer.RenderWin10(context, 绘制区域, 圆弧颜色, 圆弧厚度值 * s,
-                                              动画运行中, 秒表.Elapsed.TotalMilliseconds,
-                                              DesignMode, 动画周期时长)
-    End Sub
+    Private Function GetRingFrame() As ProgressRingRenderer.RingFrame
+        If _hasAnimationFrame Then Return _animationFrame
+        Return SampleRingFrame()
+    End Function
 
     Private Function 获取内容绘制区域() As RectangleF
         Return New RectangleF(
@@ -109,6 +100,9 @@ Public Class ProgressRing
     Private ReadOnly 秒表 As New Stopwatch()
     Private ReadOnly 动画调度器 As D3D_AnimationHelper
     Private 动画运行中 As Boolean = False
+    Private _animationFrame As ProgressRingRenderer.RingFrame
+    Private _lastFrameBounds As Rectangle
+    Private _hasAnimationFrame As Boolean
 
     Private Sub SetValue(Of T)(ByRef field As T, value As T)
         If Not EqualityComparer(Of T).Default.Equals(field, value) Then
@@ -145,7 +139,7 @@ Public Class ProgressRing
         动画运行中 = False
         动画调度器.StopFrameLoop()
         秒表.Stop()
-        请求GPU渲染()
+        ResetAnimationFrame()
     End Sub
 
     ''' <summary>当前动画是否正在播放</summary>
@@ -158,28 +152,50 @@ Public Class ProgressRing
 
     Private Sub 动画帧回调(sender As Object, e As EventArgs)
         If Not 应运行动画计时器() Then
-            更新动画计时器状态()
+            动画调度器.StopFrameLoop()
             Return
         End If
-        ' 动画助手在回调完成后会根据 DirtyProvider 自动提交当前帧。
-        ' 此处不能再次调用 RequestRender，否则会为同一帧创建两个 V5 请求。
+
+        Dim sampledAt = Stopwatch.GetTimestamp()
+        Dim frame = SampleRingFrame()
+        Dim nextBounds = Rectangle.Intersect(ClientRectangle, frame.DirtyBounds())
+        If nextBounds.Width > 0 AndAlso nextBounds.Height > 0 Then
+            Dim dirty = If(_hasAnimationFrame, Rectangle.Union(_lastFrameBounds, nextBounds), ClientRectangle)
+            _animationFrame = frame
+            _lastFrameBounds = nextBounds
+            _hasAnimationFrame = True
+            D3D_InvalidationRouter.RequestRender(Me, dirty, queueForAnimationFrame:=RenderBackendStartup.Requested = RenderBackend.Direct3D12)
+        End If
+
+        If 动画帧率值 = 0 Then
+            ' Easing yields at most 2005 degrees per Win11 cycle at either arc endpoint.
+            ' Win10 dot speed peaks at 1260 degrees. Below 0.35 px of possible motion, let the clock sleep.
+            Dim peakAngle = If(动画样式 = StyleEnum.Win10, 1260.0, 2005.0)
+            Dim speed = peakAngle * (Math.PI / 180.0) * (frame.Orbit.Width / 2.0)
+            Dim interval = If(speed > 0, 0.35 * 动画周期时长 / speed, 0.0)
+            动画调度器.SetFrameLoopNotBefore(If(interval > 1.0, sampledAt + CLng(Math.Ceiling(interval * Stopwatch.Frequency / 1000.0)), 0L))
+        End If
     End Sub
 
     Private Function 应运行动画计时器() As Boolean
-        Return 动画运行中 AndAlso
-               Me.IsHandleCreated AndAlso
-               Not Me.IsDisposed AndAlso
-               Me.Visible AndAlso
-               Me.Enabled
+        Return 动画运行中 AndAlso Not IsDisposed AndAlso IsHandleCreated AndAlso Visible AndAlso Enabled
     End Function
 
     Private Sub 更新动画计时器状态()
-        If 应运行动画计时器() Then
+        If 动画调度器 Is Nothing Then Return
+        If 应运行动画计时器() AndAlso Not SampleRingFrame().IsEmpty Then
             动画调度器.FPS = 动画帧率值
-            动画调度器.StartFrameLoop(AddressOf 动画帧回调)
+            If Not 动画调度器.IsFrameLoopRunning Then 动画调度器.StartFrameLoop(AddressOf 动画帧回调)
         Else
             动画调度器.StopFrameLoop()
         End If
+    End Sub
+
+    Private Sub ResetAnimationFrame()
+        _hasAnimationFrame = False
+        动画调度器?.SetFrameLoopNotBefore(0)
+        更新动画计时器状态()
+        请求GPU渲染()
     End Sub
 
     Private Sub 释放描边样式()
@@ -196,11 +212,13 @@ Public Class ProgressRing
 
     Protected Overrides Sub OnHandleDestroyed(e As EventArgs)
         动画调度器.StopFrameLoop()
+        _hasAnimationFrame = False
         MyBase.OnHandleDestroyed(e)
     End Sub
 
     Protected Overrides Sub OnVisibleChanged(e As EventArgs)
         MyBase.OnVisibleChanged(e)
+        _hasAnimationFrame = False
         更新动画计时器状态()
     End Sub
 
@@ -221,12 +239,17 @@ Public Class ProgressRing
 
     Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
         MyBase.OnDpiChangedAfterParent(e)
-        请求GPU渲染()
+        ResetAnimationFrame()
     End Sub
 
     Protected Overrides Sub OnPaddingChanged(e As EventArgs)
         MyBase.OnPaddingChanged(e)
-        请求GPU渲染()
+        ResetAnimationFrame()
+    End Sub
+
+    Protected Overrides Sub OnSizeChanged(e As EventArgs)
+        MyBase.OnSizeChanged(e)
+        ResetAnimationFrame()
     End Sub
 
     Protected Overrides Sub OnFontChanged(e As EventArgs)
@@ -250,7 +273,10 @@ Public Class ProgressRing
             Return 动画样式
         End Get
         Set(value As StyleEnum)
-            SetValue(动画样式, value)
+            Dim updated = value
+            If 动画样式 = updated Then Return
+            动画样式 = updated
+            ResetAnimationFrame()
         End Set
     End Property
 
@@ -261,7 +287,10 @@ Public Class ProgressRing
             Return 圆弧颜色
         End Get
         Set(value As Color)
-            SetValue(圆弧颜色, value)
+            Dim updated = value
+            If 圆弧颜色 = updated Then Return
+            圆弧颜色 = updated
+            ResetAnimationFrame()
         End Set
     End Property
 
@@ -283,7 +312,10 @@ Public Class ProgressRing
             Return 圆弧厚度值
         End Get
         Set(value As Single)
-            SetValue(圆弧厚度值, Math.Max(1.0F, value))
+            Dim updated = Math.Max(1.0F, value)
+            If 圆弧厚度值 = updated Then Return
+            圆弧厚度值 = updated
+            ResetAnimationFrame()
         End Set
     End Property
 
@@ -294,7 +326,10 @@ Public Class ProgressRing
             Return 动画周期时长
         End Get
         Set(value As Integer)
-            动画周期时长 = Math.Max(100, value)
+            value = Math.Max(100, value)
+            If 动画周期时长 = value Then Return
+            动画周期时长 = value
+            ResetAnimationFrame()
         End Set
     End Property
 
@@ -306,8 +341,11 @@ Public Class ProgressRing
         End Get
         Set(value As Integer)
             ' 与其他动画控件保持一致：0 表示不限制帧率。
-            动画帧率值 = Math.Max(0, value)
-            If 动画运行中 Then 更新动画计时器状态()
+            value = Math.Max(0, value)
+            If 动画帧率值 = value Then Return
+            动画帧率值 = value
+            动画调度器.SetFrameLoopNotBefore(0)
+            更新动画计时器状态()
         End Set
     End Property
 

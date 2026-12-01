@@ -353,7 +353,6 @@ Public Class ModernPanel
     Private _animationFrameDelays As Integer() = Array.Empty(Of Integer)()
     Private _animationFrameCount As Integer = 0
     Private _animationFrameIndex As Integer = 0
-    Private _animationTimerIntervalMs As Integer = DefaultAnimationFrameDelayMs
     Private _animationNextFrameTicks As Long = 0
     Private _animationLoopLimit As Integer = 0
     Private _animationCompletedLoops As Integer = 0
@@ -420,7 +419,6 @@ Public Class ModernPanel
         _animationFrameDimension = dimension
         _animationFrameCount = frameCount
         _animationFrameDelays = 读取图片动画帧延迟(img, frameCount)
-        _animationTimerIntervalMs = 计算图片动画计时器间隔(_animationFrameDelays)
         _animationLoopLimit = 读取图片动画循环次数(img)
 
         Return True
@@ -474,28 +472,6 @@ Public Class ModernPanel
         End Try
     End Function
 
-    Private Function 计算图片动画计时器间隔(delays As Integer()) As Integer
-        If delays Is Nothing OrElse delays.Length = 0 Then Return DefaultAnimationFrameDelayMs
-        Dim interval As Integer = Math.Max(1, delays(0))
-        For i As Integer = 1 To delays.Length - 1
-            interval = 最大公约数(interval, Math.Max(1, delays(i)))
-        Next
-        Return Math.Max(MinimumAnimationFrameDelayMs, interval)
-    End Function
-
-    Private Shared Function 最大公约数(a As Integer, b As Integer) As Integer
-        a = Math.Abs(a)
-        b = Math.Abs(b)
-        If a = 0 Then Return Math.Max(1, b)
-        If b = 0 Then Return Math.Max(1, a)
-        While b <> 0
-            Dim t As Integer = a Mod b
-            a = b
-            b = t
-        End While
-        Return Math.Max(1, a)
-    End Function
-
     Private Sub 更新图片动画运行状态()
         更新图片动画宿主窗体订阅(If(Me.IsHandleCreated, Me.FindForm(), Nothing))
 
@@ -533,7 +509,7 @@ Public Class ModernPanel
 
     Private Sub 恢复图片动画渲染()
         If _animationScheduler Is Nothing Then
-            _animationScheduler = New D3D_AnimationHelper(Me)
+            _animationScheduler = New D3D_AnimationHelper(Me) With {.FPS = 0}
             _animationScheduler.SetDirtyRectProvider(
                 Function()
                     If Not _animationFrameDirty Then Return Rectangle.Empty
@@ -542,11 +518,11 @@ Public Class ModernPanel
                 End Function)
         End If
 
-        _animationScheduler.FPS = Math.Max(1, CInt(Math.Ceiling(1000.0R / Math.Max(1, _animationTimerIntervalMs))))
         If _animationScheduler.IsFrameLoopRunning Then Return
 
         _animationNextFrameTicks = Stopwatch.GetTimestamp() + 毫秒转StopwatchTicks(获取当前图片动画帧延迟())
         Try
+            _animationScheduler.SetFrameLoopNotBefore(_animationNextFrameTicks)
             _animationScheduler.StartFrameLoop(AddressOf 图片动画计时器触发)
         Catch
             停止图片动画计时器(True)
@@ -582,8 +558,8 @@ Public Class ModernPanel
         Dim nowTicks As Long = Stopwatch.GetTimestamp()
         If _animationNextFrameTicks <= 0 Then
             _animationNextFrameTicks = nowTicks + 毫秒转StopwatchTicks(获取当前图片动画帧延迟())
-            Return
         End If
+        _animationScheduler.SetFrameLoopNotBefore(_animationNextFrameTicks)
         If nowTicks < _animationNextFrameTicks Then Return
 
         Dim frameChanged As Boolean = False
@@ -601,6 +577,7 @@ Public Class ModernPanel
             _animationNextFrameTicks = nowTicks + 毫秒转StopwatchTicks(获取当前图片动画帧延迟())
         End If
 
+        _animationScheduler.SetFrameLoopNotBefore(_animationNextFrameTicks)
         If frameChanged Then
             _animationFrameDirty = True
         End If

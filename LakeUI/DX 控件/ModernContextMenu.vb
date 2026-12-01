@@ -657,7 +657,7 @@ Public Class ModernContextMenu
 
         ' 悬停动画相关
         Private ReadOnly 动画秒表 As New Stopwatch()
-        Private 动画计时器 As PrecisionTimer
+        Private 动画计时器 As D3D_AnimationHelper
         Private 动画起始Y As Single = -1
         Private 动画目标Y As Single = -1
         Private 动画当前Y As Single = -1
@@ -669,7 +669,7 @@ Public Class ModernContextMenu
 
         ' 展开关闭动画相关
         Private ReadOnly 展开关闭秒表 As New Stopwatch()
-        Private 展开关闭计时器 As PrecisionTimer
+        Private 展开关闭计时器 As D3D_AnimationHelper
         Private 展开关闭动画中 As Boolean = False
         Private 正在关闭动画 As Boolean = False
         Private 最终高度 As Integer
@@ -744,14 +744,8 @@ Public Class ModernContextMenu
             Return Math.Max(1, CInt(Math.Ceiling(1000.0R / fps)))
         End Function
 
-        Private Function 创建动画计时器(fps As Integer) As PrecisionTimer
-            Return New PrecisionTimer() With {
-                .Interval = FrameIntervalMilliseconds(fps),
-                .DispatchMode = PrecisionTimer.DispatchModeEnum.NonBlocking,
-                .OverrunPolicy = PrecisionTimer.OverrunPolicyEnum.Drop,
-                .WorkerThreadCount = 1,
-                .SynchronizingObject = Me
-            }
+        Private Function 创建动画计时器(fps As Integer) As D3D_AnimationHelper
+            Return New D3D_AnimationHelper(Me) With {.FPS = fps, .FrameLoopRequestsInvalidate = False}
         End Function
 
         Private Function DpiScale() As Single
@@ -1386,7 +1380,11 @@ Public Class ModernContextMenu
             展开关闭当前高度 = 展开关闭起始高度 +
                                 (展开关闭目标高度 - 展开关闭起始高度) * eased
             Dim newHeight As Integer = Math.Max(1, CInt(Math.Round(展开关闭当前高度, MidpointRounding.AwayFromZero)))
-            设置展开关闭裁剪高度(newHeight)
+            If t < 1.0F AndAlso (正在关闭动画 OrElse newHeight < 最终高度) Then
+                设置展开关闭裁剪高度(newHeight)
+            ElseIf Not 正在关闭动画 Then
+                清除展开关闭裁剪()
+            End If
 
             If t >= 1.0F Then
                 停止展开关闭驱动()
@@ -1447,11 +1445,11 @@ Public Class ModernContextMenu
 
         Private Sub 清除展开关闭裁剪()
             Dim oldRegion = 动画裁剪区域
+            If oldRegion Is Nothing Then Return
             动画裁剪区域 = Nothing
             动画裁剪高度 = -1
             Try
                 If Not IsDisposed Then
-                    Me.Region = Nothing
                     应用弹出区域()
                 End If
             Catch
@@ -1495,27 +1493,21 @@ Public Class ModernContextMenu
 #Region "动画驱动"
 
         Private Sub 启动悬停驱动()
-            If 动画计时器 Is Nothing Then Return
-            AddHandler 动画计时器.Tick, AddressOf 动画更新帧
-            动画计时器.Start()
+            动画计时器.FPS = 菜单.动画帧率
+            If Not 动画计时器.IsFrameLoopRunning Then 动画计时器.StartFrameLoop(AddressOf 动画更新帧)
         End Sub
 
         Private Sub 停止悬停驱动()
-            If 动画计时器 Is Nothing Then Return
-            动画计时器.Stop()
-            RemoveHandler 动画计时器.Tick, AddressOf 动画更新帧
+            动画计时器.StopFrameLoop()
         End Sub
 
         Private Sub 启动展开关闭驱动()
-            If 展开关闭计时器 Is Nothing Then Return
-            AddHandler 展开关闭计时器.Tick, AddressOf 展开关闭帧更新
-            展开关闭计时器.Start()
+            展开关闭计时器.FPS = 菜单.动画帧率
+            If Not 展开关闭计时器.IsFrameLoopRunning Then 展开关闭计时器.StartFrameLoop(AddressOf 展开关闭帧更新)
         End Sub
 
         Private Sub 停止展开关闭驱动()
-            If 展开关闭计时器 Is Nothing Then Return
-            展开关闭计时器.Stop()
-            RemoveHandler 展开关闭计时器.Tick, AddressOf 展开关闭帧更新
+            展开关闭计时器.StopFrameLoop()
         End Sub
 
 #End Region

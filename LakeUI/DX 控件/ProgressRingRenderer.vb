@@ -8,27 +8,100 @@ Imports Vortice.Direct2D1
 ''' 和纯绘制参数，不持有控件状态或动画计时器。
 ''' </summary>
 Friend Module ProgressRingRenderer
-    Friend Sub RenderWin11(context As D3D_PaintContext,
-                    drawingArea As RectangleF,
-                    color As Color,
-                    strokeWidth As Single,
-                    isAnimating As Boolean,
-                    elapsedMilliseconds As Double,
-                    designMode As Boolean,
-                    animationDuration As Integer)
-        If context Is Nothing OrElse drawingArea.Width <= 0.0F OrElse drawingArea.Height <= 0.0F OrElse color.A = 0 Then Return
+    Friend Structure RingFrame
+        Public ReadOnly Orbit As RectangleF
+        Public ReadOnly Thickness As Single
+        Public ReadOnly StartAngle As Single
+        Public ReadOnly SweepAngle As Single
+        Public ReadOnly DotPhase As Double
 
-        Dim centerX = drawingArea.X + drawingArea.Width / 2.0F
-        Dim centerY = drawingArea.Y + drawingArea.Height / 2.0F
+        Public Sub New(orbit As RectangleF, thickness As Single, startAngle As Single, sweepAngle As Single)
+            Me.Orbit = orbit
+            Me.Thickness = thickness
+            Me.StartAngle = startAngle
+            Me.SweepAngle = sweepAngle
+        End Sub
+
+        Public Sub New(orbit As RectangleF, thickness As Single, dotPhase As Double)
+            Me.Orbit = orbit
+            Me.Thickness = thickness
+            Me.DotPhase = dotPhase
+        End Sub
+
+        Friend ReadOnly Property IsEmpty As Boolean
+            Get
+                Return Orbit.Width <= 0
+            End Get
+        End Property
+
+        Friend Function DotCenter(index As Integer) As PointF
+            Const phaseSpan As Double = 0.25
+            Const amplitude As Double = 0.75
+            Dim phase = (DotPhase + index * phaseSpan / 4.0) Mod 1.0
+            Dim angle = (720.0 * phase - (180.0 * amplitude / Math.PI) * Math.Sin(4.0 * Math.PI * phase) - 90.0) * Math.PI / 180.0
+            Dim direction = Math.SinCos(angle)
+            Dim radius = Orbit.Width / 2.0F
+            Return New PointF(Orbit.X + radius + CSng(direction.Cos) * radius, Orbit.Y + radius + CSng(direction.Sin) * radius)
+        End Function
+
+        Friend Function DirtyBounds() As Rectangle
+            If IsEmpty Then Return Rectangle.Empty
+            Dim left As Single, top As Single, right As Single, bottom As Single
+            If SweepAngle > 0 Then
+                Dim radius = Orbit.Width / 2.0F
+                Dim cx = Orbit.Left + radius
+                Dim cy = Orbit.Top + radius
+                Dim start = Math.SinCos(StartAngle * Math.PI / 180.0)
+                Dim finish = Math.SinCos((StartAngle + SweepAngle) * Math.PI / 180.0)
+                left = cx + CSng(Math.Min(start.Cos, finish.Cos)) * radius
+                right = cx + CSng(Math.Max(start.Cos, finish.Cos)) * radius
+                top = cy + CSng(Math.Min(start.Sin, finish.Sin)) * radius
+                bottom = cy + CSng(Math.Max(start.Sin, finish.Sin)) * radius
+                If ContainsAngle(0) Then right = Orbit.Right
+                If ContainsAngle(90) Then bottom = Orbit.Bottom
+                If ContainsAngle(180) Then left = Orbit.Left
+                If ContainsAngle(270) Then top = Orbit.Top
+            Else
+                Dim first = DotCenter(0)
+                left = first.X
+                right = first.X
+                top = first.Y
+                bottom = first.Y
+                For i = 1 To 4
+                    Dim point = DotCenter(i)
+                    left = Math.Min(left, point.X)
+                    right = Math.Max(right, point.X)
+                    top = Math.Min(top, point.Y)
+                    bottom = Math.Max(bottom, point.Y)
+                Next
+            End If
+            ' Include round caps and anti-alias coverage before rounding outward.
+            Dim margin = Thickness / 2.0F + 2.0F
+            Return Rectangle.FromLTRB(CInt(Math.Floor(left - margin)), CInt(Math.Floor(top - margin)),
+                                      CInt(Math.Ceiling(right + margin)), CInt(Math.Ceiling(bottom + margin)))
+        End Function
+
+        Private Function ContainsAngle(angle As Single) As Boolean
+            Dim offset = (angle - StartAngle) Mod 360.0F
+            If offset < 0 Then offset += 360.0F
+            Return offset <= SweepAngle
+        End Function
+    End Structure
+
+    Friend Function SampleFrame(drawingArea As RectangleF, thickness As Single, isAnimating As Boolean,
+                                elapsedMilliseconds As Double, designMode As Boolean, animationDuration As Integer,
+                                useDots As Boolean) As RingFrame
         Dim radius = Math.Min(drawingArea.Width, drawingArea.Height) / 2.0F - 1.0F
-        Dim width = Math.Max(0.5F, strokeWidth)
+        Dim minimumThickness = If(useDots, 1.0F, 0.5F)
+        Dim width = Math.Max(minimumThickness, thickness)
         If width >= radius Then width = radius - 1.0F
-        If width < 0.5F Then Return
-
-        Dim arcRadius = radius - width / 2.0F
-        If arcRadius < 1.0F Then Return
-        Dim arcRect As New RectangleF(centerX - arcRadius, centerY - arcRadius,
-                                      arcRadius * 2.0F, arcRadius * 2.0F)
+        If width < minimumThickness Then Return Nothing
+        Dim orbitRadius = radius - width / 2.0F
+        If orbitRadius < 1.0F Then Return Nothing
+        Dim orbit As New RectangleF(drawingArea.X + drawingArea.Width / 2.0F - orbitRadius,
+                                    drawingArea.Y + drawingArea.Height / 2.0F - orbitRadius,
+                                    orbitRadius * 2.0F, orbitRadius * 2.0F)
+        If useDots Then Return New RingFrame(orbit, width, GetAnimationProgress(isAnimating, elapsedMilliseconds, designMode, animationDuration))
 
         Const minArc As Single = 15.0F
         Const maxArc As Single = 260.0F
@@ -61,50 +134,28 @@ Friend Module ProgressRingRenderer
             sweepOffset = maxArc - sweepAngle
         End If
 
-        Dim startAngle = n * totalPerCycle + baseRotation * t + sweepOffset - 90.0F
-        If sweepAngle <= 0.05F Then Return
+        Return New RingFrame(orbit, width, n * totalPerCycle + baseRotation * t + sweepOffset - 90.0F, sweepAngle)
+    End Function
 
-        Using geometry = CreateArcGeometry(arcRect, startAngle, sweepAngle)
-            If geometry Is Nothing Then Return
-            Dim brush = context.Compositor.BrushCache.GetSolidBrush(context.DeviceContext,
-                                                                     color, context.DeviceGeneration)
-            context.DeviceContext.DrawGeometry(geometry, brush, width, D3D_D2DInterop.GetRoundStrokeStyle())
-        End Using
+    Friend Sub RenderWin11(context As D3D_PaintContext, drawingArea As RectangleF, color As Color, strokeWidth As Single,
+                           isAnimating As Boolean, elapsedMilliseconds As Double, designMode As Boolean, animationDuration As Integer)
+        DrawFrame(context, SampleFrame(drawingArea, strokeWidth, isAnimating, elapsedMilliseconds, designMode, animationDuration, False), color)
     End Sub
 
-    Friend Sub RenderWin10(context As D3D_PaintContext,
-                           drawingArea As RectangleF,
-                           color As Color,
-                           pointDiameter As Single,
-                           isAnimating As Boolean,
-                           elapsedMilliseconds As Double,
-                           designMode As Boolean,
-                           animationDuration As Integer)
-        If context Is Nothing OrElse drawingArea.Width <= 0.0F OrElse drawingArea.Height <= 0.0F OrElse color.A = 0 Then Return
-
-        Dim centerX = drawingArea.X + drawingArea.Width / 2.0F
-        Dim centerY = drawingArea.Y + drawingArea.Height / 2.0F
-        Dim radius = Math.Min(drawingArea.Width, drawingArea.Height) / 2.0F - 1.0F
-        Dim diameter = Math.Max(1.0F, pointDiameter)
-        If diameter >= radius Then diameter = radius - 1.0F
-        If diameter < 1.0F Then Return
-        Dim orbitRadius = radius - diameter / 2.0F
-        If orbitRadius < 1.0F Then Return
-
-        Dim t = GetAnimationProgress(isAnimating, elapsedMilliseconds, designMode, animationDuration)
-        Const pointCount As Integer = 5
-        Const phaseSpan As Double = 0.25
-        Const amplitude As Double = 0.75
-        Dim brush = context.Compositor.BrushCache.GetSolidBrush(context.DeviceContext,
-                                                                 color, context.DeviceGeneration)
-        Dim pointRadius = diameter / 2.0F
-        For i As Integer = 0 To pointCount - 1
-            Dim phase = (t + CDbl(i) / (pointCount - 1) * phaseSpan) Mod 1.0
-            Dim angle = (720.0 * phase - (180.0 * amplitude / Math.PI) * Math.Sin(4.0 * Math.PI * phase) - 90.0) * Math.PI / 180.0
-            Dim pointX = centerX + CSng(Math.Cos(angle)) * orbitRadius
-            Dim pointY = centerY + CSng(Math.Sin(angle)) * orbitRadius
-            context.DeviceContext.FillEllipse(New Ellipse(New Vector2(pointX, pointY), pointRadius, pointRadius), brush)
-        Next
+    Friend Sub DrawFrame(context As D3D_PaintContext, frame As RingFrame, color As Color)
+        If context Is Nothing OrElse frame.IsEmpty OrElse color.A = 0 Then Return
+        Dim brush = context.Compositor.BrushCache.GetSolidBrush(context.DeviceContext, color, context.DeviceGeneration)
+        If frame.SweepAngle > 0 Then
+            Using geometry = CreateArcGeometry(frame.Orbit, frame.StartAngle, frame.SweepAngle)
+                context.DeviceContext.DrawGeometry(geometry, brush, frame.Thickness, D3D_D2DInterop.GetRoundStrokeStyle())
+            End Using
+        Else
+            Dim pointRadius = frame.Thickness / 2.0F
+            For i = 0 To 4
+                Dim point = frame.DotCenter(i)
+                context.DeviceContext.FillEllipse(New Ellipse(New Vector2(point.X, point.Y), pointRadius, pointRadius), brush)
+            Next
+        End If
     End Sub
 
     Private Function CreateArcGeometry(rect As RectangleF, startAngle As Single,

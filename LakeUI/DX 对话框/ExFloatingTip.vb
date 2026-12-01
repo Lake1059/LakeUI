@@ -213,7 +213,7 @@ Friend Class ExFloatingTipForm
 
     ' 动画
     Private ReadOnly 动画秒表 As New Stopwatch()
-    Private 动画计时器 As PrecisionTimer
+    Private 动画计时器 As D3D_AnimationHelper
     Private 正在展开动画 As Boolean = False
     Private 正在关闭动画 As Boolean = False
     Private 最终位置 As Point
@@ -266,9 +266,7 @@ Friend Class ExFloatingTipForm
 
         ' 启动展开动画
         正在展开动画 = True
-        动画秒表.Restart()
         动画计时器 = 创建动画计时器()
-        动画计时器.Start()
 
         Dim ownerForm As Form = Nothing
         If 锚点控件 IsNot Nothing Then ownerForm = 锚点控件.FindForm()
@@ -315,26 +313,13 @@ Friend Class ExFloatingTipForm
 
     Private Sub 停止动画()
         If 动画计时器 IsNot Nothing Then
-            动画计时器.Stop()
+            动画计时器.StopFrameLoop()
         End If
         动画秒表.Stop()
     End Sub
 
-    Private Shared Function FrameIntervalMilliseconds(fps As Integer) As Integer
-        fps = Math.Max(1, fps)
-        Return Math.Max(1, CInt(Math.Ceiling(1000.0R / fps)))
-    End Function
-
-    Private Function 创建动画计时器() As PrecisionTimer
-        Dim timer As New PrecisionTimer() With {
-            .Interval = FrameIntervalMilliseconds(60),
-            .DispatchMode = PrecisionTimer.DispatchModeEnum.NonBlocking,
-            .OverrunPolicy = PrecisionTimer.OverrunPolicyEnum.Drop,
-            .WorkerThreadCount = 1,
-            .SynchronizingObject = Me
-        }
-        AddHandler timer.Tick, AddressOf 动画帧更新
-        Return timer
+    Private Function 创建动画计时器() As D3D_AnimationHelper
+        Return New D3D_AnimationHelper(Me) With {.FPS = 60, .FrameLoopRequestsInvalidate = False}
     End Function
 
     Private Sub 启动自动关闭()
@@ -440,6 +425,10 @@ Friend Class ExFloatingTipForm
         MyBase.OnShown(e)
         毛玻璃?.Prepare()
         RequestGpuRender()
+        If 正在展开动画 AndAlso Not IsDisposed Then
+            动画秒表.Restart()
+            动画计时器?.StartFrameLoop(AddressOf 动画帧更新)
+        End If
     End Sub
 
     Protected Overrides Sub OnPaint(e As PaintEventArgs)
@@ -515,7 +504,7 @@ Friend Class ExFloatingTipForm
         If 动画计时器 Is Nothing Then
             动画计时器 = 创建动画计时器()
         End If
-        动画计时器.Start()
+        动画计时器.StartFrameLoop(AddressOf 动画帧更新)
     End Sub
 
     Protected Overrides Sub OnClick(e As EventArgs)
@@ -531,7 +520,7 @@ Friend Class ExFloatingTipForm
     Protected Overrides Sub Dispose(disposing As Boolean)
         If disposing Then
             Application.RemoveMessageFilter(Me)
-            动画计时器?.Stop()
+            动画计时器?.StopFrameLoop()
             动画计时器?.Dispose()
             自动关闭计时器?.Stop()
             自动关闭计时器?.Dispose()

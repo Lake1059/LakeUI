@@ -130,17 +130,13 @@ internal static class LowCostOptimizationTests
 
         using var helper = new D3D_AnimationHelper(owner);
         var before = D3D_AnimationHelper.GetThreadSchedulerSnapshot();
-        var scheduler = typeof(D3D_AnimationHelper)
-            .GetField("_threadScheduler", BindingFlags.NonPublic | BindingFlags.Static)!
-            .GetValue(null)!;
-        var syncOwnerField = scheduler.GetType().GetField("_syncOwner", BindingFlags.NonPublic | BindingFlags.Instance)!;
         helper.SetImmediate(0.25f);
         var full = D3D_AnimationHelper.GetThreadSchedulerSnapshot();
         RenderingRegression.Require(full.RequestedInvalidates == before.RequestedInvalidates + 1 &&
             full.FlushedInvalidates == before.FlushedInvalidates + 1,
             "默认动画失效必须发布一次完整更新。");
-        RenderingRegression.Require(!ReferenceEquals(syncOwnerField.GetValue(scheduler), owner),
-            "一次性失效不能让线程调度器长期持有窗体同步对象。");
+        RenderingRegression.Require(full.ActiveHelpers == before.ActiveHelpers && full.DriverMode == before.DriverMode,
+            "一次性失效不能注册动画或启动共享计时器。");
 
         helper.DirtyProvider = (_, _, sink) => sink.SuppressInvalidate();
         helper.SetImmediate(0.5f);
@@ -181,7 +177,6 @@ internal static class LowCostOptimizationTests
         using var track = new ExcellentTrackBar();
         using var checkBox = new ModernCheckBox();
         using var dashboard = new RoundDashBoard();
-        using var ring = new ProgressRing();
         using var dialogueList = new AgentDialogueList();
 
         RequireDefaultProvider(progress, "动画助手");
@@ -189,9 +184,8 @@ internal static class LowCostOptimizationTests
         RequireDefaultProvider(track, "动画助手");
         RequireDefaultProvider(checkBox, "动画助手");
         RequireDefaultProvider(dashboard, "动画助手");
-        RequireDefaultProvider(ring, "动画调度器");
         RequireDefaultProvider(dialogueList, "_progressAnimation");
-        Console.WriteLine("full-invalidation controls: all six use the allocation-free default path");
+        Console.WriteLine("full-invalidation controls use the allocation-free default path");
     }
 
     private static void CheckRamMonitorHistoryBufferReuse()

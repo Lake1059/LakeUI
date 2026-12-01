@@ -328,7 +328,7 @@ Public Class ModernListBox
 
     ' 高亮位置动画
     Private 动画帧率 As Integer = 60
-    Private _动画计时器 As PrecisionTimer
+    Private _动画计时器 As D3D_AnimationHelper
     Private _动画驱动中 As Boolean = False
 
     Private ReadOnly _hoverAnimStopwatch As New Stopwatch()
@@ -1170,7 +1170,7 @@ Public Class ModernListBox
         End Get
         Set(value As Integer)
             动画帧率 = Math.Max(0, value)
-            If _动画计时器 IsNot Nothing Then _动画计时器.Interval = 计算动画帧间隔(动画帧率)
+            If _动画计时器 IsNot Nothing Then _动画计时器.FPS = 动画帧率
         End Set
     End Property
 
@@ -1990,19 +1990,8 @@ Public Class ModernListBox
 
 #Region "高亮动画"
 
-    Private Shared Function 计算动画帧间隔(fps As Integer) As Integer
-        If fps <= 0 Then Return 1
-        Return Math.Max(1, CInt(Math.Ceiling(1000.0R / Math.Max(1, fps))))
-    End Function
-
-    Private Function 创建动画计时器(fps As Integer) As PrecisionTimer
-        Return New PrecisionTimer() With {
-            .Interval = 计算动画帧间隔(fps),
-            .DispatchMode = PrecisionTimer.DispatchModeEnum.NonBlocking,
-            .OverrunPolicy = PrecisionTimer.OverrunPolicyEnum.Drop,
-            .WorkerThreadCount = 1,
-            .SynchronizingObject = Me
-        }
+    Private Function 创建动画计时器(fps As Integer) As D3D_AnimationHelper
+        Return New D3D_AnimationHelper(Me) With {.FPS = fps, .FrameLoopRequestsInvalidate = False}
     End Function
 
     Private Sub 更新悬停(newIndex As Integer)
@@ -2173,15 +2162,13 @@ Public Class ModernListBox
     Private Sub 启动动画驱动()
         If _动画计时器 Is Nothing Then _动画计时器 = 创建动画计时器(动画帧率)
         If _动画驱动中 Then Return
-        AddHandler _动画计时器.Tick, AddressOf 动画更新帧
-        _动画计时器.Start()
+        _动画计时器.StartFrameLoop(AddressOf 动画更新帧)
         _动画驱动中 = True
     End Sub
 
     Private Sub 停止动画驱动()
         If Not _动画驱动中 OrElse _动画计时器 Is Nothing Then Return
-        _动画计时器.Stop()
-        RemoveHandler _动画计时器.Tick, AddressOf 动画更新帧
+        _动画计时器.StopFrameLoop()
         _动画驱动中 = False
     End Sub
 

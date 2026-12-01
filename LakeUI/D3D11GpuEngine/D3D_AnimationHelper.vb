@@ -103,6 +103,7 @@ Friend Class D3D_AnimationHelper
         Public ReadOnly Property DroppedInvalidates As Long
     End Class
 
+    Private Shared ReadOnly UncappedIntervalTicks As Long = FrameIntervalTicks(1000)
     Private Const ProgressEpsilon As Single = 0.0001F
 
     Private Shared Function FrameIntervalTicks(fps As Integer) As Long
@@ -112,6 +113,7 @@ Friend Class D3D_AnimationHelper
 
     Private ReadOnly _owner As Control
     Private _progress As Single = 0.0F
+    Private _lastRequestedProgress As Single
     Private _startProgress As Single = 0.0F
     Private _target As Single = 0.0F
     Private _animationRunning As Boolean = False
@@ -120,6 +122,7 @@ Friend Class D3D_AnimationHelper
     Private _animationStartTicks As Long = 0
     Private _nextAnimationDispatchTicks As Long = 0
     Private _nextFrameLoopDispatchTicks As Long = 0
+    Private _frameLoopNotBefore As Long
     Private _currentSegmentDurationMs As Double = 0
     Private _disposed As Boolean = False
     Private _easingMode As EasingModeEnum = EasingModeEnum.EaseOut
@@ -147,10 +150,12 @@ Friend Class D3D_AnimationHelper
             Return _fps
         End Get
         Set(value As Integer)
-            _fps = Math.Max(0, value)
+            value = Math.Max(0, value)
+            If _fps = value Then Return
+            _fps = value
             _nextAnimationDispatchTicks = 0
             _nextFrameLoopDispatchTicks = 0
-            If IsActive Then CurrentScheduler(_owner).Reconfigure()
+            If IsActive Then CurrentScheduler().Reconfigure()
         End Set
     End Property
 
@@ -205,12 +210,6 @@ Friend Class D3D_AnimationHelper
         End Get
     End Property
 
-    Friend ReadOnly Property EffectiveFPS As Integer
-        Get
-            Return _fps
-        End Get
-    End Property
-
     Public Sub SetDirtyRectProvider(provider As Func(Of Rectangle))
         If provider Is Nothing Then
             DirtyProvider = Nothing
@@ -262,7 +261,7 @@ Friend Class D3D_AnimationHelper
         _nextAnimationDispatchTicks = 0
         If Not _animationRunning Then
             _animationRunning = True
-            CurrentScheduler(_owner).Register(Me)
+            CurrentScheduler().Register(Me)
         End If
     End Sub
 
@@ -270,7 +269,7 @@ Friend Class D3D_AnimationHelper
         If Not _animationRunning Then Return
         _animationRunning = False
         _nextAnimationDispatchTicks = 0
-        If Not IsActive Then CurrentScheduler(_owner).Unregister(Me) Else CurrentScheduler(_owner).Reconfigure()
+        If Not IsActive Then CurrentScheduler().Unregister(Me) Else CurrentScheduler().Reconfigure()
     End Sub
 
     Public Sub StartFrameLoop(handler As EventHandler)
@@ -281,10 +280,17 @@ Friend Class D3D_AnimationHelper
         _nextFrameLoopDispatchTicks = 0
         If Not _frameLoopRunning Then
             _frameLoopRunning = True
-            CurrentScheduler(_owner).Register(Me)
+            CurrentScheduler().Register(Me)
         Else
-            CurrentScheduler(_owner).Reconfigure()
+            CurrentScheduler().Reconfigure()
         End If
+    End Sub
+
+    ' Animated media can sleep until the encoded frame deadline. The FPS gate still applies.
+    Friend Sub SetFrameLoopNotBefore(ticks As Long)
+        If _frameLoopNotBefore = ticks Then Return
+        _frameLoopNotBefore = ticks
+        If _frameLoopRunning Then CurrentScheduler().Reconfigure()
     End Sub
 
     Public Sub StopFrameLoop()
@@ -292,23 +298,29 @@ Friend Class D3D_AnimationHelper
         _frameLoopRunning = False
         _frameLoopHandler = Nothing
         _nextFrameLoopDispatchTicks = 0
-        If Not IsActive Then CurrentScheduler(_owner).Unregister(Me) Else CurrentScheduler(_owner).Reconfigure()
+        _frameLoopNotBefore = 0
+        If Not IsActive Then CurrentScheduler().Unregister(Me) Else CurrentScheduler().Reconfigure()
     End Sub
 
-    Friend Function Tick(nowTicks As Long) As Boolean
+    Friend Function Tick(nowTicks As Long, Optional uncappedDue As Boolean = True) As Boolean
         If _disposed OrElse _owner.IsDisposed Then
             Dispose()
+            Return False
+        End If
+        If Not _owner.IsHandleCreated Then
+            StopAnimation()
+            StopFrameLoop()
             Return False
         End If
 
         Dim updated As Boolean = False
 
-        If _animationRunning AndAlso ShouldDispatch(nowTicks, _nextAnimationDispatchTicks) Then
+        If _animationRunning AndAlso ShouldDispatch(nowTicks, _nextAnimationDispatchTicks, uncappedDue) Then
             updated = UpdateAnimation(nowTicks)
             If _animationRunning Then ScheduleNextDispatch(_nextAnimationDispatchTicks, nowTicks)
         End If
 
-        If _frameLoopRunning AndAlso ShouldDispatch(nowTicks, _nextFrameLoopDispatchTicks) Then
+        If _frameLoopRunning AndAlso nowTicks >= _frameLoopNotBefore AndAlso ShouldDispatch(nowTicks, _nextFrameLoopDispatchTicks, uncappedDue) Then
             Try
                 _frameLoopHandler?.Invoke(Me, EventArgs.Empty)
                 updated = updated OrElse FrameLoopRequestsInvalidate
@@ -322,8 +334,8 @@ Friend Class D3D_AnimationHelper
         Return updated
     End Function
 
-    Private Function ShouldDispatch(nowTicks As Long, nextTicks As Long) As Boolean
-        If _fps <= 0 Then Return True
+    Private Function ShouldDispatch(nowTicks As Long, nextTicks As Long, uncappedDue As Boolean) As Boolean
+        If _fps <= 0 Then Return uncappedDue
         Return nextTicks <= 0 OrElse nowTicks >= nextTicks
     End Function
 
@@ -334,23 +346,23 @@ Friend Class D3D_AnimationHelper
         End If
 
         Dim intervalTicks As Long = FrameIntervalTicks(_fps)
-        If nextTicks <= 0 OrElse nowTicks - nextTicks > intervalTicks * 2 Then
+        If nextTicks <= 0 Then
             nextTicks = nowTicks + intervalTicks
-            Return
+        Else
+            Dim missedIntervals = (nowTicks - nextTicks) \ intervalTicks
+            nextTicks += (missedIntervals + 1) * intervalTicks
+            If missedIntervals > 0 AndAlso nextTicks - nowTicks < UncappedIntervalTicks Then nextTicks += intervalTicks
         End If
-
-        Do
-            nextTicks += intervalTicks
-        Loop While nextTicks <= nowTicks
     End Sub
 
-    Friend Function NextDispatchTicks(nowTicks As Long) As Long
-        If Not IsActive Then Return Long.MaxValue
-        If _fps <= 0 Then Return nowTicks
-
+    Friend Function NextDispatchTicks(nowTicks As Long, nextUncappedTick As Long) As Long
         Dim nextTicks As Long = Long.MaxValue
-        If _animationRunning Then nextTicks = Math.Min(nextTicks, If(_nextAnimationDispatchTicks > 0, _nextAnimationDispatchTicks, nowTicks))
-        If _frameLoopRunning Then nextTicks = Math.Min(nextTicks, If(_nextFrameLoopDispatchTicks > 0, _nextFrameLoopDispatchTicks, nowTicks))
+        Dim fallback = If(_fps = 0 AndAlso nextUncappedTick > 0, nextUncappedTick, nowTicks)
+        If _animationRunning Then nextTicks = If(_nextAnimationDispatchTicks > 0, _nextAnimationDispatchTicks, fallback)
+        If _frameLoopRunning Then
+            Dim loopDue = If(_nextFrameLoopDispatchTicks > 0, _nextFrameLoopDispatchTicks, fallback)
+            nextTicks = Math.Min(nextTicks, Math.Max(loopDue, _frameLoopNotBefore))
+        End If
         Return nextTicks
     End Function
 
@@ -369,18 +381,19 @@ Friend Class D3D_AnimationHelper
                 eased = 1.0F - CSng(Math.Pow(1.0 - t, 3))
         End Select
 
-        Dim oldProgress As Single = _progress
         _progress = _startProgress + (_target - _startProgress) * eased
         If t >= 1.0F Then
             _progress = _target
             StopAnimation()
         End If
 
-        Return t >= 1.0F OrElse Math.Abs(_progress - oldProgress) >= ProgressEpsilon
+        If t >= 1.0F Then Return _progress <> _lastRequestedProgress
+        Return Math.Abs(_progress - _lastRequestedProgress) >= ProgressEpsilon
     End Function
 
     Private Sub RequestInvalidate()
-        CurrentScheduler(Nothing).RequestInvalidate(Me)
+        _lastRequestedProgress = _progress
+        CurrentScheduler().RequestInvalidate(Me)
     End Sub
 
     Public Sub Dispose() Implements IDisposable.Dispose
@@ -391,19 +404,18 @@ Friend Class D3D_AnimationHelper
         _frameLoopHandler = Nothing
         _nextAnimationDispatchTicks = 0
         _nextFrameLoopDispatchTicks = 0
-        CurrentScheduler(_owner).Unregister(Me)
+        CurrentScheduler().Unregister(Me)
     End Sub
 
     Public Shared Function GetThreadSchedulerSnapshot() As SchedulerSnapshot
-        Return CurrentScheduler(Nothing).CreateSnapshot()
+        Return CurrentScheduler().CreateSnapshot()
     End Function
 
     <ThreadStatic>
     Private Shared _threadScheduler As FrameScheduler
 
-    Private Shared Function CurrentScheduler(owner As Control) As FrameScheduler
+    Private Shared Function CurrentScheduler() As FrameScheduler
         If _threadScheduler Is Nothing Then _threadScheduler = New FrameScheduler()
-        If owner IsNot Nothing Then _threadScheduler.TouchSyncOwner(owner)
         Return _threadScheduler
     End Function
 
@@ -421,7 +433,6 @@ Friend Class D3D_AnimationHelper
 
         Private Const MaxDirtyRectsPerControl As Integer = 8
         Private Const FullInvalidateAreaRatio As Double = 0.65
-        Private Const MaxTimerIntervalMs As Integer = 16
         Private Const MaxPooledInvalidationBuckets As Integer = 64
 
         Private ReadOnly _helpers As New List(Of D3D_AnimationHelper)()
@@ -430,7 +441,7 @@ Friend Class D3D_AnimationHelper
         Private ReadOnly _invalidations As New Dictionary(Of Control, InvalidationBucket)()
         Private ReadOnly _pendingInvalidations As New List(Of KeyValuePair(Of Control, InvalidationBucket))()
         Private ReadOnly _reusableInvalidationBuckets As New Stack(Of InvalidationBucket)()
-        Private _syncOwner As Control
+        Private _nextUncappedTick As Long
         Private _driver As DriverKind = DriverKind.None
         Private _inTick As Boolean
         Private _flushingInvalidations As Boolean
@@ -441,26 +452,11 @@ Friend Class D3D_AnimationHelper
         Private _droppedInvalidates As Long
 
         Public Sub New()
-            ' Blocking 会等待 UI 回调完成后再安排下一次唤醒，避免绘制忙时持续投递。
-            ' OverrunPolicy 仅对 NonBlocking 生效，此处不会积压 Queue Tick。
-            _timer.DispatchMode = PrecisionTimer.DispatchModeEnum.Blocking
-            _timer.OverrunPolicy = PrecisionTimer.OverrunPolicyEnum.Queue
-            _timer.WorkerThreadCount = 1
             AddHandler _timer.Tick, AddressOf TimerTick
-        End Sub
-
-        Public Sub TouchSyncOwner(owner As Control)
-            If owner Is Nothing OrElse owner.IsDisposed Then Return
-            If Not owner.IsHandleCreated Then Return
-            If _syncOwner Is Nothing OrElse _syncOwner.IsDisposed OrElse Not _syncOwner.IsHandleCreated Then
-                _syncOwner = owner
-                _timer.SynchronizingObject = owner
-            End If
         End Sub
 
         Public Sub Register(helper As D3D_AnimationHelper)
             If helper Is Nothing OrElse helper.Owner Is Nothing Then Return
-            TouchSyncOwner(helper.Owner)
             If Not _helpers.Contains(helper) Then _helpers.Add(helper)
             Reconfigure()
         End Sub
@@ -480,13 +476,16 @@ Friend Class D3D_AnimationHelper
             ApplyConfiguration()
         End Sub
 
-        Private Sub ApplyConfiguration()
+        Private Sub ApplyConfiguration(Optional afterTick As Boolean = False)
             _reconfigurePending = False
             CleanupDeadHelpers()
             If _helpers.Count = 0 Then
-                SetDriver(DriverKind.None, 0)
-                _syncOwner = Nothing
-                _timer.SynchronizingObject = Nothing
+                If _driver <> DriverKind.None Then
+                    _driver = DriverKind.None
+                    _timer.Stop()
+                    _timer.FrameContext = Nothing
+                End If
+                _nextUncappedTick = 0
                 If _helpers.Capacity > 64 Then _helpers.TrimExcess()
                 If _活动快照.Capacity > 64 Then _活动快照.TrimExcess()
                 If _pendingInvalidations.Capacity > 64 Then _pendingInvalidations.TrimExcess()
@@ -494,58 +493,14 @@ Friend Class D3D_AnimationHelper
                 Return
             End If
 
-            If Not EnsureSyncOwnerFromActiveHelpers() Then
-                SetDriver(DriverKind.None, 0)
-                Return
+            UpdateDeadline(Stopwatch.GetTimestamp(), afterTick)
+            If _driver = DriverKind.None Then
+                ' The WinForms marshaling window persists when a popup or a helper owner is destroyed.
+                _timer.FrameContext = New WindowsFormsSynchronizationContext()
+                _timer.Start()
+                _driver = DriverKind.Timer
             End If
-
-            SetDriver(DriverKind.Timer, CalculateTimerIntervalMs(Stopwatch.GetTimestamp()))
         End Sub
-
-        Private Sub SetDriver(kind As DriverKind, interval As Integer)
-            If _driver = kind Then
-                If kind = DriverKind.Timer AndAlso interval > 0 AndAlso _timer.Interval <> interval Then
-                    _timer.Interval = interval
-                End If
-                If kind = DriverKind.Timer Then _timer.SynchronizingObject = _syncOwner
-                If kind = DriverKind.Timer AndAlso Not _timer.IsRunning Then _timer.Start()
-                Return
-            End If
-
-            If _driver = DriverKind.Timer Then _timer.Stop()
-
-            _driver = kind
-
-            Select Case kind
-                Case DriverKind.Timer
-                    _timer.Interval = Math.Max(1, interval)
-                    _timer.SynchronizingObject = _syncOwner
-                    _timer.Start()
-            End Select
-        End Sub
-
-        Private Function HasUsableSyncOwner() As Boolean
-            Return _syncOwner IsNot Nothing AndAlso
-                   Not _syncOwner.IsDisposed AndAlso
-                   _syncOwner.IsHandleCreated
-        End Function
-
-        Private Function EnsureSyncOwnerFromActiveHelpers() As Boolean
-            If HasUsableSyncOwner() Then Return True
-
-            _syncOwner = Nothing
-            For Each helper In _helpers
-                If helper Is Nothing OrElse Not helper.IsActive Then Continue For
-                Dim owner = helper.Owner
-                If owner Is Nothing OrElse owner.IsDisposed OrElse Not owner.IsHandleCreated Then Continue For
-                _syncOwner = owner
-                _timer.SynchronizingObject = owner
-                Return True
-            Next
-
-            _timer.SynchronizingObject = Nothing
-            Return False
-        End Function
 
         Private Sub TimerTick(sender As Object, e As EventArgs)
             RunTick()
@@ -557,9 +512,18 @@ Friend Class D3D_AnimationHelper
             Try
                 _tickCount += 1
                 Dim nowTicks As Long = Stopwatch.GetTimestamp()
+                ' Keep the 1 ms clock on phase so ordinary timer jitter does not accumulate.
+                ' Overloaded ticks still yield to the native message queue below.
+                Dim uncappedDue = nowTicks >= _nextUncappedTick
+                If _nextUncappedTick <= 0 Then
+                    _nextUncappedTick = nowTicks + UncappedIntervalTicks
+                ElseIf nowTicks >= _nextUncappedTick Then
+                    Dim missed = (nowTicks - _nextUncappedTick) \ UncappedIntervalTicks
+                    _nextUncappedTick += (missed + 1) * UncappedIntervalTicks
+                End If
                 _活动快照.AddRange(_helpers)
                 For Each helper In _活动快照
-                    If helper IsNot Nothing AndAlso helper.IsActive Then helper.Tick(nowTicks)
+                    If helper IsNot Nothing AndAlso helper.IsActive Then helper.Tick(nowTicks, uncappedDue)
                 Next
                 FlushInvalidations(queueForAnimationFrame:=RenderBackendStartup.Requested = RenderBackend.Direct3D12)
                 ' 所有 helper 已采样同一时刻，再统一按外到内派发和提交。
@@ -568,36 +532,28 @@ Friend Class D3D_AnimationHelper
                     OuterToInnerRefreshScheduler.FlushPendingRequests(stageDx12AnimationFrame:=True)
                     D3D_V5Presentation.FlushPendingFrame()
                 End If
-                UpdateTimerInterval(Stopwatch.GetTimestamp())
             Finally
                 _活动快照.Clear()
                 _inTick = False
                 If _invalidations.Count > 0 Then FlushInvalidations()
-                If _reconfigurePending Then ApplyConfiguration()
+                If _reconfigurePending Then
+                    ApplyConfiguration(afterTick:=True)
+                Else
+                    UpdateDeadline(Stopwatch.GetTimestamp(), afterTick:=True)
+                End If
             End Try
         End Sub
 
-        Private Sub UpdateTimerInterval(nowTicks As Long)
-            If _driver <> DriverKind.Timer OrElse Not _timer.IsRunning Then Return
-            _timer.Interval = CalculateTimerIntervalMs(nowTicks)
-        End Sub
-
-        Private Function CalculateTimerIntervalMs(nowTicks As Long) As Integer
-            Dim earliestTicks As Long = Long.MaxValue
-
-            ' 每个 helper 自己负责 FPS 闸门；共享计时器只需在最早到期的 helper 时刻唤醒。
+        Private Sub UpdateDeadline(nowTicks As Long, afterTick As Boolean)
+            Dim earliest As Long = Long.MaxValue
             For Each helper In _helpers
-                If helper Is Nothing OrElse Not helper.IsActive Then Continue For
-                Dim dueTicks = helper.NextDispatchTicks(nowTicks)
-                If dueTicks <= nowTicks Then Return 1
-                If dueTicks < earliestTicks Then earliestTicks = dueTicks
+                If Not helper.IsActive Then Continue For
+                earliest = Math.Min(earliest, helper.NextDispatchTicks(nowTicks, _nextUncappedTick))
             Next
-
-            If earliestTicks = Long.MaxValue Then Return MaxTimerIntervalMs
-
-            Dim remainingMs As Double = (earliestTicks - nowTicks) * 1000.0 / Stopwatch.Frequency
-            Return Math.Max(1, Math.Min(MaxTimerIntervalMs, CInt(Math.Ceiling(remainingMs))))
-        End Function
+            ' A tick that consumed its budget must yield to the native message pump before another Send.
+            If afterTick AndAlso earliest <= nowTicks Then earliest = nowTicks + UncappedIntervalTicks
+            _timer.SetFrameDeadline(earliest)
+        End Sub
 
         Public Sub RequestInvalidate(helper As D3D_AnimationHelper)
             If helper Is Nothing Then Return

@@ -1,5 +1,3 @@
-Imports Vortice.DirectWrite
-
 Partial Public NotInheritable Class FloatingToolTipForm
     Implements ID3D12Renderable
 
@@ -14,39 +12,15 @@ Partial Public NotInheritable Class FloatingToolTipForm
 
         DrawBackground_DX12(context, bw, w, h, Not hasBackdrop)
 
-        Dim textRect As RectangleF = GetTextRectangle()
-        DrawSelection_DX12(context, textRect)
-        context.DrawText(_tipText, TipFont(), _style.ForeColor, textRect,
-                         OwnerDpiScale(), wordWrap:=True)
-    End Sub
-
-    Private Sub DrawSelection_DX12(context As D3D12_PaintContext, textRect As RectangleF)
-        If Not IsSelectableCopyEnabled() Then Return
-        Dim length As Integer = SelectionLength()
-        If context Is Nothing OrElse length <= 0 OrElse textRect.Width <= 0 OrElse textRect.Height <= 0 Then Return
-
-        Dim start As Integer = SelectionStart()
-        Using fmt = CreateTipTextFormat()
-            If fmt Is Nothing Then Return
-            Using layout = D3D_D2DInterop.GetDWriteFactory().CreateTextLayout(_tipText, fmt,
-                                                                          Math.Max(1.0F, textRect.Width),
-                                                                          Math.Max(1.0F, textRect.Height))
-                Dim metrics(Math.Max(1, length + 1) - 1) As HitTestMetrics
-                Dim actual As UInteger = 0
-                Try
-                    layout.HitTestTextRange(CUInt(start), CUInt(length), textRect.X, textRect.Y, metrics, actual)
-                Catch
-                    Return
-                End Try
-                If actual <= 0 Then Return
-
-                Dim count As Integer = Math.Min(metrics.Length, CInt(actual))
-                For i As Integer = 0 To count - 1
-                    Dim m = metrics(i)
-                    If m.Width <= 0.0F OrElse m.Height <= 0.0F Then Continue For
-                    context.FillRectangle(New RectangleF(m.Left, m.Top, m.Width, m.Height), EffectiveSelectionFocusColor())
-                Next
-            End Using
+        Dim textRect = GetTextRectangle()
+        Dim layout = GetTipTextLayout(textRect)
+        If layout Is Nothing Then Return
+        Dim selectionColor = EffectiveSelectionFocusColor()
+        Using context.PushClip(textRect)
+            For Each rect In GetSelectionRectangles(layout, textRect)
+                context.FillRectangle(rect, selectionColor)
+            Next
+            context.DrawCachedTextLayout(layout, _style.ForeColor, textRect, _layoutRasterKey)
         End Using
     End Sub
 

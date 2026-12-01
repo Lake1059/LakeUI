@@ -67,13 +67,7 @@ dotnet run --project LakeUI.Tests -c Release -- --demo-refresh <LakeUI.Demo.dll�
 这样动画不需要额外等待批次的 WinForms Timer，FPS=0 也不会只增加采样而延迟实际绘制。
 持续动画使用单遍提交，初始化事务保留两阶段准备；外到内顺序、事务屏蔽和输入处理均须保留。
 
-```powershell
-dotnet build LakeUI.Tests/LakeUI.Tests.csproj -c Release --no-restore
-net11.0-windows10.0.17763.0
-net11.0-windows10.0.17763.0
-dotnet LakeUI.Tests/bin/Release/net11.0-windows10.0.17763.0/LakeUI.Tests.dll --animation-probe 120 10
-dotnet LakeUI.Tests/bin/Release/net11.0-windows10.0.17763.0/LakeUI.Tests.dll --composition-probe
-```
+[动画性能报告](../../LakeUI.Tests/AnimationPerformance.md)保留了专项测量结果。
 
 动画探针同时运行两种加载动画、进度条、仪表盘和按钮涟漪，使用真实消息循环，默认两秒自动关闭，
 可指定持续秒数，另有独立超时保护。输出每控件绘制/成功发布次数、发布速率和 DWM 合成刷新率。

@@ -539,6 +539,7 @@ Friend Class ExOverlayBackdropForm
     Private Const WDA_EXCLUDEFROMCAPTURE As Integer = &H11
 
     Private 淡入调度器 As D3D_AnimationHelper
+    Private 淡入开始 As Long
     Private ReadOnly 目标不透明度 As Double
     Private ReadOnly 跟踪目标 As Control
 
@@ -636,17 +637,17 @@ Friend Class ExOverlayBackdropForm
     End Sub
 
     Private Sub 淡入动画帧(sender As Object, e As EventArgs)
-        Me.Opacity += 0.06
-        If Me.Opacity >= 目标不透明度 Then
-            Me.Opacity = 目标不透明度
-            淡入调度器?.StopFrameLoop()
-        End If
+        ' 保留原 60 FPS × 0.06 的速度，处理延迟时按真实时间到达目标。
+        Dim opacityNow = Math.Min(目标不透明度, Stopwatch.GetElapsedTime(淡入开始).TotalSeconds * 3.6)
+        If Opacity <> opacityNow Then Opacity = opacityNow
+        If opacityNow >= 目标不透明度 Then 淡入调度器?.StopFrameLoop()
     End Sub
 
     Private Sub 启动淡入动画()
         If 淡入调度器 Is Nothing Then
             淡入调度器 = New D3D_AnimationHelper(Me) With {.FPS = 60, .FrameLoopRequestsInvalidate = False}
         End If
+        淡入开始 = Stopwatch.GetTimestamp()
         淡入调度器.StartFrameLoop(AddressOf 淡入动画帧)
     End Sub
 
@@ -790,6 +791,7 @@ Friend Class ExOverlayMsgBoxHostForm
     Private 拥有者控件 As Control
     Private 毛玻璃 As MessageDialogBackdropController
     Private 淡入调度器 As D3D_AnimationHelper
+    Private 淡入开始 As Long
     Private 目标不透明度 As Double
     Private 返回值字段 As MsgBoxResult = MsgBoxResult.Cancel
     Private 自定义返回索引 As Integer = -1
@@ -1144,17 +1146,17 @@ Friend Class ExOverlayMsgBoxHostForm
     End Sub
 
     Private Sub 淡入动画帧(sender As Object, e As EventArgs)
-        Opacity += 0.06
-        If Opacity >= 目标不透明度 Then
-            Opacity = 目标不透明度
-            淡入调度器?.StopFrameLoop()
-        End If
+        ' 保留原 60 FPS × 0.06 的速度，处理延迟时按真实时间到达目标。
+        Dim opacityNow = Math.Min(目标不透明度, Stopwatch.GetElapsedTime(淡入开始).TotalSeconds * 3.6)
+        If Opacity <> opacityNow Then Opacity = opacityNow
+        If opacityNow >= 目标不透明度 Then 淡入调度器?.StopFrameLoop()
     End Sub
 
     Private Sub 启动淡入动画()
         If 淡入调度器 Is Nothing Then
             淡入调度器 = New D3D_AnimationHelper(Me) With {.FPS = 60, .FrameLoopRequestsInvalidate = False}
         End If
+        淡入开始 = Stopwatch.GetTimestamp()
         淡入调度器.StartFrameLoop(AddressOf 淡入动画帧)
     End Sub
 

@@ -1110,6 +1110,7 @@ Public Class ModernComboBox
         End Get
         Set(value As Integer)
             动画帧率 = Math.Max(0, value)
+            _dropDownForm?.UpdateAnimationFPS(动画帧率)
         End Set
     End Property
 
@@ -1867,15 +1868,14 @@ Public Class ModernComboBox
 
         ' 展开/关闭动画
         Private ReadOnly 展开关闭秒表 As New Stopwatch()
-        Private 展开关闭计时器 As PrecisionTimer
-        Private 展开关闭驱动运行中 As Boolean = False
+        Private 展开关闭计时器 As D3D_AnimationHelper
         Private 展开关闭动画中 As Boolean = False
+        Private _closingStartClip As Rectangle
         Friend 正在关闭动画 As Boolean = False
 
         ' 悬停动画
         Private ReadOnly 悬停秒表 As New Stopwatch()
-        Private 悬停计时器 As PrecisionTimer
-        Private 悬停驱动运行中 As Boolean = False
+        Private 悬停计时器 As D3D_AnimationHelper
         Private 悬停动画起始Y As Single = -1, 悬停动画目标Y As Single = -1, 悬停动画当前Y As Single = -1
         Private 悬停动画起始高度, 悬停动画目标高度, 悬停动画当前高度 As Single
         Private 悬停动画中 As Boolean = False
@@ -2000,21 +2000,14 @@ Public Class ModernComboBox
             ' GPU-only: pixels are emitted by RenderGpu.
         End Sub
 
-        Private Shared Function FrameIntervalMilliseconds(fps As Integer) As Integer
-            If fps <= 0 Then Return 1
-            fps = Math.Max(1, fps)
-            Return Math.Max(1, CInt(Math.Ceiling(1000.0R / fps)))
+        Private Function CreateFrameTimer(fps As Integer) As D3D_AnimationHelper
+            Return New D3D_AnimationHelper(Me) With {.FPS = fps, .FrameLoopRequestsInvalidate = False}
         End Function
 
-        Private Function CreateFrameTimer(fps As Integer) As PrecisionTimer
-            Return New PrecisionTimer() With {
-                .Interval = FrameIntervalMilliseconds(fps),
-                .DispatchMode = PrecisionTimer.DispatchModeEnum.NonBlocking,
-                .OverrunPolicy = PrecisionTimer.OverrunPolicyEnum.Drop,
-                .WorkerThreadCount = 1,
-                .SynchronizingObject = Me
-            }
-        End Function
+        Friend Sub UpdateAnimationFPS(fps As Integer)
+            展开关闭计时器.FPS = fps
+            悬停计时器.FPS = fps
+        End Sub
 
         Private Shared Function CalculateCenteredScrollOffset(itemCount As Integer, visibleCount As Integer, targetIndex As Integer) As Integer
             If itemCount <= 0 OrElse visibleCount <= 0 OrElse targetIndex < 0 Then Return 0
@@ -2096,6 +2089,7 @@ Public Class ModernComboBox
 
         Friend Sub 开始关闭动画()
             If 正在关闭动画 Then Return
+            _closingStartClip = If(_animationClipRect.IsEmpty, ClientRectangle, _animationClipRect)
             正在关闭动画 = True
             展开关闭动画中 = True
             展开关闭秒表.Restart()
@@ -2103,38 +2097,19 @@ Public Class ModernComboBox
         End Sub
 
         Private Sub 启动展开关闭驱动()
-            If 展开关闭驱动运行中 Then Return
-            展开关闭驱动运行中 = True
-            设置动画驱动(展开关闭计时器, AddressOf 展开关闭帧更新, True)
+            If Not 展开关闭计时器.IsFrameLoopRunning Then 展开关闭计时器.StartFrameLoop(AddressOf 展开关闭帧更新)
         End Sub
 
         Private Sub 停止展开关闭驱动()
-            If Not 展开关闭驱动运行中 Then Return
-            展开关闭驱动运行中 = False
-            设置动画驱动(展开关闭计时器, AddressOf 展开关闭帧更新, False)
+            展开关闭计时器.StopFrameLoop()
         End Sub
 
         Private Sub 启动悬停驱动()
-            If 悬停驱动运行中 Then Return
-            悬停驱动运行中 = True
-            设置动画驱动(悬停计时器, AddressOf 悬停帧更新, True)
+            If Not 悬停计时器.IsFrameLoopRunning Then 悬停计时器.StartFrameLoop(AddressOf 悬停帧更新)
         End Sub
 
         Private Sub 停止悬停驱动()
-            If Not 悬停驱动运行中 Then Return
-            悬停驱动运行中 = False
-            设置动画驱动(悬停计时器, AddressOf 悬停帧更新, False)
-        End Sub
-
-        Private Sub 设置动画驱动(timer As PrecisionTimer, handler As EventHandler, enabled As Boolean)
-            If timer Is Nothing Then Return
-            If enabled Then
-                AddHandler timer.Tick, handler
-                timer.Start()
-            Else
-                timer.Stop()
-                RemoveHandler timer.Tick, handler
-            End If
+            悬停计时器.StopFrameLoop()
         End Sub
 
         Private Sub SetBoundsAndRender(location As Point, size As Size, Optional forceRender As Boolean = False, Optional immediate As Boolean = False)
@@ -2194,23 +2169,16 @@ Public Class ModernComboBox
             Dim elapsed As Double = 展开关闭秒表.Elapsed.TotalMilliseconds
             Dim t As Single = CSng(Math.Min(elapsed / duration, 1.0))
             Dim eased As Single = 1.0F - CSng(Math.Pow(1.0 - t, 3))
-            Dim targetLocation As Point = _originPt
-            Dim clipRect As Rectangle
-
-            If _overlayMode Then
-                clipRect = GetOverlayAnimationClip(eased, 正在关闭动画)
+            If t < 1.0F Then
+                Dim collapsed = If(_overlayMode, GetOverlayControlClip(), New Rectangle(0, 0, Width, 1))
+                Dim full As New Rectangle(0, 0, Width, _finalHeight)
+                Dim from = If(正在关闭动画, _closingStartClip, collapsed)
+                Dim target = If(正在关闭动画, collapsed, full)
+                Dim top = CInt(from.Top + (target.Top - from.Top) * eased)
+                Dim bottom = CInt(from.Bottom + (target.Bottom - from.Bottom) * eased)
+                ' 尺寸与内容保持不变，只在整数裁剪边界变化时更新 HWND。
+                SetAnimationClip(New Rectangle(0, top, Width, Math.Max(1, bottom - top)))
             Else
-                If 正在关闭动画 Then
-                    clipRect = New Rectangle(0, 0, Me.Width, Math.Max(1, CInt(_finalHeight * (1.0F - eased))))
-                Else
-                    clipRect = New Rectangle(0, 0, Me.Width, Math.Max(1, CInt(_finalHeight * eased)))
-                End If
-            End If
-            SetBoundsAndRender(targetLocation, New Size(Me.Width, _finalHeight))
-            SetAnimationClip(clipRect)
-            ' 完整尺寸表面已包含全部项目，裁剪变化无需重新栅格化和提交静态内容。
-
-            If t >= 1.0F Then
                 停止展开关闭驱动()
                 展开关闭动画中 = False
                 If 正在关闭动画 Then
@@ -2229,27 +2197,15 @@ Public Class ModernComboBox
             Return New Rectangle(0, top, Me.Width, bottom - top)
         End Function
 
-        Private Function GetOverlayAnimationClip(progress As Single, closing As Boolean) As Rectangle
-            Dim controlClip As Rectangle = GetOverlayControlClip()
-            Dim top As Integer
-            Dim bottom As Integer
-
-            If closing Then
-                top = CInt(controlClip.Top * progress)
-                bottom = CInt(_finalHeight + (controlClip.Bottom - _finalHeight) * progress)
-            Else
-                top = CInt(controlClip.Top * (1.0F - progress))
-                bottom = CInt(controlClip.Bottom + (_finalHeight - controlClip.Bottom) * progress)
-            End If
-
-            Return New Rectangle(0, top, Me.Width, Math.Max(1, bottom - top))
-        End Function
-
         Private Sub SetAnimationClip(rect As Rectangle)
             If IsDisposed OrElse Width <= 0 OrElse Height <= 0 Then Return
             Dim bounds = New Rectangle(0, 0, Width, Height)
             rect = Rectangle.Intersect(bounds, rect)
             If rect.Width <= 0 OrElse rect.Height <= 0 Then rect = New Rectangle(0, 0, Width, 1)
+            If rect = bounds AndAlso Not 正在关闭动画 Then
+                ClearAnimationClip()
+                Return
+            End If
             If _animationClipRect = rect AndAlso _animationClipRegion IsNot Nothing Then Return
 
             ' 保持 HWND / swap chain 尺寸稳定，只裁剪可见区域，避免文字在动画中重新栅格化。
@@ -2264,6 +2220,7 @@ Public Class ModernComboBox
 
         Private Sub ClearAnimationClip()
             Dim oldRegion = _animationClipRegion
+            If oldRegion Is Nothing Then Return
             _animationClipRegion = Nothing
             _animationClipRect = Rectangle.Empty
             Try

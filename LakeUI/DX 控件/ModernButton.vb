@@ -444,7 +444,7 @@ Public Class ModernButton
     End Enum
     Private 鼠标状态 As MouseStateEnum = MouseStateEnum.Normal
     Private ReadOnly 动画助手 As New D3D_AnimationHelper(Me) With {.Duration = 300}
-    Private ReadOnly 长按动画助手 As New D3D_AnimationHelper(Me) With {.EasingMode = D3D_AnimationHelper.EasingModeEnum.EaseInOut, .Duration = 800}
+    Private ReadOnly 长按动画助手 As New D3D_AnimationHelper(Me) With {.EasingMode = D3D_AnimationHelper.EasingModeEnum.EaseInOut, .Duration = 800, .FrameLoopRequestsInvalidate = False}
     Private ReadOnly 涟漪动画助手 As New D3D_AnimationHelper(Me) With {.EasingMode = D3D_AnimationHelper.EasingModeEnum.EaseOut, .Duration = 1200}
     Private 长按正在进行 As Boolean = False
     Private 长按完成事件已排队 As Boolean = False
