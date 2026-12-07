@@ -1059,6 +1059,7 @@ Public Class UltraDetailListView
     Private Sub InvalidateMeasureCache()
         _measureVersion += 1
         _textMeasureCache.Clear()
+        ClearClipTextPreparation()
     End Sub
 
     Private Function GetMeasureFontHash(font As Font) As Integer
@@ -1143,25 +1144,15 @@ Public Class UltraDetailListView
         If String.IsNullOrEmpty(text) Then Return ""
         If availW <= 0 Then Return TruncationSuffix.TrimStart()
 
-        Dim measureFlags As TextFormatFlags = TextFormatFlags.Left Or TextFormatFlags.Top Or TextFormatFlags.NoPadding Or TextFormatFlags.SingleLine
-        Dim fullW As Integer = 测量文本宽度(text, font, measureFlags)
-        If fullW <= availW Then Return text
+        Dim prepared As String = Nothing
+        If preparedClipText IsNot Nothing AndAlso GlobalOptions.CpuCacheBudgetBytes > 0 AndAlso
+           Object.ReferenceEquals(font, Me.Font) AndAlso preparedClipText.TryGetValue((text, availW), prepared) Then
+            PreparedClipTextHits += 1
+            Return prepared
+        End If
 
-        Dim suffix As String = TruncationSuffix
-        Dim suffixW As Integer = 测量文本宽度(suffix, font, measureFlags)
-        If suffixW >= availW Then Return TruncationSuffix.TrimStart()
-
-        Dim lo As Integer = 0
-        Dim hi As Integer = text.Length
-        While lo < hi
-            Dim mid As Integer = (lo + hi + 1) \ 2
-            If 测量文本宽度(text.Substring(0, mid), font, measureFlags) + suffixW <= availW Then
-                lo = mid
-            Else
-                hi = mid - 1
-            End If
-        End While
-        Return text.Substring(0, lo) & suffix
+        SyncClipTextCalls += 1
+        Return FitClipText(text, availW, (Me, font), measureOnOwner)
     End Function
 
     Private Function 测量文本(text As String, font As Font, proposedSize As Size, flags As TextFormatFlags) As Size
@@ -3206,6 +3197,7 @@ Public Class UltraDetailListView
         Dim lastDrawnIndex As Integer = _scrollOffset - 1
 
         Dim availW As Integer = 获取行绘制宽度(contentRect)
+        PrepareClipTextForViewport(contentRect, availW)
         Dim itemFocusW As Integer = 获取项焦点宽度(contentRect)
         确保列X缓存()
 
@@ -5311,7 +5303,15 @@ Public Class UltraDetailListView
 
     Protected Overrides Sub OnVisibleChanged(e As EventArgs)
         MyBase.OnVisibleChanged(e)
-        If Not Visible Then 隐藏截断提示()
+        If Not Visible Then
+            ClearClipTextPreparation()
+            隐藏截断提示()
+        End If
+    End Sub
+
+    Protected Overrides Sub OnHandleDestroyed(e As EventArgs)
+        ClearClipTextPreparation()
+        MyBase.OnHandleDestroyed(e)
     End Sub
 
     Protected Overrides Sub OnEnabledChanged(e As EventArgs)
@@ -5352,6 +5352,7 @@ Public Class UltraDetailListView
     End Sub
 
     Friend Sub 释放资源()
+        ClearClipTextPreparation()
         _hoverAnim?.Dispose()
         For Each animation In _checkAnimations.Values
             animation.Dispose()

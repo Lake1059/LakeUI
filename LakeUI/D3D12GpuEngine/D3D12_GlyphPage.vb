@@ -7,8 +7,9 @@ Friend NotInheritable Class D3D12_GlyphPage
     ' These pages are shared by both frame slots of each control. Keep the common text atlas compact;
     ' wide or tall glyphs spill into additional pages only when the text actually needs them.
     Friend Const GrayWidth As Integer = 512
-    Friend ReadOnly Subpixel As Boolean
-    Private ReadOnly pageWidth As Integer
+    Friend Const MaxWidth As Integer = 2048
+    Friend ReadOnly Format As Format
+    Friend ReadOnly Width As Integer
     Friend Const InitialHeight As Integer = 64
     Friend Const MaxHeight As Integer = 512
     Friend ReadOnly Height As Integer
@@ -18,14 +19,12 @@ Friend NotInheritable Class D3D12_GlyphPage
     Friend ReadOnly Heap As ID3D12DescriptorHeap
     Friend ReadOnly CacheBytes As Long
     Private x, y, row As Integer
-    Private ReadOnly format As Format
 
-    Friend Sub New(device As ID3D12Device, subpixel As Boolean, pageHeight As Integer)
-        Me.Subpixel = subpixel
+    Friend Sub New(device As ID3D12Device, format As Format, pageWidth As Integer, pageHeight As Integer)
         Me.Height = pageHeight
-        pageWidth = If(subpixel, SubpixelWidth, GrayWidth)
-        bytesPerPixel = If(subpixel, 4, 1)
-        format = If(subpixel, Vortice.DXGI.Format.B8G8R8A8_UNorm, Vortice.DXGI.Format.R8_UNorm)
+        Me.Width = pageWidth
+        Me.Format = format
+        bytesPerPixel = If(format = Vortice.DXGI.Format.R8_UNorm, 1, 4)
         Try
             Dim desc = ResourceDescription.Texture2D(format, CUInt(pageWidth), CUInt(Height), 1, 1)
             texture = device.CreateCommittedResource(HeapType.Default, desc, ResourceStates.PixelShaderResource)
@@ -40,8 +39,8 @@ Friend NotInheritable Class D3D12_GlyphPage
 
     Friend Function Pack(device As ID3D12Device, list As ID3D12GraphicsCommandList, width As Integer, height As Integer,
                          pixels As Byte(), arena As D3D12_UploadArena, uploads As List(Of IDisposable), ByRef uv As Drawing.RectangleF) As Boolean
-        If width > pageWidth OrElse height > Me.Height Then Return False
-        Dim wrapped = x + width > pageWidth
+        If width > Me.Width OrElse height > Me.Height Then Return False
+        Dim wrapped = x + width > Me.Width
         Dim targetX = If(wrapped, 0, x)
         Dim targetY = If(wrapped, y + row, y)
         If targetY + height > Me.Height Then Return False
@@ -63,7 +62,7 @@ Friend NotInheritable Class D3D12_GlyphPage
         list.ResourceBarrierTransition(texture, ResourceStates.PixelShaderResource, ResourceStates.CopyDest)
         list.CopyTextureRegion(New TextureCopyLocation(texture, 0UI), CUInt(targetX), CUInt(targetY), 0, New TextureCopyLocation(upload.Resource, footprint))
         list.ResourceBarrierTransition(texture, ResourceStates.CopyDest, ResourceStates.PixelShaderResource)
-        uv = New Drawing.RectangleF(targetX / CSng(pageWidth), targetY / CSng(Me.Height), width / CSng(pageWidth), height / CSng(Me.Height))
+        uv = New Drawing.RectangleF(targetX / CSng(Me.Width), targetY / CSng(Me.Height), width / CSng(Me.Width), height / CSng(Me.Height))
         x = targetX + width
         y = targetY
         row = If(wrapped, height, Math.Max(row, height))

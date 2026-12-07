@@ -1,10 +1,46 @@
 using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using LakeUI;
 using Vortice.DXGI;
 using Vortice.Direct3D12;
 
 internal static class FrameRecoveryTests
 {
+    internal static void RunMovingTextCache()
+    {
+        const RenderBackend backend = RenderBackend.Direct3D12;
+        GlobalOptions.SetRenderBackendAsync(backend).GetAwaiter().GetResult();
+        using var host = RenderingRegression.Host();
+        using var surface = new Surface();
+        using var font = new Font("Segoe UI", 12f);
+        host.Controls.Add(surface);
+        host.Show();
+        PumpUntil(() => HasFrame(surface, backend), "Moving text cache first frame");
+
+        const int count = 128;
+        var rasterizations = 0;
+        Func<Action<byte[], Rectangle>, bool> prepare = _ => { rasterizations++; return false; };
+        long allocated = -1;
+        surface.NextDraw12 = context =>
+        {
+            var bounds = new RectangleF(4, 4, 240, 24);
+            for (var i = 0; i < 32; i++) context.DrawMovingText("Cached text", font, Color.White, bounds, 1f, usePrepared: prepare);
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < count; i++)
+            {
+                bounds.Y = 4 + (i % 8) * .125f;
+                context.DrawMovingText("Cached text", font, Color.White, bounds, 1f, usePrepared: prepare);
+            }
+            allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+        };
+        D3D_V5Presentation.RequestRender(surface);
+        PumpUntil(() => allocated >= 0 && HasFrame(surface, backend), "Cached fractional text frame");
+        Require(rasterizations == 1, $"Expected one glyph build, got {rasterizations}.");
+        Require(allocated <= count * 320L, $"Cached moving text allocated {allocated} B across {count} draws.");
+        Console.WriteLine($"DX12: {count} cached moving text draws allocated {allocated} B.");
+    }
+
     internal static void Run(string name)
     {
         var backend = name == "DX12" ? RenderBackend.Direct3D12 : RenderBackend.Direct3D11;
@@ -33,6 +69,7 @@ internal static class FrameRecoveryTests
             VerifySharedTextureBudget(first, second);
             VerifyImmutableCubicReuse(first);
             VerifyGlyphBudgetReuse(first);
+            VerifyWideGlyphCoverage(first);
             VerifyExactImageStorage(first);
             VerifyRendererRetry(first, second);
             VerifyHandleRecreationDuringDraw(first);
@@ -40,6 +77,7 @@ internal static class FrameRecoveryTests
         }
 
         if (backend == RenderBackend.Direct3D11) VerifyDx11ImageStorage(first);
+        VerifyTileReupload(first, backend);
         VerifyRegionalUpdates(first, backend);
         if (backend == RenderBackend.Direct3D12) VerifyMixedFormat(firstHost, first);
 
@@ -50,7 +88,301 @@ internal static class FrameRecoveryTests
         D3D_V5Presentation.RequestRenderBatched(first);
         PumpUntil(() => first.Handle != previousHandle && HasFrame(first, backend), "HWND recreation and resize");
         TabBackdropRegressionTests.ExpectPixel(first, 102, 60, Color.DarkOrange, backend);
+        VerifyMovingText(backend);
+        VerifyTextBoxInput(backend);
+        VerifyRichTextRows(backend);
         Console.WriteLine($"Frame recovery ({name}) passed.");
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint SendMessage(nint hwnd, uint message, nint wParam, nint lParam);
+
+    private static void VerifyTileReupload(Surface surface, RenderBackend backend)
+    {
+        const int edge = 32;
+        var encoding = new PixelPictureColorEncoding();
+        var pixels = new float[edge * edge * 4];
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i] = .8f;
+            pixels[i + 1] = .3f;
+            pixels[i + 2] = .1f;
+            pixels[i + 3] = 1;
+        }
+        var tile = new PixelPictureTile(edge, edge, pixels, encoding);
+        var providerCalls = 0;
+        var providerThread = 0;
+        using var source = new PixelPictureTiledSource(edge, edge, (_, _) =>
+        {
+            Interlocked.Increment(ref providerCalls);
+            Volatile.Write(ref providerThread, Environment.CurrentManagedThreadId);
+            return Task.FromResult(tile);
+        }, encoding, edge);
+        var region = new PixelPictureRegion(0, 0, edge, edge);
+        var destination = new RectangleF(0, 0, edge, edge);
+        var readback = new Rectangle(4, 4, 8, 8);
+        const long tileBytes = edge * edge * 24L;
+        PixelPicturePixel sample = default;
+        Require(!source.TryGetPixel(0, 0, 0, ref sample), "A cold tile must request background preparation.");
+        PumpUntil(() => source.PendingTileCount == 0 && source.CpuCacheBytes == tileBytes, "FP16 tile preparation");
+        Require(providerThread != Environment.CurrentManagedThreadId, "Tile provider ran on the render owner.");
+
+        D3D_TextureCache? dx11Cache = null;
+        var tileDraws = 0;
+        byte[] Draw()
+        {
+            var before = tileDraws;
+            if (backend == RenderBackend.Direct3D12)
+                surface.NextDraw12 = context => { if (source.Present12(context, destination, region, 0, true)) tileDraws++; };
+            else
+                surface.Draw11 = context =>
+                {
+                    dx11Cache = context.Compositor.TextureCache;
+                    if (source.Present(context, destination, region, 0, Vortice.Direct2D1.InterpolationMode.NearestNeighbor)) tileDraws++;
+                };
+            try
+            {
+                D3D_V5Presentation.RequestRender(surface);
+                PumpUntil(() => tileDraws > before && HasFrame(surface, backend), "Tile presentation");
+                return ScrollChromeTests.Read(surface, readback, backend);
+            }
+            finally { surface.Draw11 = null; surface.NextDraw12 = null; }
+        }
+
+        var original = Draw();
+        Require(original[2] > original[1] && original[1] > original[0], "FP16 test tile did not replace the background.");
+        Require(source.CpuCacheBytes == tileBytes, "First upload discarded or miscounted the prepared tile bytes.");
+        for (var i = 0; i < 3; i++)
+        {
+            if (backend == RenderBackend.Direct3D12)
+                D3D12StartupDispatch.CurrentGroup.Textures.ReleaseAll();
+            else
+            {
+                Require(dx11Cache?.TotalGpuBytes >= edge * edge * 8L, "DX11 tile texture was never cached.");
+                dx11Cache!.TrimToBudget(force: true);
+                Require(dx11Cache.TotalGpuBytes == 0, "DX11 GPU cache did not release the tile.");
+            }
+            Require(original.AsSpan().SequenceEqual(Draw()), "GPU cache eviction changed the reuploaded tile pixels.");
+            Require(source.CpuCacheBytes == tileBytes && providerCalls == 1, "GPU eviction changed the retained CPU tile.");
+        }
+        source.InvalidateTiles();
+        Require(source.CpuCacheBytes == 0, "CPU invalidation must release both the source tile and upload data.");
+        Console.WriteLine($"{backend}: FP16 tile staging reused across three GPU cache evictions.");
+    }
+
+    private static void VerifyTextBoxInput(RenderBackend backend)
+    {
+        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        using var form = RenderingRegression.Host();
+        using var box = new ModernTextBox
+        {
+            Size = new Size(242, 114), MultiLine = true, ShowLineNumbers = true, WordWrap = true,
+            AllowSmoothScroll = true, AnimationDuration = 300, CaretColor = Color.Magenta,
+            Text = string.Join('\n', Enumerable.Repeat("text box input and wrap verification", 120))
+        };
+        form.Controls.Add(box);
+        form.Show();
+        form.Activate();
+        box.Focus();
+        PumpUntil(() => box.Focused && HasFrame(box, backend), "Text box input setup");
+        var offset = typeof(ModernTextBox).GetField("_scrollPixelOffset", fields)!;
+        float Y() => (float)offset.GetValue(box)!;
+        var bar = (D3D_ScrollBarRenderer)typeof(ModernTextBox).GetField("_scrollBar", fields)!.GetValue(box)!;
+
+        var caretPresenter = backend == RenderBackend.Direct3D12 ? D3D12StartupDispatch.FindPresenter(box) : null;
+        var beforeCaret = caretPresenter?.RenderCount ?? 0;
+        SendMessage(box.Handle, 0x100, (nint)Keys.Right, 1);
+        Require(box.SelectionStart == 1, "Right must move the caret in the native window message.");
+        Application.DoEvents();
+        if (caretPresenter is not null)
+        {
+            var region = box.ClientRectangle;
+            PumpUntil(() => caretPresenter.RenderCount > beforeCaret && HasFrame(box, backend), "Localized caret publication");
+            var partial = TabBackdropRegressionTests.ReadDx12Pixels(box, region);
+            beforeCaret = caretPresenter.RenderCount;
+            D3D_V5Presentation.RequestRender(box, region);
+            PumpUntil(() => caretPresenter.RenderCount > beforeCaret && HasFrame(box, backend), "Complete caret publication");
+            Require(partial.AsSpan().SequenceEqual(TabBackdropRegressionTests.ReadDx12Pixels(box, region)),
+                "Localized caret repaint must erase the old caret and match a complete redraw.");
+        }
+        for (var i = 0; i < 10; i++) SendMessage(box.Handle, 0x100, (nint)Keys.Down, 1);
+        Require(box.SelectionStart > 1 && Y() > 0, "Down must move through wrapped rows and reveal the caret together.");
+
+        Application.DoEvents();
+        var beforeWheel = Y();
+        var dx11Presenter = backend == RenderBackend.Direct3D11 ? D3D_V5Presentation.GetPresenterForDiagnostics(box) : null;
+        var revisionField = typeof(D3D_HwndCompositionPresenter).GetField("_presentedSurfaceRevision", fields)!;
+        var revision = dx11Presenter is null ? 0L : (long)revisionField.GetValue(dx11Presenter)!;
+        var context = SynchronizationContext.Current;
+        var unrelated = new UnrelatedContext();
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(unrelated);
+            SendMessage(box.Handle, 0x20a, (nint)((-120 & 0xffff) << 16), 0);
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(context); }
+        Require(unrelated.Posts == 0, "A live HWND's scroll request must not use an unrelated synchronization context.");
+        Require(Y() > beforeWheel, "Wheel onset must update the offset without waiting for a timer frame.");
+        if (dx11Presenter is not null)
+        {
+            // Flush the input scheduler only; do not dispatch WM_PAINT or the continuation timer.
+            OuterToInnerRefreshScheduler.FlushPendingRequests();
+            var currentRevision = (long)revisionField.GetValue(dx11Presenter)!;
+            Require(currentRevision > revision, "DX11 interactive scroll must publish without a later paint or timer.");
+            box.Update();
+            Require((long)revisionField.GetValue(dx11Presenter)! == currentRevision, "A later paint must not publish the same scroll frame again.");
+        }
+        PumpUntil(() => Y() > beforeWheel + 5, "Wheel settling");
+        Application.DoEvents();
+
+        var thumb = bar.ThumbRect;
+        var x = thumb.Left + thumb.Width / 2;
+        var y = thumb.Top + thumb.Height / 2;
+        nint PointAt(int top) => (top << 16) | x;
+        SendMessage(box.Handle, 0x201, 1, PointAt(y));
+        Require(bar.IsDragging && box.Capture, "Thumb drag must capture the mouse.");
+        SendMessage(box.Handle, 0x200, 1, PointAt(y + 1));
+        var firstDrag = Y();
+        SendMessage(box.Handle, 0x200, 1, PointAt(y + 4));
+        SendMessage(box.Handle, 0x202, 0, PointAt(y + 7));
+        Require(Y() > firstDrag && !bar.IsDragging && !box.Capture,
+            "Mouse up must apply the last position and release capture without waiting for a frame.");
+    }
+
+    private sealed class UnrelatedContext : SynchronizationContext
+    {
+        public int Posts { get; private set; }
+        public override void Post(SendOrPostCallback callback, object? state) => Posts++;
+    }
+
+    private static void VerifyRichTextRows(RenderBackend backend)
+    {
+        using var host = RenderingRegression.Host();
+        using var backdrop = new Surface { Size = new Size(265, 112), Fill = Color.Navy };
+        using var font = new Font("Consolas", 14f);
+        using var box = new ModernTextBox
+        {
+            Size = new Size(235, 84), Location = new Point(8, 8), MultiLine = true, WordWrap = false,
+            Font = font, BackColor1 = Color.Transparent, BackgroundSource = backdrop,
+            Text = string.Join('\n', Enumerable.Repeat("MMMM MMMM MMMM", 12)),
+            SuperSamplingScale = GlobalOptions.SuperSamplingScaleEnum.x2
+        };
+        host.Controls.Add(backdrop);
+        backdrop.Controls.Add(box);
+        box.SetLineFormat(0, 0, 5, Color.Red);
+        box.SetLineFormat(0, 5, 5, Color.Lime);
+        box.SetLineFormat(0, 10, 4, Color.Cyan);
+        host.Show();
+        PumpUntil(() => HasFrame(box, backend), "Rich text setup");
+
+        byte[] Read()
+        {
+            if (backend == RenderBackend.Direct3D12)
+            {
+                D3D_V5Presentation.RequestRender(box, box.ClientRectangle);
+                PumpUntil(() => HasFrame(box, backend), "DX12 rich text publication");
+                return TabBackdropRegressionTests.ReadDx12Pixels(box, box.ClientRectangle);
+            }
+            var presenter = D3D_V5Presentation.GetPresenterForDiagnostics(box);
+            byte[]? pixels = null;
+            presenter.SurfaceProbe = (context, bitmap, region) => pixels = RenderingRegression.Read(context, bitmap, region);
+            try
+            {
+                D3D_V5Presentation.RequestRender(box, box.ClientRectangle);
+                PumpUntil(() => pixels is not null, "DX11 rich text publication");
+                return pixels!;
+            }
+            finally { presenter.SurfaceProbe = null; }
+        }
+
+        bool HasColor(byte[] pixels, Func<byte, byte, byte, bool> match)
+        {
+            for (var i = 0; i < pixels.Length; i += 4)
+                if (match(pixels[i + 2], pixels[i + 1], pixels[i])) return true;
+            return false;
+        }
+
+        var first = Read();
+        Require(HasColor(first, (r, g, b) => r > 160 && g < 80 && b < 100) &&
+                HasColor(first, (r, g, b) => g > 160 && r < 80 && b < 100) &&
+                HasColor(first, (r, g, b) => b > 180 && g > 160 && r < 80), "All three runs must survive cached composition.");
+        box.ScrollToLine(4);
+        Require(!HasColor(Read(), (r, g, b) => r > 160 && g < 80 && b < 100), "Scrolled-out rich text must not remain on the backdrop.");
+        box.ScrollToTop();
+        Require(first.AsSpan().SequenceEqual(Read()), "Returning to a rich row must reproduce the same pixels.");
+        box.SetLineFormat(0, 0, 5, Color.Yellow);
+        var recolored = Read();
+        Require(!HasColor(recolored, (r, g, b) => r > 160 && g < 80 && b < 100) &&
+                 HasColor(recolored, (r, g, b) => r > 160 && g > 160 && b < 100), "Reformatting must replace cached color pixels.");
+    }
+
+    private static void VerifyMovingText(RenderBackend backend)
+    {
+        using var form = RenderingRegression.Host();
+        using var surface = new Surface { Size = new Size(160, 64) };
+        using var font = new Font("Consolas", 14f);
+        var moving = new D3D11_MovingTextCache();
+        form.Controls.Add(surface);
+        form.Show();
+        PumpUntil(() => HasFrame(surface, backend), "Moving text surface");
+        var fpsTicks = Stopwatch.Frequency / 120;
+        Require(D3D_CompositionFrameClock.RefreshStride(fpsTicks, 60) == 2 &&
+            D3D_CompositionFrameClock.RefreshStride(fpsTicks, 1000) == 1 &&
+            D3D_CompositionFrameClock.Align(1001, 990, 10) == 1010, "Composition clock must honor caps and align to a future refresh slot.");
+        var blue = Color.MidnightBlue;
+        var red = Color.DarkRed;
+        var text = new string('W', 30);
+
+        byte[] Draw(float offset, bool drawText)
+        {
+            var bounds = new RectangleF(5, 13 + offset, 600, 24);
+            byte[]? pixels = null;
+            var presenter = backend == RenderBackend.Direct3D11 ? D3D_V5Presentation.GetPresenterForDiagnostics(surface) : null;
+            try
+            {
+                if (presenter is not null)
+                {
+                    presenter.SurfaceProbe = (context, bitmap, region) => pixels = RenderingRegression.Read(context, bitmap, region);
+                    surface.Draw11 = context =>
+                    {
+                        context.DeviceContext.FillRectangle(D3D_PaintContext.ToRawRect(surface.ClientRectangle),
+                            context.GetLinearGradientBrush(surface.ClientRectangle, blue, red, Orientation.Horizontal));
+                        if (drawText) moving.Draw(context, text, font, Color.White, bounds);
+                    };
+                }
+                else surface.NextDraw12 = context =>
+                {
+                    context.FillShape(surface.ClientRectangle, 0, blue, red);
+                    if (drawText) context.DrawMovingText(text, font, Color.White, bounds, 1f);
+                };
+                D3D_V5Presentation.RequestRender(surface);
+                PumpUntil(() => HasFrame(surface, backend) && surface.NextDraw12 is null && (presenter is null || pixels is not null), "Moving text readback");
+                return pixels ?? TabBackdropRegressionTests.ReadDx12Pixels(surface, surface.ClientRectangle);
+            }
+            finally
+            {
+                if (presenter is not null) presenter.SurfaceProbe = null;
+            }
+        }
+
+        try
+        {
+            foreach (var scale in new[] { GlobalOptions.SuperSamplingScaleEnum.OFF, GlobalOptions.SuperSamplingScaleEnum.x2 })
+            {
+                surface.SuperSamplingScale = scale;
+                var background = Draw(0, false);
+                var first = Draw(.125f, true);
+                var second = Draw(.625f, true);
+                var firstAgain = Draw(.125f, true);
+                Require(first.AsSpan().SequenceEqual(firstAgain), $"{backend} cached mask changed on reuse at {scale}.");
+                Require(first.Where((value, i) => i % 4 == 0 && value > 160).Any(), $"{backend} must draw text over the gradient at {scale}.");
+                Require(!first.AsSpan().SequenceEqual(second), $"{backend} must preserve fractional movement at {scale}.");
+                var backgroundStrip = new Rectangle(0, 0, surface.Width, 7);
+                Require(RenderingRegression.Crop(background, surface.Width, backgroundStrip).AsSpan().SequenceEqual(
+                    RenderingRegression.Crop(second, surface.Width, backgroundStrip)), $"{backend} moving text must not move the gradient at {scale}.");
+            }
+        }
+        finally { moving.Clear(); }
     }
 
     private static void VerifyAtlasPacking()
@@ -144,6 +476,50 @@ internal static class FrameRecoveryTests
         Draw();
         Draw();
         Require(generated == keys.Length, "Glyph batches within the global budget must survive the former per-presenter count limit.");
+    }
+
+    private static void VerifyWideGlyphCoverage(Surface surface)
+    {
+        const RenderBackend backend = RenderBackend.Direct3D12;
+        var budget = GlobalOptions.GpuCacheBudgetBytes;
+        var quality = GlobalOptions.GlobalTextQuality;
+        var scale = surface.SuperSamplingScale;
+        var fill = surface.Fill;
+        using var font = new Font("Consolas", 12f);
+        var text = new string('W', 72);
+        surface.Fill = Color.White;
+
+        byte[] Draw(float y)
+        {
+            surface.NextDraw12 = context => context.DrawText(text, font, Color.Black,
+                new RectangleF(1, y, 1300, 19), 1);
+            D3D_V5Presentation.RequestRender(surface);
+            PumpUntil(() => surface.NextDraw12 is null && HasFrame(surface, backend), "Wide glyph coverage");
+            return TabBackdropRegressionTests.ReadDx12Pixels(surface, surface.ClientRectangle);
+        }
+
+        try
+        {
+            GlobalOptions.GlobalTextQuality = GlobalOptions.TextQualityMode.ClearType;
+            foreach (var samples in new[] { GlobalOptions.SuperSamplingScaleEnum.OFF, (GlobalOptions.SuperSamplingScaleEnum)2 })
+            {
+                surface.SuperSamplingScale = samples;
+                GlobalOptions.GpuCacheBudgetBytes = budget;
+                Draw(3.375f);
+                var cached = Draw(5.375f);
+                Require(cached.Where((_, i) => i % 4 == 0).Any(value => value < 128), "The wide run must draw visible text.");
+                GlobalOptions.GpuCacheBudgetBytes = 0;
+                var uncached = Draw(5.375f);
+                Require(cached.AsSpan().SequenceEqual(uncached), $"Wide glyph pages must preserve fractional text coverage at {samples}.");
+            }
+        }
+        finally
+        {
+            surface.Fill = fill;
+            surface.SuperSamplingScale = scale;
+            GlobalOptions.GlobalTextQuality = quality;
+            GlobalOptions.GpuCacheBudgetBytes = budget;
+        }
     }
 
     private static void VerifyExactImageStorage(Surface surface)

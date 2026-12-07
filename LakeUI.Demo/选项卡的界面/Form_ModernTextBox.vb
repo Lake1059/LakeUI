@@ -1,5 +1,11 @@
 
 Public Class Form_ModernTextBox
+    Friend Sub ConfigureScrollProbe()
+        ModernTextBox2.AllowSmoothScroll = True
+        ModernTextBox2.Text = String.Join(vbCrLf, Enumerable.Range(1, 600).
+            Select(Function(i) $"If value > {i} Then Return FormatCount({i}) ' demo row {i}"))
+    End Sub
+
     Private Sub Form_ModernTextBox_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         Me.ModernTextBox2.SyntaxHighlighter = New VbKeywordHighlighter()
         Me.ModernTextBox2.Text = String.Join(vbCrLf, New String() {

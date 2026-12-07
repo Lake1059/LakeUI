@@ -183,8 +183,15 @@ Friend Module D3D_TextMeasureHelper
 
     Friend Sub ApplyUniformLineSpacing(fmt As IDWriteTextFormat, font As Font, dpiScale As Single)
         If fmt Is Nothing OrElse font Is Nothing Then Return
+        Dim spacing = GetUniformLineSpacing(font, dpiScale)
+        Try
+            fmt.SetLineSpacing(LineSpacingMethod.Uniform, spacing.Height, spacing.Baseline)
+        Catch
+        End Try
+    End Sub
+
+    Friend Function GetUniformLineSpacing(font As Font, dpiScale As Single) As (Height As Single, Baseline As Single)
         Dim lineHeight As Single = CSng(Math.Ceiling(D3D_D2DInterop.GetDWriteLineHeightPx(font, dpiScale)))
-        If lineHeight <= 0.0F Then Return
 
         Dim sizePx As Single = D3D_D2DInterop.GetDWriteFontSizePx(font, dpiScale)
         Dim baseline As Single = sizePx * 0.8F
@@ -196,11 +203,8 @@ Friend Module D3D_TextMeasureHelper
         End Try
         baseline = Math.Max(1.0F, Math.Min(lineHeight, baseline))
 
-        Try
-            fmt.SetLineSpacing(LineSpacingMethod.Uniform, lineHeight, baseline)
-        Catch
-        End Try
-    End Sub
+        Return (lineHeight, baseline)
+    End Function
 
     ''' <summary>使用 DirectWrite 测量单行文本宽度（像素）。</summary>
     Friend Function MeasureTextWidth_D2D(text As String, font As Font, dpiScale As Single,

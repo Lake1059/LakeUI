@@ -177,6 +177,24 @@ Public Class GlobalOptions
         End Set
     End Property
 
+    Private Shared _renderWorkerThreadBudget As Integer = 4
+
+    ''' <summary>进程级渲染后台任务并发预算，默认 4，限制在 1 到物理核心数和可用逻辑处理器数的较小值。</summary>
+    ''' <remarks>不包含 UI、驱动和系统合成线程。调低预算不会中断正在执行的任务；新任务等到占用降到预算以下。</remarks>
+    Public Shared Property RenderWorkerThreadBudget As Integer
+        Get
+            Return Math.Clamp(Threading.Volatile.Read(_renderWorkerThreadBudget), 1,
+                              Math.Min(D3D_BackgroundWork.PhysicalCores, Environment.ProcessorCount))
+        End Get
+        Set(value As Integer)
+            Dim normalized = Math.Clamp(value, 1, Math.Min(D3D_BackgroundWork.PhysicalCores, Environment.ProcessorCount))
+            If Threading.Interlocked.Exchange(_renderWorkerThreadBudget, normalized) <> normalized Then D3D_BackgroundWork.BudgetChanged()
+        End Set
+    End Property
+
+    ''' <summary>实验性 DX12 同格式 Atlas 并行命令录制，默认关闭。不会改变提交顺序或添加 GPU 队列。</summary>
+    Public Shared Property Dx12ParallelAtlasRecordingEnabled As Boolean = False
+
     ''' <summary>纯色 D2D 画刷缓存条目上限。</summary>
     ''' <remarks>默认值：256。可靠字节估算不可得，因此画刷仍按条目数限制。</remarks>
     Public Shared Property BrushCacheLimit As Integer = 256

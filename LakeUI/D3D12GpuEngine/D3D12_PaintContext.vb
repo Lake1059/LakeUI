@@ -52,6 +52,17 @@ Public NotInheritable Class D3D12_PaintContext
         FillRectangle(Rectangle.Round(bounds), color)
     End Sub
 
+    Friend Sub FillMovingRectangle(bounds As RectangleF, color As Drawing.Color)
+        If color.A = 0 OrElse bounds.IsEmpty Then Return
+        Dim aligned = Rectangle.Round(bounds)
+        If bounds = CType(aligned, RectangleF) Then
+            FillRectangle(aligned, color)
+        Else
+            ' Zero-radius contour coverage preserves fractional edges without changing integer fills.
+            FillRoundedRectangle(bounds, 0, color)
+        End If
+    End Sub
+
     Public Sub FillRoundedRectangle(bounds As RectangleF, radius As Single, color As Drawing.Color)
         If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
         If color.A = 0 Then Return
@@ -91,8 +102,16 @@ Public NotInheritable Class D3D12_PaintContext
 
     Friend Sub DrawHistory(points As System.Numerics.Vector2(), count As Integer, color As Drawing.Color, bottom As Single, width As Single)
         If count < 2 OrElse color.A = 0 Then Return
+        DrawHistoryTriangles(BuildHistoryTriangles(points, count, bottom, width, origin), color, alreadyMapped:=True)
+    End Sub
+
+    Friend Shared Function BuildHistoryTriangles(points As System.Numerics.Vector2(), count As Integer, bottom As Single,
+                                                  width As Single, Optional offset As Point = Nothing,
+                                                  Optional cancellation As Threading.CancellationToken = Nothing) As PointF()
+        cancellation.ThrowIfCancellationRequested()
         Dim triangles((count - 1) * 6 - 1) As PointF
         For i = 0 To count - 2
+            If (i And 255) = 0 Then cancellation.ThrowIfCancellationRequested()
             Dim a = points(i)
             Dim b = points(i + 1)
             Dim a2 As New System.Numerics.Vector2(a.X, bottom)
@@ -107,13 +126,21 @@ Public NotInheritable Class D3D12_PaintContext
                 b += side
             End If
             Dim k = i * 6
-            triangles(k) = New PointF(a.X + origin.X, a.Y + origin.Y)
-            triangles(k + 1) = New PointF(b.X + origin.X, b.Y + origin.Y)
-            triangles(k + 2) = New PointF(a2.X + origin.X, a2.Y + origin.Y)
+            triangles(k) = New PointF(a.X + offset.X, a.Y + offset.Y)
+            triangles(k + 1) = New PointF(b.X + offset.X, b.Y + offset.Y)
+            triangles(k + 2) = New PointF(a2.X + offset.X, a2.Y + offset.Y)
             triangles(k + 3) = triangles(k + 2)
             triangles(k + 4) = triangles(k + 1)
-            triangles(k + 5) = New PointF(b2.X + origin.X, b2.Y + origin.Y)
+            triangles(k + 5) = New PointF(b2.X + offset.X, b2.Y + offset.Y)
         Next
+        Return triangles
+    End Function
+
+    Friend Sub DrawHistoryTriangles(triangles As PointF(), color As Drawing.Color, Optional alreadyMapped As Boolean = False)
+        If color.A = 0 Then Return
+        If Not alreadyMapped AndAlso origin <> Point.Empty Then
+            triangles = Array.ConvertAll(triangles, Function(p) New PointF(p.X + origin.X, p.Y + origin.Y))
+        End If
         presenter.DrawTriangles(triangles, ToColor(color))
     End Sub
 
@@ -361,6 +388,60 @@ Public NotInheritable Class D3D12_PaintContext
         presenter.DrawGlyphBatch(key, ink,
                                  Sub() presenter.DrawGlyphCoverage(bounds.Width * scale, bounds.Height * scale, rasterize(scale), bounds, ink),
                                  bounds.Location)
+    End Sub
+
+    Friend Sub DrawMovingText(text As String, font As Font, color As Drawing.Color, bounds As RectangleF, dpiScale As Single,
+                              Optional formats As D3D_D2DInterop.TextFormatCache = Nothing,
+                              Optional usePrepared As Func(Of Action(Of Byte(), Rectangle), Boolean) = Nothing)
+        If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
+        Dim mapped = Map(bounds)
+        Dim requestedClip = Rectangle.Round(mapped)
+        Dim previous = presenter.FrameClip
+        Dim clip = Rectangle.Intersect(previous, requestedClip)
+        If clip.IsEmpty Then Return
+        Dim previousBackdrop = backdropClip
+        presenter.FrameClip = clip
+        backdropClip = Rectangle.Intersect(previousBackdrop, requestedClip)
+        Try
+            Dim key As Object = presenter.MovingTextCacheKey(text, font, dpiScale, bounds.Size, TextQualityKey())
+            Dim ink = ToColor(color)
+            Dim placement = mapped.Location
+            If Not presenter.TryDrawCachedGlyphBatch(key, ink, placement) Then
+                RecordMovingText(key, text, font, ink, placement, bounds.Size, dpiScale, formats, usePrepared)
+            End If
+        Finally
+            presenter.FrameClip = previous
+            backdropClip = previousBackdrop
+        End Try
+    End Sub
+
+    Private Sub RecordMovingText(key As Object, text As String, font As Font, ink As Color4, placement As PointF,
+                                 size As SizeF, dpiScale As Single, formats As D3D_D2DInterop.TextFormatCache,
+                                 usePrepared As Func(Of Action(Of Byte(), Rectangle), Boolean))
+        presenter.RecordGlyphBatch(key, placement,
+            Sub()
+                Dim upload As Action(Of Byte(), Rectangle) =
+                    Sub(pixels, area)
+                        Dim dest As New RectangleF(placement.X + area.X, placement.Y + area.Y, area.Width, area.Height)
+                        presenter.DrawGlyphCoverage(area.Width, area.Height, pixels, dest, ink)
+                    End Sub
+                If usePrepared Is Nothing OrElse Not usePrepared(upload) Then D3D_MovingText.Rasterize(text, font, size, dpiScale, False, upload, formats)
+            End Sub)
+    End Sub
+
+    Friend ReadOnly Property SupportsRichTextRows As Boolean
+        Get
+            Return Not presenter.FloatTarget
+        End Get
+    End Property
+
+    Friend Sub DrawRichTextRow(row As D3D_RichTextRow, x As Single, y As Single, withPixels As Action(Of Action(Of Byte())))
+        Dim size = row.Size
+        Dim bounds = Map(New RectangleF(x - 1, y - 1, size.Width, size.Height))
+        If Not bounds.IntersectsWith(presenter.FrameClip) Then Return
+        Dim key = (row.CacheKey, TextQualityKey(), D3D_HdrOutput.VectorColorRevision)
+        presenter.DrawGlyphBatch(key, Nothing,
+            Sub() withPixels(Sub(pixels) presenter.DrawPremultipliedImage(size.Width, size.Height, pixels, bounds, 1, textTile:=True)), bounds.Location)
     End Sub
 
     Public Sub DrawText(text As String, font As Font, color As Drawing.Color, bounds As RectangleF, dpiScale As Single,

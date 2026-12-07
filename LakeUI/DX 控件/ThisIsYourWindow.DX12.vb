@@ -22,7 +22,7 @@ Partial Public Class ThisIsYourWindow
             If state Is Nothing OrElse (_owner.BackdropMode <> BackdropModeEnum.None AndAlso _owner.BackdropMode <> BackdropModeEnum.Image) Then Return Nothing
             Return (state.Dx12ChromeRevision, _viewportOrigin, _viewportSize, Size, _form.DeviceDpi, _form.WindowState,
                     _form.Text, _form.Icon, _form.ShowIcon, _form.MaximizeBox, _form.MinimizeBox, _form.Font,
-                    state.IsFullScreen, state.Activated, state.HoverHit, state.PressedHit, state.LayoutSignature,
+                    state.IsFullScreen, _owner.当前使用圆角模式(state), state.Activated, state.HoverHit, state.PressedHit, state.LayoutSignature,
                     GlobalOptions.GlobalTextQuality, D3D_HdrOutput.ImageRevision)
         End Function
 
@@ -301,7 +301,7 @@ Partial Public Class ThisIsYourWindow
     End Sub
 
     Private Sub 绘制窗口边框_DX12(context As D3D12_PaintContext, s As PerFormState, w As Integer, h As Integer, active As Boolean)
-        If s.IsFullScreen Then Return
+        If s.IsFullScreen OrElse s.SystemBorderRequested Then Return
         Dim scaledBorderSize As Integer = 取缩放边框厚度(s.HostForm)
         If scaledBorderSize <= 0 Then Return
 
@@ -311,12 +311,9 @@ Partial Public Class ThisIsYourWindow
         Dim bdr As Integer = Math.Min(scaledBorderSize, Math.Max(0, Math.Min(w, h)))
         If bdr <= 0 Then Return
 
-        ' DWM 只负责最终窗口裁切，边框始终由 LakeUI 自绘；这样边框与内容使用同一套 GPU 几何，
-        ' 不会在圆角处叠加系统边框的第二层抗锯齿。
+        ' 自绘模式下，边框与内容使用同一套 GPU 几何，不叠加系统描边。
         If 当前使用圆角模式(s) Then
-            Dim logicalRadius As Single = DwmWindowStyle.GetCornerRadiusLogical(_窗口圆角模式)
-            Dim outerRadius As Single = Math.Max(1.0F, CSng(缩放逻辑尺寸(s.HostForm, logicalRadius)))
-            outerRadius = Math.Min(outerRadius, Math.Min(w, h) / 2.0F)
+            Dim outerRadius = 获取窗口外圆角(s.HostForm, w, h)
             Dim stroke As Single = CSng(bdr)
             If stroke * 2.0F >= Math.Min(w, h) Then
                 context.FillRoundedRectangle(New RectangleF(0, 0, w, h), outerRadius, bdrColor)
@@ -331,6 +328,10 @@ Partial Public Class ThisIsYourWindow
             Return
         End If
 
+        If bdr >= (Math.Min(w, h) + 1) \ 2 Then
+            context.FillRectangle(New RectangleF(0, 0, w, h), bdrColor)
+            Return
+        End If
         context.FillRectangle(New RectangleF(0, 0, w, Math.Min(bdr, h)), bdrColor)
         If h > bdr Then context.FillRectangle(New RectangleF(0, h - bdr, w, bdr), bdrColor)
 

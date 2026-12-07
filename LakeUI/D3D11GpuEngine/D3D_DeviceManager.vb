@@ -39,6 +39,10 @@ Public NotInheritable Class D3D_DeviceManager
     Private _deviceGeneration As Integer
     Private _compositionDevice As Vortice.DirectComposition.IDCompositionDevice
 
+    Friend Function TryGetCompositionTiming(ByRef timing As Vortice.DirectComposition.FrameStatistics) As Boolean
+        Return _compositionDevice IsNot Nothing AndAlso _compositionDevice.GetFrameStatistics(timing).Success
+    End Function
+
     Friend ReadOnly Property CompositionDevice As Vortice.DirectComposition.IDCompositionDevice
         Get
             EnsureCreated()

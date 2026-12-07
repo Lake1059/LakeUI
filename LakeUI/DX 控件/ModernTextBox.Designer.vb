@@ -10,6 +10,8 @@ Partial Class ModernTextBox
                 _caretBlinkTimer.Stop()
                 _caretBlinkTimer.Dispose()
                 _scrollAnimationHelper.Dispose()
+                _thumbFrameHelper.Dispose()
+                _textFormats.Dispose()
                 _autoScrollTimer.Stop()
                 _autoScrollTimer.Dispose()
                 If components IsNot Nothing Then

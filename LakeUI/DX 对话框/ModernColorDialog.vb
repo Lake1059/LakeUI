@@ -1,4 +1,5 @@
 Imports System.ComponentModel
+Imports System.Diagnostics
 Imports System.Drawing.Imaging
 Imports System.Threading
 Imports System.Globalization
@@ -130,13 +131,14 @@ Public Class ModernColorDialog
         清理D2D颜色对话框()
         停止取色器(False)
         _eyeDropperTimer?.Dispose()
+        ReleaseChromaticityFrame()
+        MyBase.OnFormClosed(e)
+    End Sub
 
+    Private Sub ReleaseChromaticityFrame()
         Dim cts = _renderCts
         _renderCts = Nothing
-        Try
-            cts?.Cancel()
-        Catch ex As ObjectDisposedException
-        End Try
+        cts?.Cancel()
         cts?.Dispose()
 
         Dim oldBitmap As Bitmap = Nothing
@@ -145,8 +147,6 @@ Public Class ModernColorDialog
             _chromaticityBitmap = Nothing
         End SyncLock
         oldBitmap?.Dispose()
-
-        MyBase.OnFormClosed(e)
     End Sub
 
 #End Region
@@ -216,7 +216,7 @@ Public Class ModernColorDialog
     ''' 取消旧任务并启动新的后台色域图渲染；窗口只在新位图准备好后刷新色域脏区。
     ''' </summary>
     Private Sub 启动后台色域图渲染()
-        If _isClosing OrElse IsDisposed OrElse Disposing Then Return
+        If _isClosing OrElse IsDisposed OrElse Disposing OrElse Not IsHandleCreated Then Return
 
         Dim renderSize As Size = 获取D2D色域图渲染尺寸()
         Dim w As Integer = renderSize.Width
@@ -225,46 +225,43 @@ Public Class ModernColorDialog
 
         Dim oldCts = _renderCts
         _renderCts = New CancellationTokenSource()
-        Try
-            oldCts?.Cancel()
-        Catch ex As ObjectDisposedException
-        End Try
+        oldCts?.Cancel()
         oldCts?.Dispose()
 
-        Dim token = _renderCts.Token
-        Dim renderStep = _renderStep
-        Task.Run(
-            Sub()
-                Dim bmp = 渲染色域图位图(w, h, renderStep, token)
-                If token.IsCancellationRequested Then
-                    bmp?.Dispose()
-                    Return
-                End If
-                If bmp Is Nothing Then Return
-                If _isClosing OrElse IsDisposed OrElse Disposing OrElse Not IsHandleCreated Then
-                    bmp.Dispose()
-                    Return
-                End If
+        Dim ui = If(TryCast(SynchronizationContext.Current, WindowsFormsSynchronizationContext), New WindowsFormsSynchronizationContext())
+        QueueChromaticityFrame(ui, w, h, _renderStep, _renderCts.Token)
+    End Sub
 
-                Try
-                    BeginInvoke(
-                        Sub()
-                            If _isClosing OrElse IsDisposed OrElse Disposing Then
-                                bmp.Dispose()
-                                Return
-                            End If
-                            Dim old As Bitmap = Nothing
-                            SyncLock _chromaticityBitmapLock
-                                old = _chromaticityBitmap
-                                _chromaticityBitmap = bmp
-                            End SyncLock
-                            old?.Dispose()
-                            刷新D2D色域图区域()
-                        End Sub)
-                Catch
-                    bmp.Dispose()
-                End Try
-            End Sub)
+    Private Async Sub QueueChromaticityFrame(ui As WindowsFormsSynchronizationContext, w As Integer, h As Integer,
+                                             renderStep As Integer, token As CancellationToken)
+        Dim result As Bitmap = Nothing
+        Try
+            result = Await D3D_BackgroundWork.RunAsync(Function() 渲染色域图位图(w, h, renderStep, token), token).ConfigureAwait(False)
+            If result Is Nothing OrElse token.IsCancellationRequested Then Return
+            Dim bmp = result
+            ui.Post(Sub(state)
+                        If token.IsCancellationRequested OrElse _isClosing OrElse IsDisposed OrElse Disposing OrElse Not IsHandleCreated OrElse
+                           获取D2D色域图渲染尺寸() <> bmp.Size Then
+                            bmp.Dispose()
+                            Return
+                        End If
+                        Dim old As Bitmap
+                        SyncLock _chromaticityBitmapLock
+                            old = _chromaticityBitmap
+                            _chromaticityBitmap = bmp
+                        End SyncLock
+                        old?.Dispose()
+                        刷新D2D色域图区域()
+                    End Sub, Nothing)
+            result = Nothing
+        Catch ex As OperationCanceledException When token.IsCancellationRequested
+        Catch ex As InvalidAsynchronousStateException
+            ' The UI thread no longer accepts work.
+        Catch ex As Exception
+            Trace.TraceWarning("Chromaticity frame preparation: {0}", ex)
+        Finally
+            result?.Dispose()
+        End Try
     End Sub
 
     ''' <summary>
@@ -944,6 +941,12 @@ Public Class ModernColorDialog
     Protected Overrides Sub OnHandleCreated(e As EventArgs)
         MyBase.OnHandleCreated(e)
         Try : ImeHelper.AssociateDefault(Handle) : Catch : End Try
+        If _d2dInitialized Then 启动后台色域图渲染()
+    End Sub
+
+    Protected Overrides Sub OnHandleDestroyed(e As EventArgs)
+        ReleaseChromaticityFrame()
+        MyBase.OnHandleDestroyed(e)
     End Sub
 
     Protected Overrides Sub OnPaintBackground(e As PaintEventArgs)
@@ -989,7 +992,10 @@ Public Class ModernColorDialog
     Protected Overrides Sub OnResize(e As EventArgs)
         MyBase.OnResize(e)
         _d2dLayoutDirty = True
-        If Not _d2dInSizeMove AndAlso WindowState <> FormWindowState.Minimized Then Invalidate()
+        If Not _d2dInSizeMove AndAlso WindowState <> FormWindowState.Minimized Then
+            If _d2dInitialized AndAlso Visible Then 启动后台色域图渲染()
+            Invalidate()
+        End If
     End Sub
 
     Protected Overrides Sub OnPaddingChanged(e As EventArgs)

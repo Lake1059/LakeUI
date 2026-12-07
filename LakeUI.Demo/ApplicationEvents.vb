@@ -1,4 +1,5 @@
 Imports Microsoft.VisualBasic.ApplicationServices
+Imports System.IO
 
 Namespace My
     ' The following events are available for MyApplication:
@@ -24,6 +25,25 @@ Namespace My
     ' End Sub
 
     Partial Friend Class MyApplication
+        Private timeline As FrameTimelineCapture
+        Private timelinePath As String
 
+        Private Sub StartFrameTimeline(sender As Object, e As StartupEventArgs) Handles Me.Startup
+            Const prefix As String = "--frame-timeline="
+            Dim argument = e.CommandLine.FirstOrDefault(Function(arg) arg.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            If argument Is Nothing Then Return
+            Dim requestedPath = argument.Substring(prefix.Length)
+            ArgumentException.ThrowIfNullOrWhiteSpace(requestedPath)
+            timelinePath = Path.GetFullPath(requestedPath)
+            If File.Exists(timelinePath) Then Throw New IOException("The frame timeline output already exists.")
+            timeline = New FrameTimelineCapture()
+        End Sub
+
+        Private Sub FinishFrameTimeline(sender As Object, e As EventArgs) Handles Me.Shutdown
+            If timeline Is Nothing Then Return
+            timeline.Dispose()
+            timeline.WriteCsv(timelinePath)
+            timeline = Nothing
+        End Sub
     End Class
 End Namespace

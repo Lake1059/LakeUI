@@ -720,6 +720,8 @@ Public Class Ultra2DChart
         Public ReadOnly Bounds As RectangleF
         Public ReadOnly GeometryFactory As Func(Of D2D.ID2D1Geometry)
         Public GeometryKey As String
+        Public Dx12Work As Dx12LineMeshWork
+        Public Dx12Triangles As PointF()
     End Class
 
     ' 每个像素保留首、最低、最高、末点，按原顺序连接；不修改原始数据和悬停索引。

@@ -162,7 +162,7 @@ Friend NotInheritable Class D3D12_ImagePipeline
             gpu = heap.GetGPUDescriptorHandleForHeapStart()
         End If
         If retained IsNot Nothing Then
-            retained.Runs.Add((heap, dest, uv, subpixel))
+            retained.Runs.Add((heap, dest, uv, subpixel, Not glyphInk.HasValue))
             retained.EstimatedBytes += 65536L + ((CLng(texture.Description.Width) * CLng(texture.Description.Height) * If(texture.Description.Format = Format.R8_UNorm, 1, 4) + 65535) \ 65536) * 65536
         End If
         DrawDescriptor(list, rtv, heap, dest, surface, opacity, clip, maskBounds, radius, corners, sigma, stepX, stepY, uv,
@@ -173,9 +173,9 @@ Friend NotInheritable Class D3D12_ImagePipeline
     Friend NotInheritable Class GlyphBatch
         Implements IDisposable
         Friend ReadOnly Resources As New List(Of IDisposable)()
-        Friend ReadOnly Runs As New List(Of (Heap As ID3D12DescriptorHeap, Dest As Drawing.RectangleF, UV As Drawing.RectangleF, Subpixel As Boolean))()
+        Friend ReadOnly Runs As New List(Of (Heap As ID3D12DescriptorHeap, Dest As Drawing.RectangleF, UV As Drawing.RectangleF, Subpixel As Boolean, ColorTile As Boolean))()
         Friend EstimatedBytes As Long
-        Friend Placement As Drawing.Point
+        Friend Placement As Drawing.PointF
         Public Sub Dispose() Implements IDisposable.Dispose
             For Each resource In Resources
                 resource.Dispose()

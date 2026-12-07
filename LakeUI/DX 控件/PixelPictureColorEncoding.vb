@@ -1,3 +1,5 @@
+Imports System.Threading
+
 ''' <summary>已解码 RGB 数值的色彩解释；不涉及文件或图片编解码。</summary>
 Public NotInheritable Class PixelPictureColorEncoding
     Public Sub New(Optional colorSpace As PixelPictureColorSpace = PixelPictureColorSpace.SRgb,
@@ -105,9 +107,11 @@ Public NotInheritable Class PixelPictureTile
         Return New PixelPicturePixel(imageX, imageY, _pixels(offset), _pixels(offset + 1), _pixels(offset + 2), _pixels(offset + 3), Encoding.ColorSpace, Encoding.TransferFunction, PixelPicturePixelFormat.Rgba32Float, Encoding.IsHdr)
     End Function
 
-    Friend Function PrepareUpload() As Byte()
+    Friend Function PrepareUpload(Optional cancellation As CancellationToken = Nothing) As Byte()
+        cancellation.ThrowIfCancellationRequested()
         Dim bytes(Width * Height * 8 - 1) As Byte
         For offset As Integer = 0 To _pixels.Length - 1 Step 4
+            If (offset And 1023) = 0 Then cancellation.ThrowIfCancellationRequested()
             Dim color = Encoding.ToLinearScRgb(_pixels(offset), _pixels(offset + 1), _pixels(offset + 2))
             Dim alpha = If(Single.IsFinite(_pixels(offset + 3)), Math.Clamp(_pixels(offset + 3), 0.0F, 1.0F), 0.0F)
             WriteHalf(bytes, offset * 2, color.X * alpha)
@@ -115,6 +119,7 @@ Public NotInheritable Class PixelPictureTile
             WriteHalf(bytes, offset * 2 + 4, color.Z * alpha)
             WriteHalf(bytes, offset * 2 + 6, alpha)
         Next
+        cancellation.ThrowIfCancellationRequested()
         Return bytes
     End Function
 

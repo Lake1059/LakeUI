@@ -504,7 +504,7 @@ Public Class ModernComboBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("始终绘制在 Text 文本之前的独立前置文本"), DefaultValue(GetType(String), ""), Browsable(True)>
+    <Category("LakeUI"), Description("绘制在 Text 之前的独立前置文本；Overlay 下拉时在顶部显示为不可选的信息行。"), DefaultValue(GetType(String), ""), Browsable(True)>
     Public Property PrefixText As String
         Get
             Return 前置文本
@@ -1863,7 +1863,7 @@ Public Class ModernComboBox
 
         ' Overlay 模式
         Private _overlayMode As Boolean = False
-        Private _alignItemDropdownY As Integer
+        Private ReadOnly _hasPrefixRow As Boolean
         Private _overlayControlTop, _overlayControlBottom As Integer
 
         ' 展开/关闭动画
@@ -1885,7 +1885,7 @@ Public Class ModernComboBox
         Private _shadow As ShadowWindow
 
         Private Structure DropDownLayout
-            Public ReadOnly Bw, Inset, RightCorr, ScrollW, ItemH, VisCount, HlL, HlR As Integer
+            Public ReadOnly Bw, Inset, RightCorr, ScrollW, ItemH, VisCount, HlL, HlR, PrefixH, FirstItemY As Integer
             Public ReadOnly Pad As Padding
 
             Public Sub New(ownerForm As DropDownListForm, w As Integer)
@@ -1897,6 +1897,8 @@ Public Class ModernComboBox
                 RightCorr = If(Bw >= 2, 1, 0)
                 ScrollW = If(ownerForm._scrollBarVisible, ownerForm._scrollBar.GetReservedWidth(w, Inset), 0)
                 ItemH = CInt(owner.下拉项高度 * s)
+                PrefixH = If(ownerForm._hasPrefixRow, ItemH, 0)
+                FirstItemY = Bw + Pad.Top + PrefixH
                 VisCount = Math.Min(owner._items.Count, owner.最大下拉项数)
                 Dim hlLeft As Integer = Inset - owner.下拉高亮左侧偏移
                 Dim hlRight As Integer = Inset + RightCorr - owner.下拉高亮右侧偏移
@@ -1908,15 +1910,23 @@ Public Class ModernComboBox
                 HlR = hlRight
             End Sub
 
-            Public Function ClipRect(w As Integer, h As Integer) As RectangleF
-                Return New RectangleF(Inset, Inset,
+            Public Function ClipRect(w As Integer, h As Integer, Optional includePrefix As Boolean = False) As RectangleF
+                Dim top As Integer = If(PrefixH = 0 OrElse includePrefix, Inset, Math.Max(Inset, FirstItemY))
+                Return New RectangleF(Inset, top,
                     Math.Max(0, w - Inset * 2 - RightCorr - ScrollW),
-                    Math.Max(0, h - Inset * 2))
+                    Math.Max(0, h - Inset - top))
             End Function
 
             Public Function ItemRect(w As Integer, visualIndex As Integer) As RectangleF
-                Return New RectangleF(HlL, Bw + Pad.Top + visualIndex * ItemH,
-                    Math.Max(0, w - HlL - HlR - ScrollW), ItemH)
+                Return RowRect(w, FirstItemY + visualIndex * ItemH)
+            End Function
+
+            Public Function PrefixTextRect(w As Integer) As RectangleF
+                Return TextRect(RowRect(w, Bw + Pad.Top))
+            End Function
+
+            Private Function RowRect(w As Integer, y As Integer) As RectangleF
+                Return New RectangleF(HlL, y, Math.Max(0, w - HlL - HlR - ScrollW), ItemH)
             End Function
 
             Public Function TextRect(itemRect As RectangleF) As RectangleF
@@ -1942,13 +1952,11 @@ Public Class ModernComboBox
             展开关闭计时器 = CreateFrameTimer(owner.动画帧率)
             悬停计时器 = CreateFrameTimer(owner.动画帧率)
 
-            Dim visCount As Integer = Math.Min(owner._items.Count, owner.最大下拉项数)
-            Dim s As Single = owner.DpiScale()
-            Dim bw As Integer = CInt(owner.下拉边框宽度 * s)
-            Dim itemH As Integer = CInt(owner.下拉项高度 * s)
-            Dim pad As Padding = owner.下拉内边距
-            _finalHeight = visCount * itemH + bw * 2 + pad.Top + pad.Bottom
             _overlayMode = (owner.下拉显示模式 = DropDownDisplayMode.Overlay)
+            _hasPrefixRow = _overlayMode AndAlso Not String.IsNullOrEmpty(owner.前置文本)
+            Dim layout As New DropDownLayout(Me, owner.Width)
+            Dim visCount As Integer = layout.VisCount
+            _finalHeight = layout.FirstItemY + visCount * layout.ItemH + layout.Pad.Bottom + layout.Bw
             Dim scr As Screen = Screen.FromControl(owner)
 
             If _overlayMode Then
@@ -1957,12 +1965,11 @@ Public Class ModernComboBox
 
                 _scrollOffset = CalculateCenteredScrollOffset(owner._items.Count, visCount, alignIndex)
 
-                Dim visIdx As Integer = alignIndex - _scrollOffset
-                _alignItemDropdownY = bw + pad.Top + visIdx * itemH
+                Dim alignItemDropdownY As Integer = layout.FirstItemY + (alignIndex - _scrollOffset) * layout.ItemH
 
                 Dim comboScreenPt As Point = owner.PointToScreen(New Point(0, 0))
                 ' 选中项顶部与控件顶部对齐；动画以控件顶部到底部的完整区域为收缩范围。
-                _originPt = New Point(comboScreenPt.X, comboScreenPt.Y - _alignItemDropdownY)
+                _originPt = New Point(comboScreenPt.X, comboScreenPt.Y - alignItemDropdownY)
 
                 If _originPt.Y < scr.WorkingArea.Top Then
                     _originPt.Y = scr.WorkingArea.Top
@@ -2335,20 +2342,23 @@ Public Class ModernComboBox
             Dim h As Integer = ClientSize.Height
             If w <= 0 OrElse h <= 0 Then Return
 
+            UpdateScrollBarLayout(w, h)
+            Dim layout As New DropDownLayout(Me, w)
+            Dim hasBackdrop = DrawDropDownBackdrop_GPU(context, w, h)
+            DrawDropDownBackground_GPU(context, DropDownFillColor(), layout.Bw, w, h, Not hasBackdrop)
+            DrawDropDownItems_GPU(context, w, h, layout)
+            DrawDropDownScrollBar_GPU(context)
+        End Sub
+
+        Private Sub UpdateScrollBarLayout(w As Integer, h As Integer)
+            If Not _scrollBarVisible Then Return
             Dim s As Single = _owner.DpiScale()
             Dim bw As Integer = CInt(_owner.下拉边框宽度 * s)
-
-            If _scrollBarVisible Then
-                _scrollBar.ComputeLayout(w, h, bw, 0,
-                    _owner.下拉内边距.Top, _owner.下拉内边距.Bottom,
-                    _owner.下拉滚动条宽度,
-                    _owner._items.Count, Math.Min(_owner._items.Count, _owner.最大下拉项数), _scrollOffset)
-            End If
-
-            Dim hasBackdrop = DrawDropDownBackdrop_GPU(context, w, h)
-            DrawDropDownBackground_GPU(context, DropDownFillColor(), bw, w, h, Not hasBackdrop)
-            DrawDropDownItems_GPU(context, w, h, New DropDownLayout(Me, w))
-            DrawDropDownScrollBar_GPU(context, w, h, bw)
+            Dim prefixH As Integer = If(_hasPrefixRow, CInt(_owner.下拉项高度 * s), 0)
+            _scrollBar.ComputeLayout(w, h, bw, 0,
+                _owner.下拉内边距.Top + prefixH, _owner.下拉内边距.Bottom,
+                _owner.下拉滚动条宽度,
+                _owner._items.Count, Math.Min(_owner._items.Count, _owner.最大下拉项数), _scrollOffset)
         End Sub
 
         Private Function DrawDropDownBackdrop_GPU(context As D3D_PaintContext, w As Integer, h As Integer) As Boolean
@@ -2409,6 +2419,14 @@ Public Class ModernComboBox
         End Sub
 
         Private Sub DrawDropDownItems_GPU(context As D3D_PaintContext, w As Integer, h As Integer, layout As DropDownLayout)
+            If layout.PrefixH > 0 Then
+                Using context.PushClip(layout.ClipRect(w, h, includePrefix:=True))
+                    context.DrawText(_owner.前置文本, _owner.Font, _owner.前置文本颜色, layout.PrefixTextRect(w),
+                                     Vortice.DirectWrite.TextAlignment.Leading,
+                                     Vortice.DirectWrite.ParagraphAlignment.Center)
+                End Using
+            End If
+
             Dim clipRect As RectangleF = layout.ClipRect(w, h)
             If clipRect.Width <= 0 OrElse clipRect.Height <= 0 Then Return
             Using context.PushClip(clipRect)
@@ -2440,7 +2458,7 @@ Public Class ModernComboBox
             End Using
         End Sub
 
-        Private Sub DrawDropDownScrollBar_GPU(context As D3D_PaintContext, w As Integer, h As Integer, bw As Integer)
+        Private Sub DrawDropDownScrollBar_GPU(context As D3D_PaintContext)
             If Not _scrollBarVisible OrElse _scrollBar.TrackRect.IsEmpty Then Return
             Dim width As Single = Math.Max(1.0F, _owner.下拉滚动条宽度)
             Dim trackArea As New RectangleF(_scrollBar.VisualLeft, _scrollBar.TrackRect.Y, width, _scrollBar.TrackRect.Height)
@@ -2453,7 +2471,7 @@ Public Class ModernComboBox
 
         Private Function GetItemIndexAtY(y As Integer) As Integer
             Dim layout As New DropDownLayout(Me, ClientRectangle.Width)
-            Dim localY As Integer = y - layout.Bw - layout.Pad.Top
+            Dim localY As Integer = y - layout.FirstItemY
             If localY < 0 OrElse layout.ItemH <= 0 Then Return -1
 
             Dim visualIndex As Integer = localY \ layout.ItemH
@@ -2466,7 +2484,7 @@ Public Class ModernComboBox
 
         Private Function GetItemRect(index As Integer) As RectangleF
             Dim layout As New DropDownLayout(Me, ClientRectangle.Width)
-            Return New RectangleF(0, layout.Bw + layout.Pad.Top + (index - _scrollOffset) * layout.ItemH,
+            Return New RectangleF(0, layout.FirstItemY + (index - _scrollOffset) * layout.ItemH,
                 ClientRectangle.Width, layout.ItemH)
         End Function
 

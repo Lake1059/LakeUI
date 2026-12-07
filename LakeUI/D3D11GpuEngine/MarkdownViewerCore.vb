@@ -732,6 +732,7 @@ Public Class MarkdownViewerCore
     Private _lastAppliedParseVersion As Integer
     Private _parseRunning As Boolean
     Private _runningParseVersion As Integer
+    Private _parseLifetime As Threading.CancellationTokenSource
     Private _applyingParsedDocument As Boolean
     Private _pendingParseVersion As Integer
     Private _pendingParseParser As MarkdownParser
@@ -779,7 +780,9 @@ Public Class MarkdownViewerCore
     Private ReadOnly _imageLastUsed As New Dictionary(Of String, Long)
     Private ReadOnly _imageLoadingUrls As New HashSet(Of String)
     Private _imageCacheClock As Long
-    Private _imageLoadVersion As Integer
+    Private _imageLoadLifetime As Threading.CancellationTokenSource
+    Private Shared ReadOnly _fileImageSlots As New Threading.SemaphoreSlim(4)
+    Private Shared ReadOnly _remoteImageSlots As New Threading.SemaphoreSlim(4)
     Private Shared ReadOnly _httpClient As New HttpClient() With {.Timeout = TimeSpan.FromSeconds(30)}
 
     ' Markdown 图片的 CPU 缓存按 URL 管理；GPU 上传统一由窗口级 D3D_ImageCache 管理。
@@ -1897,6 +1900,7 @@ Public Class MarkdownViewerCore
         _autoScrollTimer.Stop()
         _streamTimer.Stop()
         _parseVersion += 1
+        CancelParseLifetime()
         _pendingParseVersion = 0
         _pendingParseParser = Nothing
         _pendingParseForceFull = False
@@ -1915,6 +1919,7 @@ Public Class MarkdownViewerCore
             RemoveHandler _streamTimer.Tick, AddressOf StreamTimerTick
             _streamTimer.Dispose()
             _parseVersion += 1
+            CancelParseLifetime()
             _pendingParseVersion = 0
             _pendingParseParser = Nothing
             _pendingParseForceFull = False
@@ -2134,6 +2139,14 @@ Public Class MarkdownViewerCore
         _pendingParseForceFull = False
     End Sub
 
+    Private Sub CancelParseLifetime()
+        Dim lifetime = _parseLifetime
+        _parseLifetime = Nothing
+        If lifetime Is Nothing Then Return
+        lifetime.Cancel()
+        lifetime.Dispose()
+    End Sub
+
     Private Sub StartPendingParseIfIdle()
         If _parseRunning OrElse _pendingParseVersion <= 0 Then Return
 
@@ -2174,18 +2187,25 @@ Public Class MarkdownViewerCore
             Return
         End If
 
-        Task.Run(Sub()
-                     Dim result As ParseWorkResult = Nothing
+        If _parseLifetime Is Nothing Then _parseLifetime = New Threading.CancellationTokenSource()
+        Dim token = _parseLifetime.Token
+        Dim context = If(TryCast(Threading.SynchronizationContext.Current, WindowsFormsSynchronizationContext),
+                         New WindowsFormsSynchronizationContext())
+        Dim pending = QueueParseAsync(context, token, version, resetScroll, keepAtBottom, clearSelectionOnApply,
+                   Function()
+                     If version <> Threading.Volatile.Read(_parseVersion) Then Return Nothing
                      Try
                          If useIncrementalTail Then
-                             result = ParseIncrementalTailSnapshot(parser, markdown, sourceOffset, sourceLength, baseDocument,
+                             Dim result = ParseIncrementalTailSnapshot(parser, markdown, sourceOffset, sourceLength, baseDocument,
                                                                baseStableSourceLength, baseStableBlockCount,
                                                                baseAppliedSourceLength)
                              If result.ReusedGrowingTable Then Threading.Interlocked.Increment(_streamTableParseReuseCount)
                              Threading.Interlocked.Increment(_streamParseCount)
+                             Return result
                          Else
                              Dim doc = parser.Parse(markdown)
-                             result = New ParseWorkResult With {
+                             Threading.Interlocked.Increment(_streamFullParseCount)
+                             Return New ParseWorkResult With {
                                  .Document = doc,
                                  .FirstChangedBlock = FindFirstChangedBlock(baseDocument, doc),
                                  .StableSourceLength = 0,
@@ -2193,10 +2213,9 @@ Public Class MarkdownViewerCore
                                  .IsStreamingUpdate = False,
                                  .SourceLength = markdown.Length
                              }
-                             Threading.Interlocked.Increment(_streamFullParseCount)
                          End If
                      Catch
-                         result = New ParseWorkResult With {
+                         Return New ParseWorkResult With {
                              .Document = New MarkdownDocument(),
                              .FirstChangedBlock = 0,
                              .StableSourceLength = 0,
@@ -2205,18 +2224,32 @@ Public Class MarkdownViewerCore
                              .SourceLength = markdown.Length
                          }
                      End Try
-
-                     Try
-                         callbackTarget.BeginInvoke(
-                             Sub()
-                                 If Not IsDisposed Then CompleteAsyncParse(version, result, resetScroll, keepAtBottom, clearSelectionOnApply)
-                             End Sub)
-                     Catch
-                         _parseRunning = False
-                         _runningParseVersion = 0
-                     End Try
-                 End Sub)
+                   End Function)
     End Sub
+
+    Private Async Function QueueParseAsync(context As WindowsFormsSynchronizationContext, token As Threading.CancellationToken,
+                                           version As Integer, resetScroll As Boolean, keepAtBottom As Boolean,
+                                           clearSelectionOnApply As Boolean, work As Func(Of ParseWorkResult)) As Task
+        Dim result As ParseWorkResult
+        Try
+            result = Await D3D_BackgroundWork.RunAsync(work, token).ConfigureAwait(False)
+        Catch ex As OperationCanceledException
+            ' The owner canceled admission or execution and already reset its parse state.
+            Return
+        End Try
+        If token.IsCancellationRequested Then Return
+        Try
+            context.Post(Sub(state)
+                             If Not token.IsCancellationRequested AndAlso Not IsDisposed Then
+                                 CompleteAsyncParse(version, result, resetScroll, keepAtBottom, clearSelectionOnApply)
+                             End If
+                         End Sub, Nothing)
+        Catch ex As InvalidOperationException
+            ' The owner thread may already have destroyed its shared marshaling HWND.
+        Catch ex As InvalidAsynchronousStateException
+            ' The owner thread has exited.
+        End Try
+    End Function
 
     Private Sub CompleteAsyncParse(version As Integer, result As ParseWorkResult,
                                    resetScroll As Boolean, keepAtBottom As Boolean,
@@ -4384,115 +4417,86 @@ Public Class MarkdownViewerCore
             If cached IsNot Nothing Then _imageLastUsed(resolvedUrl) = NextImageCacheClock()
             Return cached
         End If
-        If _imageLoadingUrls.Contains(resolvedUrl) Then Return Nothing
-        If resolvedUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) OrElse
-           resolvedUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase) Then
-            LoadImageFromUrlAsync(resolvedUrl)
-            Return Nothing
-        End If
-        LoadImageFromFileAsync(resolvedUrl)
+        If Not _imageLoadingUrls.Add(resolvedUrl) Then Return Nothing
+        If _imageLoadLifetime Is Nothing Then _imageLoadLifetime = New Threading.CancellationTokenSource()
+        Dim context = If(TryCast(Threading.SynchronizationContext.Current, WindowsFormsSynchronizationContext),
+                         New WindowsFormsSynchronizationContext())
+        QueueImageLoad(resolvedUrl, context, _imageLoadLifetime.Token)
         Return Nothing
     End Function
 
-    Private Function LoadImageFromFile(path As String) As Image
+    Private Async Sub QueueImageLoad(url As String, context As WindowsFormsSynchronizationContext, token As Threading.CancellationToken)
+        Dim img As Bitmap = Nothing
         Try
-            If Not IO.File.Exists(path) Then Return Nothing
-            Dim data = IO.File.ReadAllBytes(path)
-            Using ms As New IO.MemoryStream(data)
-                Using original = Image.FromStream(ms)
-                    Return New Bitmap(original)
+            Try
+                ' File opening can block even when the read itself is asynchronous.
+                img = Await Task.Run(Function() ReadAndDecodeImageAsync(url, token), token).ConfigureAwait(False)
+            Catch ex As OperationCanceledException When token.IsCancellationRequested
+                Return
+            Catch
+                ' Cache a failed fetch or decode once, just like a missing image.
+            End Try
+            If token.IsCancellationRequested Then Return
+            Dim decoded = img
+            context.Post(Sub(state)
+                             If token.IsCancellationRequested OrElse IsDisposed Then
+                                 decoded?.Dispose()
+                                 Return
+                             End If
+                             _imageLoadingUrls.Remove(url)
+                             If decoded Is Nothing Then
+                                 _imageCache(url) = Nothing
+                                 Return
+                             End If
+                             StoreImageCacheEntry(url, decoded)
+                             RebuildLayout(reuseTextMeasurements:=True)
+                             RequestEmbeddedOrSelfRefresh()
+                         End Sub, Nothing)
+            img = Nothing
+        Catch ex As InvalidOperationException
+            ' The owner thread may have destroyed its shared marshaling HWND.
+        Catch ex As InvalidAsynchronousStateException
+            ' The owner thread has exited.
+        Finally
+            img?.Dispose()
+        End Try
+    End Sub
+
+    Private Shared Async Function ReadAndDecodeImageAsync(url As String, token As Threading.CancellationToken) As Task(Of Bitmap)
+        Dim remote = url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) OrElse
+                     url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+        Dim slots = If(remote, _remoteImageSlots, _fileImageSlots)
+        ' Bound buffered inputs without occupying render workers during I/O.
+        Await slots.WaitAsync(token).ConfigureAwait(False)
+        Try
+            Dim data As Byte()
+            If remote Then
+                Using response = Await _httpClient.GetAsync(url, token).ConfigureAwait(False)
+                    response.EnsureSuccessStatusCode()
+                    Dim contentType = response.Content.Headers.ContentType?.MediaType
+                    If contentType IsNot Nothing AndAlso Not IsRasterContentType(contentType) Then Return Nothing
+                    data = Await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(False)
                 End Using
-            End Using
-        Catch
-            Return Nothing
+                If data.Length > 0 AndAlso data(0) = CByte(AscW("<"c)) Then Return Nothing
+            Else
+                data = Await IO.File.ReadAllBytesAsync(url, token).ConfigureAwait(False)
+            End If
+            Return Await D3D_BackgroundWork.RunAsync(Function() DecodeMarkdownImage(data), token).ConfigureAwait(False)
+        Finally
+            slots.Release()
         End Try
     End Function
 
-    Private Sub LoadImageFromFileAsync(path As String)
-        _imageLoadingUrls.Add(path)
-        Dim loadVersion = _imageLoadVersion
-        Task.Run(Sub()
-                     Dim img = LoadImageFromFile(path)
-                     If img Is Nothing Then
-                         CacheNothing(path, loadVersion)
-                     Else
-                         PostImageLoadResult(path, img, loadVersion)
-                     End If
-                 End Sub)
-    End Sub
-
-    Private Sub LoadImageFromUrlAsync(url As String)
-        _imageLoadingUrls.Add(url)
-        Dim loadVersion = _imageLoadVersion
-        Task.Run(Async Function()
-                     Try
-                         Using response = Await _httpClient.GetAsync(url)
-                             response.EnsureSuccessStatusCode()
-                             ' GDI+ 仅支持光栅格式；SVG / XML 等矢量格式直接跳过
-                             Dim contentType = response.Content.Headers.ContentType?.MediaType
-                             If contentType IsNot Nothing AndAlso Not IsRasterContentType(contentType) Then
-                                 CacheNothing(url, loadVersion)
-                                 Return
-                             End If
-                             Dim data = Await response.Content.ReadAsByteArrayAsync()
-                             ' 二次检查：文件头以 '<' 开头大概率是 SVG/XML
-                             If data.Length > 0 AndAlso data(0) = CByte(AscW("<"c)) Then
-                                 CacheNothing(url, loadVersion)
-                                 Return
-                             End If
-                             Using ms As New IO.MemoryStream(data)
-                                 Using original = Image.FromStream(ms)
-                                     Dim bmp As New Bitmap(original)
-                                     PostImageLoadResult(url, bmp, loadVersion)
-                                 End Using
-                             End Using
-                         End Using
-                     Catch
-                         CacheNothing(url, loadVersion)
-                     End Try
-                 End Function)
-    End Sub
-
-    Private Sub ApplyDecodedImage(url As String, img As Image)
-        StoreImageCacheEntry(url, img)
-        _imageLoadingUrls.Remove(url)
-        RebuildLayout(reuseTextMeasurements:=True)
-    End Sub
-
-    Private Sub PostImageLoadResult(url As String, img As Image, loadVersion As Integer)
-        If IsHandleCreated AndAlso Not IsDisposed Then
-            Try
-                BeginInvoke(Sub()
-                                If loadVersion = _imageLoadVersion Then
-                                    ApplyDecodedImage(url, img)
-                                    RequestGpuRender()
-                                Else
-                                    img?.Dispose()
-                                End If
-                            End Sub)
-                Return
-            Catch
-            End Try
-        End If
-        Dim target = GetEmbeddedInvalidationTarget()
-        If target IsNot Nothing Then
-            Try
-                target.BeginInvoke(Sub()
-                                       If loadVersion = _imageLoadVersion AndAlso Not IsDisposed Then
-                                           ApplyDecodedImage(url, img)
-                                           If _embeddedInvalidationTarget IsNot Nothing AndAlso Not _embeddedInvalidationTarget.IsDisposed Then
-                                               RequestGpuRender(_embeddedInvalidationTarget)
-                                           End If
-                                       Else
-                                           img?.Dispose()
-                                       End If
-                                   End Sub)
-                Return
-            Catch
-            End Try
-        End If
-        img?.Dispose()
-    End Sub
+    Private Shared Function DecodeMarkdownImage(data As Byte()) As Bitmap
+        Dim started = D3D_RefreshDiagnostics.Start()
+        Try
+            Using stream As New IO.MemoryStream(data), original = Image.FromStream(stream)
+                Return New Bitmap(original)
+            End Using
+        Finally
+            D3D_RefreshDiagnostics.Record(started, "MarkdownImageDecode")
+        End Try
+    End Function
 
     ''' <summary>判断 Content-Type 是否为 GDI+ 可解码的光栅图片格式。</summary>
     Private Shared Function IsRasterContentType(mediaType As String) As Boolean
@@ -4511,35 +4515,6 @@ Public Class MarkdownViewerCore
                 Return False
         End Select
     End Function
-
-    ''' <summary>将 url 标记为不可用并从加载队列移除。</summary>
-    Private Sub CacheNothing(url As String, Optional loadVersion As Integer = -1)
-        If IsHandleCreated AndAlso Not IsDisposed Then
-            Try
-                BeginInvoke(Sub()
-                                If loadVersion < 0 OrElse loadVersion = _imageLoadVersion Then
-                                    _imageCache(url) = Nothing
-                                    _imageLastUsed.Remove(url)
-                                    _imageLoadingUrls.Remove(url)
-                                End If
-                            End Sub)
-            Catch
-            End Try
-        End If
-        Dim target = GetEmbeddedInvalidationTarget()
-        If target IsNot Nothing Then
-            Try
-                target.BeginInvoke(Sub()
-                                       If loadVersion < 0 OrElse loadVersion = _imageLoadVersion Then
-                                           _imageCache(url) = Nothing
-                                           _imageLastUsed.Remove(url)
-                                           _imageLoadingUrls.Remove(url)
-                                       End If
-                                   End Sub)
-            Catch
-            End Try
-        End If
-    End Sub
 
     Private Function NextImageCacheClock() As Long
         Return D3D_CpuCache.NextTick()
@@ -4614,7 +4589,12 @@ Public Class MarkdownViewerCore
     End Sub
 
     Private Sub DisposeImageCache()
-        _imageLoadVersion += 1
+        Dim lifetime = _imageLoadLifetime
+        _imageLoadLifetime = Nothing
+        If lifetime IsNot Nothing Then
+            lifetime.Cancel()
+            lifetime.Dispose()
+        End If
         For Each img In _imageCache.Values
             img?.Dispose()
         Next

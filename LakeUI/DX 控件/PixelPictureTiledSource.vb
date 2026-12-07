@@ -58,9 +58,18 @@ Public NotInheritable Class PixelPictureTiledSource
 
     Public Delegate Function TileProvider(request As PixelPictureTileRequest, cancellationToken As CancellationToken) As Task(Of PixelPictureTile)
 
+    Private Const MaxCurrentRequests As Integer = 4
+    Private Const MaxOutstandingRequests As Integer = MaxCurrentRequests * 2
+
+    Private NotInheritable Class TileLoad
+        Public ReadOnly Source As New CancellationTokenSource()
+        Public Cancellation As Task
+    End Class
+
     Private NotInheritable Class TileEntry
         Public ReadOnly Tile As PixelPictureTile
-        Public Upload As Byte()
+        ' Device-independent staging stays under the CPU tile budget, including after GPU eviction.
+        Public ReadOnly Upload As Byte()
         Public ReadOnly GpuKey As New Object()
         Public LastUse As Long
         Public Sub New(tile As PixelPictureTile, upload As Byte(), lastUse As Long)
@@ -70,14 +79,15 @@ Public NotInheritable Class PixelPictureTiledSource
         End Sub
         Public ReadOnly Property Bytes As Long
             Get
-                Return CLng(Tile.Width) * Tile.Height * 16L + If(Upload Is Nothing, 0L, Upload.LongLength)
+                Return CLng(Tile.Width) * Tile.Height * 16L + Upload.LongLength
             End Get
         End Property
     End Class
 
     Private ReadOnly _gate As New Object()
     Private ReadOnly _cache As New Dictionary(Of PixelPictureTileRequest, TileEntry)()
-    Private ReadOnly _pending As New Dictionary(Of PixelPictureTileRequest, CancellationTokenSource)()
+    Private ReadOnly _pending As New Dictionary(Of PixelPictureTileRequest, TileLoad)()
+    Private _retiring As Integer
     Private ReadOnly _failed As New HashSet(Of PixelPictureTileRequest)()
     Private _wanted As New HashSet(Of PixelPictureTileRequest)()
     Private ReadOnly _provider As TileProvider
@@ -188,7 +198,7 @@ Public NotInheritable Class PixelPictureTiledSource
     Public ReadOnly Property PendingTileCount As Integer
         Get
             SyncLock _gate
-                Return _pending.Count
+                Return _pending.Count + _retiring
             End SyncLock
         End Get
     End Property
@@ -259,11 +269,12 @@ Public NotInheritable Class PixelPictureTiledSource
         Return PresentVisibleTiles(destination, source, frameIndex, Function(request) DrawTile12(context, request, destination, source, nearest))
     End Function
 
-    Private Function PresentVisibleTiles(destination As RectangleF, source As PixelPictureRegion, frameIndex As Integer,
+    Friend Function PresentVisibleTiles(destination As RectangleF, source As PixelPictureRegion, frameIndex As Integer,
                                          draw As Func(Of PixelPictureTileRequest, Boolean)) As Boolean
         Dim requests = GetVisibleTileRequests(source, destination, frameIndex)
         If requests.Count = 0 Then Return False
         Dim overview = New PixelPictureTileRequest(_levelCount - 1, 0, 0, Math.Clamp(frameIndex, 0, FrameCount - 1), _tileSize)
+        Dim sample As PixelPictureTileRequest?
         SyncLock _gate
             If _disposed Then Return False
             _wanted.Clear()
@@ -271,13 +282,14 @@ Public NotInheritable Class PixelPictureTiledSource
                 _wanted.Add(request)
             Next
             _wanted.Add(overview)
-            If _sampleRequest.HasValue Then _wanted.Add(_sampleRequest.Value)
+            sample = _sampleRequest
+            If sample.HasValue Then _wanted.Add(sample.Value)
             For Each pending In _pending
-                If Not _wanted.Contains(pending.Key) Then pending.Value.Cancel()
+                If Not _wanted.Contains(pending.Key) Then RetireLoad(pending.Key, pending.Value)
             Next
         End SyncLock
         EnsureRequested(overview)
-        If _sampleRequest.HasValue Then EnsureRequested(_sampleRequest.Value)
+        If sample.HasValue Then EnsureRequested(sample.Value)
         For Each request As PixelPictureTileRequest In requests
             EnsureRequested(request)
         Next
@@ -290,30 +302,56 @@ Public NotInheritable Class PixelPictureTiledSource
     End Function
 
     Private Sub EnsureRequested(request As PixelPictureTileRequest)
-        Dim cancellation As CancellationTokenSource
+        Dim load As TileLoad
         Dim revision As Integer
         SyncLock _gate
-            If _disposed OrElse _cache.ContainsKey(request) OrElse _pending.ContainsKey(request) OrElse _failed.Contains(request) OrElse _pending.Count >= 4 Then Return
-            cancellation = New CancellationTokenSource()
-            _pending.Add(request, cancellation)
+            If _disposed OrElse Not _wanted.Contains(request) OrElse _cache.ContainsKey(request) OrElse
+               _pending.ContainsKey(request) OrElse _failed.Contains(request) OrElse _pending.Count >= MaxCurrentRequests OrElse
+               _pending.Count + _retiring >= MaxOutstandingRequests Then Return
+            load = New TileLoad()
+            _pending.Add(request, load)
             revision = _revision
         End SyncLock
-        Dim operation = Task.Run(Function() LoadTileAsync(request, cancellation, revision))
+        Dim operation = LoadTileAsync(request, load, revision)
     End Sub
 
-    Private Async Function LoadTileAsync(request As PixelPictureTileRequest, cancellation As CancellationTokenSource, revision As Integer) As Task
+    ' Called under _gate. Signal cancellation now, but never run provider callbacks on the caller.
+    Private Sub RetireLoad(request As PixelPictureTileRequest, load As TileLoad)
+        _pending.Remove(request)
+        _retiring += 1
+        load.Cancellation = load.Source.CancelAsync()
+    End Sub
+
+    Private Async Function FinishRetiredLoad(load As TileLoad) As Task
         Try
-            Dim tile = Await _provider(request, cancellation.Token).ConfigureAwait(False)
-            cancellation.Token.ThrowIfCancellationRequested()
+            Await load.Cancellation.ConfigureAwait(False)
+        Catch ex As AggregateException
+            ' A provider callback must not prevent releasing the retired slot.
+        Finally
+            load.Source.Dispose()
+            SyncLock _gate
+                _retiring -= 1
+            End SyncLock
+            NotifyChanged()
+        End Try
+    End Function
+
+    Private Async Function LoadTileAsync(request As PixelPictureTileRequest, load As TileLoad, revision As Integer) As Task
+        Try
+            Dim token = load.Source.Token
+            ' Budget synchronous provider work without holding a CPU slot through asynchronous I/O.
+            Dim read = Await D3D_BackgroundWork.RunAsync(Function() _provider(request, token), token).ConfigureAwait(False)
+            Dim tile = Await read.ConfigureAwait(False)
+            token.ThrowIfCancellationRequested()
             If tile Is Nothing Then Throw New InvalidOperationException("Tile provider 返回空数据。")
             Dim expectedWidth = CInt(Math.Min(_tileSize, Math.Ceiling(_width / request.Scale) - request.Column * _tileSize))
             Dim expectedHeight = CInt(Math.Min(_tileSize, Math.Ceiling(_height / request.Scale) - request.Row * _tileSize))
             If tile.Width <> expectedWidth OrElse tile.Height <> expectedHeight Then Throw New InvalidOperationException("Tile 尺寸与金字塔请求不一致。")
             If tile.Encoding.ColorSpace <> _encoding.ColorSpace OrElse tile.Encoding.TransferFunction <> _encoding.TransferFunction OrElse tile.Encoding.ReferenceWhiteNits <> _encoding.ReferenceWhiteNits OrElse tile.Encoding.HlgPeakNits <> _encoding.HlgPeakNits OrElse tile.Encoding.IsHdr <> _encoding.IsHdr Then Throw New InvalidOperationException("Tile 色彩编码与源声明不一致。")
-            Dim upload = tile.PrepareUpload()
-            cancellation.Token.ThrowIfCancellationRequested()
+            Dim upload = Await D3D_BackgroundWork.RunAsync(Function() tile.PrepareUpload(token), token).ConfigureAwait(False)
+            token.ThrowIfCancellationRequested()
             SyncLock _gate
-                If _disposed OrElse revision <> _revision OrElse Not _wanted.Contains(request) Then Return
+                If _disposed OrElse revision <> _revision OrElse load.Cancellation IsNot Nothing OrElse Not _wanted.Contains(request) Then Return
                 _clock += 1
                 Dim entry As New TileEntry(tile, upload, _clock)
                 _cache.Add(request, entry)
@@ -323,7 +361,7 @@ Public NotInheritable Class PixelPictureTiledSource
         Catch ex As OperationCanceledException
         Catch ex As Exception
             SyncLock _gate
-                If Not _disposed AndAlso revision = _revision AndAlso _wanted.Contains(request) Then
+                If Not _disposed AndAlso revision = _revision AndAlso load.Cancellation Is Nothing AndAlso _wanted.Contains(request) Then
                     _lastError = ex
                     _failed.Add(request)
                     If _failed.Count > 256 Then
@@ -337,12 +375,17 @@ Public NotInheritable Class PixelPictureTiledSource
                 End If
             End SyncLock
         Finally
+            Dim retired As Boolean
             SyncLock _gate
-                Dim existing As CancellationTokenSource = Nothing
-                If _pending.TryGetValue(request, existing) AndAlso ReferenceEquals(existing, cancellation) Then _pending.Remove(request)
+                retired = load.Cancellation IsNot Nothing
+                If Not retired Then _pending.Remove(request)
             End SyncLock
-            cancellation.Dispose()
-            NotifyChanged()
+            If retired Then
+                Dim cleanup = FinishRetiredLoad(load)
+            Else
+                load.Source.Dispose()
+                NotifyChanged()
+            End If
         End Try
     End Function
 
@@ -370,7 +413,6 @@ Public NotInheritable Class PixelPictureTiledSource
         context.BeginTextureUse()
         Dim bitmap = context.Compositor.TextureCache.AcquireTexture(Of ID2D1Bitmap1)(entry.GpuKey, context.DeviceGeneration,
             CLng(entry.Tile.Width) * entry.Tile.Height * 8L, Function() UploadTile(context.DeviceContext, request, entry))
-        ReleasePreparedUpload(request, entry)
         context.DeviceContext.DrawBitmap(bitmap, D3D_PaintContext.ToRawRect(target), 1.0F, interpolation, D3D_PaintContext.ToRawRect(local), New Nullable(Of System.Numerics.Matrix4x4)())
         Return True
     End Function
@@ -383,21 +425,9 @@ Public NotInheritable Class PixelPictureTiledSource
         Dim w = entry.Tile.Width
         Dim h = entry.Tile.Height
         Dim uv As New RectangleF(local.X / w, local.Y / h, local.Width / w, local.Height / h)
-        If context.DrawLinearTile(w, h, Function() If(entry.Upload, entry.Tile.PrepareUpload()), target, uv, nearest, entry.GpuKey) Then
-            ReleasePreparedUpload(request, entry)
-        End If
+        context.DrawLinearTile(w, h, Function() entry.Upload, target, uv, nearest, entry.GpuKey)
         Return True
     End Function
-
-    Private Sub ReleasePreparedUpload(request As PixelPictureTileRequest, entry As TileEntry)
-        SyncLock _gate
-            Dim current As TileEntry = Nothing
-            If _cache.TryGetValue(request, current) AndAlso ReferenceEquals(current, entry) AndAlso entry.Upload IsNot Nothing Then
-                _cacheBytes -= entry.Upload.LongLength
-                entry.Upload = Nothing
-            End If
-        End SyncLock
-    End Sub
 
     Private Function TryGetTileDraw(request As PixelPictureTileRequest, destination As RectangleF, visible As PixelPictureRegion,
                                     ByRef entry As TileEntry, ByRef target As RectangleF, ByRef local As RectangleF) As Boolean
@@ -425,9 +455,7 @@ Public NotInheritable Class PixelPictureTiledSource
             If _disposed OrElse Not _cache.TryGetValue(request, current) OrElse Not ReferenceEquals(current, entry) Then
                 Throw New OperationCanceledException("Tile was evicted before upload.")
             End If
-            ' Keep CPU staging accounted and resident until texture-cache insertion succeeds.
             Dim pixels = entry.Upload
-            If pixels Is Nothing Then pixels = entry.Tile.PrepareUpload()
             Dim pinned = GCHandle.Alloc(pixels, GCHandleType.Pinned)
             Try
                 Dim properties As New BitmapProperties1(New Vortice.DCommon.PixelFormat(Vortice.DXGI.Format.R16G16B16A16_Float, Vortice.DCommon.AlphaMode.Premultiplied), 96, 96, BitmapOptions.None)
@@ -462,8 +490,8 @@ Public NotInheritable Class PixelPictureTiledSource
         SyncLock _gate
             If _disposed Then Return
             _revision += 1
-            For Each pending In _pending.Values
-                pending.Cancel()
+            For Each pending In _pending
+                RetireLoad(pending.Key, pending.Value)
             Next
             _cache.Clear()
             _cacheBytes = 0
@@ -487,8 +515,8 @@ Public NotInheritable Class PixelPictureTiledSource
         SyncLock _gate
             If _disposed Then Return
             _disposed = True
-            For Each pending In _pending.Values
-                pending.Cancel()
+            For Each pending In _pending
+                RetireLoad(pending.Key, pending.Value)
             Next
             _cache.Clear()
             _cacheBytes = 0

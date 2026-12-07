@@ -830,10 +830,14 @@ Friend NotInheritable Class D3D_ControlSurfaceRegistry
 
     ''' <summary>完整 GPU 表面已可用于呈现时返回 True。</summary>
     Friend Shared Function HasCurrentSurface(control As Control) As Boolean
+        Return GetCurrentSurface(control) IsNot Nothing
+    End Function
+
+    Friend Shared Function GetCurrentSurface(control As Control) As D3D_ControlSurface
         Dim 项目 As Entry = Nothing
-        If control Is Nothing OrElse Not _entries.TryGetValue(control, 项目) OrElse 项目 Is Nothing Then Return False
-        Return Not 项目.Dirty AndAlso Not 项目.Rendering AndAlso
-               项目.Surface IsNot Nothing AndAlso 项目.Surface.Bitmap IsNot Nothing
+        If control Is Nothing OrElse Not _entries.TryGetValue(control, 项目) OrElse 项目 Is Nothing OrElse
+           项目.Dirty OrElse 项目.Rendering OrElse 项目.Surface?.Bitmap Is Nothing Then Return Nothing
+        Return 项目.Surface
     End Function
 
     Private Shared Function 合并脏区(现有区域 As Rectangle, 请求区域 As Rectangle, 边界尺寸 As Size) As Rectangle

@@ -677,7 +677,6 @@ Public Class ModernContextMenu
         Private 展开关闭目标高度 As Single = 1.0F
         Private 展开关闭当前高度 As Single = 1.0F
         Private 动画裁剪高度 As Integer = -1
-        Private 动画裁剪区域 As Region
 
         Private _backdrop As D3D_PopupBackdropRenderer
         Private _shadow As ShadowWindow
@@ -752,6 +751,10 @@ Public Class ModernContextMenu
             Return D3D_DpiContext.FromControl(Me).Scale
         End Function
 
+        Private Function GetMenuBorderWidth(scale As Single) As Single
+            Return If(菜单.边框宽度 > 0, Math.Max(1.0F, 菜单.边框宽度 * scale), 0.0F)
+        End Function
+
         Friend Sub ShowAt(x As Integer, y As Integer)
             菜单.EnsureItemOwners()
             计算布局()
@@ -763,7 +766,7 @@ Public Class ModernContextMenu
             If Me.Left < scr.Left Then Me.Left = scr.Left
             If Me.Top < scr.Top Then Me.Top = scr.Top
             应用弹出区域()
-            准备毛玻璃背景()
+            Dim captureAfterShow = 准备毛玻璃背景()
             If 父弹窗 Is Nothing Then Application.AddMessageFilter(Me)
             If 菜单.动画时长 > 0 Then
                 展开关闭起始高度 = 1.0F
@@ -784,6 +787,7 @@ Public Class ModernContextMenu
                 Me.Show()
                 更新阴影()
             End If
+            If captureAfterShow Then QueueVisibleBackdrop()
         End Sub
 
         Friend Sub ShowSubMenuAt(parentBounds As Rectangle, y As Integer, offsetX As Integer)
@@ -804,7 +808,7 @@ Public Class ModernContextMenu
             If Me.Left < scr.Left Then Me.Left = scr.Left
             If Me.Top < scr.Top Then Me.Top = scr.Top
             应用弹出区域()
-            准备毛玻璃背景()
+            Dim captureAfterShow = 准备毛玻璃背景()
             If 菜单.动画时长 > 0 Then
                 展开关闭起始高度 = 1.0F
                 展开关闭目标高度 = 最终高度
@@ -823,6 +827,7 @@ Public Class ModernContextMenu
                 Me.Show()
                 更新阴影()
             End If
+            If captureAfterShow Then QueueVisibleBackdrop()
         End Sub
 
         Friend Sub RefreshFontResources()
@@ -851,11 +856,13 @@ Public Class ModernContextMenu
             Return _backdrop IsNot Nothing AndAlso _backdrop.HasFrame
         End Function
 
-        Private Sub 准备毛玻璃背景()
+        Private Function 准备毛玻璃背景() As Boolean
             If _backdrop Is Nothing Then _backdrop = New D3D_PopupBackdropRenderer(Me)
             Dim samplesUnderlyingBackground As Boolean =
                 菜单.毛玻璃模式 = BackdropModeEnum.None AndAlso 菜单.背景底色.A < 255
             _backdrop.TransientExcludeOnCapture = samplesUnderlyingBackground
+            _backdrop.RequireTransientExclusion = samplesUnderlyingBackground AndAlso OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)
+            _backdrop.AdditionalTransientExcludeHandle = IntPtr.Zero
 
             If samplesUnderlyingBackground Then
                 ' 与控件 BackgroundSource 的语义一致：先取得底层成品画面，再叠加半透明背景色。
@@ -878,8 +885,19 @@ Public Class ModernContextMenu
                                     菜单.毛玻璃噪点不透明度,
                                     菜单.毛玻璃噪点缩放)
             End If
+            If _backdrop.RequireTransientExclusion Then Return True
             _backdrop.Prepare(Me.Bounds, True)
             If samplesUnderlyingBackground Then _backdrop.WaitForFrame(250)
+            Return False
+        End Function
+
+        Private Sub QueueVisibleBackdrop()
+            If IsDisposed OrElse Not IsHandleCreated OrElse Not Visible OrElse 正在关闭 OrElse 正在关闭动画 OrElse _backdrop Is Nothing Then Return
+            ' Capture after Show so the worker can exclude the actual menu and shadow HWNDs.
+            If _shadow IsNot Nothing AndAlso Not _shadow.IsDisposed AndAlso _shadow.IsHandleCreated Then
+                _backdrop.AdditionalTransientExcludeHandle = _shadow.Handle
+            End If
+            _backdrop.Prepare(Me.Bounds, True)
         End Sub
 
         Private Sub 计算布局()
@@ -888,7 +906,7 @@ Public Class ModernContextMenu
             Dim padR As Integer = CInt(菜单.内边距.Right * s)
             Dim padT As Integer = CInt(菜单.内边距.Top * s)
             Dim padB As Integer = CInt(菜单.内边距.Bottom * s)
-            Dim border As Integer = CInt(菜单.边框宽度 * s)
+            Dim border As Integer = CInt(Math.Ceiling(GetMenuBorderWidth(s)))
             Dim currentY As Integer = padT + border
             Dim maxContentWidth As Integer = CInt(80 * s)
             项目区域列表.Clear()
@@ -927,7 +945,7 @@ Public Class ModernContextMenu
                 项目区域列表(i) = New Rectangle(itemX, r.Y, itemWidth, r.Height)
             Next
 
-            Me.ClientSize = New Size(totalWidth + 1, totalHeight + 1)
+            Me.ClientSize = New Size(totalWidth, totalHeight)
         End Sub
 
 #Region "绘制"
@@ -951,15 +969,20 @@ Public Class ModernContextMenu
 
         Private Sub 应用弹出区域(Optional clippedHeight As Integer = -1)
             If IsDisposed OrElse Width <= 0 OrElse Height <= 0 Then Return
-            Dim oldRegion As Region = Region
+            Dim oldRegion As Region = Me.Region
+            Dim bounds As New Rectangle(0, 0, Width, Height)
             Dim radius As Single = 获取菜单圆角()
-            Using path = D3D_RectangleRenderer.创建圆角矩形路径(New RectangleF(0, 0, Width, Height), radius)
-                Dim region As New Region(path)
-                If clippedHeight > 0 AndAlso clippedHeight < Height Then
-                    region.Intersect(New Rectangle(0, 0, Width, clippedHeight))
-                End If
-                Region = region
-            End Using
+            Dim visibleBounds As New Rectangle(0, 0, Width, If(clippedHeight > 0, Math.Min(clippedHeight, Height), Height))
+            Dim newRegion As Region
+            If radius > 0 Then
+                Using path = D3D_RectangleRenderer.创建圆角矩形路径(bounds, radius)
+                    newRegion = New Region(path)
+                End Using
+                If visibleBounds <> bounds Then newRegion.Intersect(visibleBounds)
+            Else
+                newRegion = New Region(visibleBounds)
+            End If
+            Me.Region = newRegion
             If oldRegion IsNot Nothing Then oldRegion.Dispose()
         End Sub
 
@@ -1008,10 +1031,7 @@ Public Class ModernContextMenu
 
             If 菜单.背景颜色.A > 0 Then FillRoundedRect_GPU(context, bounds, radius, 菜单.背景颜色)
 
-            If 菜单.边框宽度 > 0 Then
-                Dim bw As Single = Math.Max(1.0F, 菜单.边框宽度 * DpiScale())
-                context.DrawRoundedRectangle(bounds, radius, 菜单.边框颜色, bw)
-            End If
+            MessageDialogRendering.DrawRoundedRectangle(context, bounds, 菜单.边框颜色, GetMenuBorderWidth(DpiScale()), radius)
 
             DrawHoverHighlight_GPU(context)
 
@@ -1417,36 +1437,19 @@ Public Class ModernContextMenu
         Private Sub 设置展开关闭裁剪高度(height As Integer)
             If IsDisposed OrElse Width <= 0 OrElse Height <= 0 OrElse 最终高度 <= 0 Then Return
             Dim clippedHeight = Math.Max(1, Math.Min(最终高度, height))
-            Dim clipRect As New Rectangle(0, 0, Width, clippedHeight)
-            If 动画裁剪高度 = clippedHeight AndAlso 动画裁剪区域 IsNot Nothing Then Return
+            If 动画裁剪高度 = clippedHeight Then Return
 
             ' 保持 HWND / swap chain 尺寸稳定，只更新可见区域，避免动画中重建
             ' 交换链和文字栅格造成抖动。
-            Dim radius As Single = 获取菜单圆角()
-            Dim newRegion As Region
-            If radius > 0 Then
-                Using path = D3D_RectangleRenderer.创建圆角矩形路径(New RectangleF(0, 0, Width, Height), radius)
-                    newRegion = New Region(path)
-                End Using
-                newRegion.Intersect(clipRect)
-            Else
-                newRegion = New Region(clipRect)
-            End If
-
-            Dim oldRegion = 动画裁剪区域
-            动画裁剪区域 = newRegion
             动画裁剪高度 = clippedHeight
-            Me.Region = newRegion
-            If oldRegion IsNot Nothing Then oldRegion.Dispose()
+            应用弹出区域(clippedHeight)
             更新阴影()
             ' RenderGpu 已生成完整尺寸的表面。展开只改变 HWND 可见区域，
             ' 不改变内容或背景坐标；真实内容和背景失效仍走正常刷新入口。
         End Sub
 
         Private Sub 清除展开关闭裁剪()
-            Dim oldRegion = 动画裁剪区域
-            If oldRegion Is Nothing Then Return
-            动画裁剪区域 = Nothing
+            If 动画裁剪高度 < 0 Then Return
             动画裁剪高度 = -1
             Try
                 If Not IsDisposed Then
@@ -1454,7 +1457,6 @@ Public Class ModernContextMenu
                 End If
             Catch
             End Try
-            If oldRegion IsNot Nothing Then oldRegion.Dispose()
             更新阴影()
         End Sub
 

@@ -248,6 +248,7 @@ Partial Public Class UltraDetailListView
         Dim lastDrawnIndex As Integer = _scrollOffset - 1
 
         Dim availW As Integer = 获取行绘制宽度(contentRect)
+        PrepareClipTextForViewport(contentRect, availW)
         Dim itemFocusW As Integer = 获取项焦点宽度(contentRect)
         确保列X缓存()
 

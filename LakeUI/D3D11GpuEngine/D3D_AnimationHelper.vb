@@ -180,6 +180,9 @@ Friend Class D3D_AnimationHelper
     ''' <summary>帧回调后是否自动失效控件。回调只更新窗口属性等外部状态时可关闭。</summary>
     Public Property FrameLoopRequestsInvalidate As Boolean = True
 
+    ' When the caller owns the frame deadlines, its cadence already incorporates the requested FPS cap.
+    Friend Property FrameLoopUsesExternalDeadline As Boolean
+
     Public ReadOnly Property Progress As Single
         Get
             Return _progress
@@ -287,6 +290,20 @@ Friend Class D3D_AnimationHelper
     End Sub
 
     ' Animated media can sleep until the encoded frame deadline. The FPS gate still applies.
+    Friend ReadOnly Property FrameLoopDeadline As Long
+        Get
+            Return _frameLoopNotBefore
+        End Get
+    End Property
+
+    Friend Shared Function GetFrameDispatchTiming() As PrecisionTimer.FrameDispatchTiming
+        Return CurrentScheduler().GetFrameDispatchTiming()
+    End Function
+
+    Friend Shared Sub QueueAfterFrame(callback As Action(Of Integer))
+        CurrentScheduler().QueueAfterFrame(callback)
+    End Sub
+
     Friend Sub SetFrameLoopNotBefore(ticks As Long)
         If _frameLoopNotBefore = ticks Then Return
         _frameLoopNotBefore = ticks
@@ -320,14 +337,15 @@ Friend Class D3D_AnimationHelper
             If _animationRunning Then ScheduleNextDispatch(_nextAnimationDispatchTicks, nowTicks)
         End If
 
-        If _frameLoopRunning AndAlso nowTicks >= _frameLoopNotBefore AndAlso ShouldDispatch(nowTicks, _nextFrameLoopDispatchTicks, uncappedDue) Then
+        If _frameLoopRunning AndAlso nowTicks >= _frameLoopNotBefore AndAlso
+           (FrameLoopUsesExternalDeadline OrElse ShouldDispatch(nowTicks, _nextFrameLoopDispatchTicks, uncappedDue)) Then
             Try
                 _frameLoopHandler?.Invoke(Me, EventArgs.Empty)
                 updated = updated OrElse FrameLoopRequestsInvalidate
             Catch
                 StopFrameLoop()
             End Try
-            If _frameLoopRunning Then ScheduleNextDispatch(_nextFrameLoopDispatchTicks, nowTicks)
+            If _frameLoopRunning AndAlso Not FrameLoopUsesExternalDeadline Then ScheduleNextDispatch(_nextFrameLoopDispatchTicks, nowTicks)
         End If
 
         If updated Then RequestInvalidate()
@@ -360,7 +378,7 @@ Friend Class D3D_AnimationHelper
         Dim fallback = If(_fps = 0 AndAlso nextUncappedTick > 0, nextUncappedTick, nowTicks)
         If _animationRunning Then nextTicks = If(_nextAnimationDispatchTicks > 0, _nextAnimationDispatchTicks, fallback)
         If _frameLoopRunning Then
-            Dim loopDue = If(_nextFrameLoopDispatchTicks > 0, _nextFrameLoopDispatchTicks, fallback)
+            Dim loopDue = If(FrameLoopUsesExternalDeadline, nowTicks, If(_nextFrameLoopDispatchTicks > 0, _nextFrameLoopDispatchTicks, fallback))
             nextTicks = Math.Min(nextTicks, Math.Max(loopDue, _frameLoopNotBefore))
         End If
         Return nextTicks
@@ -414,6 +432,12 @@ Friend Class D3D_AnimationHelper
     <ThreadStatic>
     Private Shared _threadScheduler As FrameScheduler
 
+    Friend Shared ReadOnly Property IsSamplingFrame As Boolean
+        Get
+            Return _threadScheduler IsNot Nothing AndAlso _threadScheduler.IsSamplingFrame
+        End Get
+    End Property
+
     Private Shared Function CurrentScheduler() As FrameScheduler
         If _threadScheduler Is Nothing Then _threadScheduler = New FrameScheduler()
         Return _threadScheduler
@@ -434,16 +458,21 @@ Friend Class D3D_AnimationHelper
         Private Const MaxDirtyRectsPerControl As Integer = 8
         Private Const FullInvalidateAreaRatio As Double = 0.65
         Private Const MaxPooledInvalidationBuckets As Integer = 64
+        Private Const DriverIdleGraceMilliseconds As Integer = 350
 
         Private ReadOnly _helpers As New List(Of D3D_AnimationHelper)()
         Private ReadOnly _活动快照 As New List(Of D3D_AnimationHelper)()
+        Private ReadOnly _afterFrame As New List(Of Action(Of Integer))()
+        Private _nextAfterFrameStart As Integer
         Private ReadOnly _timer As New PrecisionTimer()
+        Private _idleStop As Global.System.Windows.Forms.Timer
         Private ReadOnly _invalidations As New Dictionary(Of Control, InvalidationBucket)()
         Private ReadOnly _pendingInvalidations As New List(Of KeyValuePair(Of Control, InvalidationBucket))()
         Private ReadOnly _reusableInvalidationBuckets As New Stack(Of InvalidationBucket)()
         Private _nextUncappedTick As Long
         Private _driver As DriverKind = DriverKind.None
         Private _inTick As Boolean
+        Private _samplingHelpers As Boolean
         Private _flushingInvalidations As Boolean
         Private _reconfigurePending As Boolean
         Private _tickCount As Long
@@ -454,6 +483,20 @@ Friend Class D3D_AnimationHelper
         Public Sub New()
             AddHandler _timer.Tick, AddressOf TimerTick
         End Sub
+
+        Friend Function GetFrameDispatchTiming() As PrecisionTimer.FrameDispatchTiming
+            Return _timer.CurrentFrameDispatch
+        End Function
+
+        Friend Sub QueueAfterFrame(callback As Action(Of Integer))
+            If _samplingHelpers Then _afterFrame.Add(callback)
+        End Sub
+
+        Friend ReadOnly Property IsSamplingFrame As Boolean
+            Get
+                Return _samplingHelpers
+            End Get
+        End Property
 
         Public Sub Register(helper As D3D_AnimationHelper)
             If helper Is Nothing OrElse helper.Owner Is Nothing Then Return
@@ -481,9 +524,12 @@ Friend Class D3D_AnimationHelper
             CleanupDeadHelpers()
             If _helpers.Count = 0 Then
                 If _driver <> DriverKind.None Then
-                    _driver = DriverKind.None
-                    _timer.Stop()
-                    _timer.FrameContext = Nothing
+                    _timer.SetFrameDeadline(Long.MaxValue)
+                    If _idleStop Is Nothing Then
+                        _idleStop = New Global.System.Windows.Forms.Timer With {.Interval = DriverIdleGraceMilliseconds}
+                        AddHandler _idleStop.Tick, AddressOf StopIdleDriver
+                    End If
+                    If Not _idleStop.Enabled Then _idleStop.Start()
                 End If
                 _nextUncappedTick = 0
                 If _helpers.Capacity > 64 Then _helpers.TrimExcess()
@@ -493,13 +539,36 @@ Friend Class D3D_AnimationHelper
                 Return
             End If
 
+            _idleStop?.Stop()
             UpdateDeadline(Stopwatch.GetTimestamp(), afterTick)
             If _driver = DriverKind.None Then
                 ' The WinForms marshaling window persists when a popup or a helper owner is destroyed.
                 _timer.FrameContext = New WindowsFormsSynchronizationContext()
                 _timer.Start()
                 _driver = DriverKind.Timer
+                AddHandler Application.ThreadExit, AddressOf StopDriverOnThreadExit
             End If
+        End Sub
+
+        Private Sub StopIdleDriver(sender As Object, e As EventArgs)
+            If _inTick Then Return
+            _idleStop.Stop()
+            If _helpers.Count = 0 Then StopDriver()
+        End Sub
+
+        Private Sub StopDriverOnThreadExit(sender As Object, e As EventArgs)
+            If _threadScheduler IsNot Me Then Return
+            StopDriver()
+        End Sub
+
+        Private Sub StopDriver()
+            If _driver = DriverKind.None Then Return
+            RemoveHandler Application.ThreadExit, AddressOf StopDriverOnThreadExit
+            _driver = DriverKind.None
+            _idleStop?.Dispose()
+            _idleStop = Nothing
+            _timer.Stop()
+            _timer.FrameContext = Nothing
         End Sub
 
         Private Sub TimerTick(sender As Object, e As EventArgs)
@@ -522,17 +591,23 @@ Friend Class D3D_AnimationHelper
                     _nextUncappedTick += (missed + 1) * UncappedIntervalTicks
                 End If
                 _活动快照.AddRange(_helpers)
+                _samplingHelpers = True
                 For Each helper In _活动快照
                     If helper IsNot Nothing AndAlso helper.IsActive Then helper.Tick(nowTicks, uncappedDue)
                 Next
+                _samplingHelpers = False
                 FlushInvalidations(queueForAnimationFrame:=RenderBackendStartup.Requested = RenderBackend.Direct3D12)
                 ' 所有 helper 已采样同一时刻，再统一按外到内派发和提交。
                 ' 不跨第二个 WM_TIMER 等待，下一次 Tick 仍由高精度时钟唤醒。
                 If Not D3D_RenderUpdate.IsActive AndAlso Not D3D_V5Presentation.IsRendering Then
                     OuterToInnerRefreshScheduler.FlushPendingRequests(stageDx12AnimationFrame:=True)
-                    D3D_V5Presentation.FlushPendingFrame()
+                    D3D_V5Presentation.FlushPendingFrame(retryDx12Atlas:=RenderBackendStartup.Requested = RenderBackend.Direct3D12)
+                    RunAfterFrame()
                 End If
             Finally
+                _samplingHelpers = False
+                OuterToInnerRefreshScheduler.SchedulePendingRequests()
+                _afterFrame.Clear()
                 _活动快照.Clear()
                 _inTick = False
                 If _invalidations.Count > 0 Then FlushInvalidations()
@@ -542,6 +617,21 @@ Friend Class D3D_AnimationHelper
                     UpdateDeadline(Stopwatch.GetTimestamp(), afterTick:=True)
                 End If
             End Try
+        End Sub
+
+        Private Sub RunAfterFrame()
+            Dim count = _afterFrame.Count
+            If count = 0 Then Return
+            ' Rotate first access to speculative worker slots without changing render order.
+            Dim start = _nextAfterFrameStart Mod count
+            If count > 1 Then _nextAfterFrameStart = (start + 1) Mod count
+            For i As Integer = 0 To count - 1
+                Try
+                    _afterFrame((start + i) Mod count).Invoke(count)
+                Catch ex As Exception
+                    Trace.TraceWarning("Animation post-frame work skipped: {0}", ex.Message)
+                End Try
+            Next
         End Sub
 
         Private Sub UpdateDeadline(nowTicks As Long, afterTick As Boolean)

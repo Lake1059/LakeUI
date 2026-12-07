@@ -12,6 +12,9 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         Public Resource As ID3D12Resource
         Public Rtv As CpuDescriptorHandle
         Public FenceValue As Long
+        Public TimedRecordingQpc As Long
+        Public ReadyQpc As Long
+        Public Submission As D3D12_DeviceManager.SubmissionStamp
         Public ReadOnly Uploads As New List(Of IDisposable)()
         Public ReadOnly UploadArena As New D3D12_UploadArena()
         Public ReadOnly DescriptorArena As New D3D12_DescriptorArena()
@@ -57,6 +60,9 @@ Friend NotInheritable Class D3D12_CompositionPresenter
     Private imagePipeline As D3D12_ImagePipeline
     Private _rectanglePipeline As D3D12_RectanglePipeline
     Private _frames As BackBufferFrame()
+    Private frameTiming As D3D12_TimestampReadback
+    Private frameTimingUnavailable As Boolean
+    Private recordingTiming As Boolean
     Private contentPublished As Boolean
     Friend Property FrameClip As Drawing.Rectangle
     Private collectingGlyphs As D3D12_ImagePipeline.GlyphBatch
@@ -72,6 +78,7 @@ Friend NotInheritable Class D3D12_CompositionPresenter
     Private _rtvIncrement As Integer
     Private _handle As IntPtr
     Private _size As Size
+    Private resizeRetirementPending As Integer
     Private _disposed As Boolean
     Friend Property PendingDamage As Rectangle
     Private parkedContent As ID3D12Resource
@@ -82,7 +89,12 @@ Friend NotInheritable Class D3D12_CompositionPresenter
     Private slotIndex As Integer
     Friend Property SampleScale As Integer = 1
     Friend Property FloatTarget As Boolean
-    Friend Property FloatOutput As Boolean
+    Private _floatOutput As Boolean
+    Friend ReadOnly Property FloatOutput As Boolean
+        Get
+            Return _floatOutput
+        End Get
+    End Property
     Private resolved As ID3D12Resource
     Private resolveHeap As ID3D12DescriptorHeap
 
@@ -129,7 +141,7 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         _size = New Size(owner.ClientSize.Width, owner.ClientSize.Height)
         SampleScale = RequestedScale()
         FloatTarget = RequestedFloat()
-        FloatOutput = RequestedFloatOutput()
+        _floatOutput = RequestedFloatOutput()
         D3D_GpuCache.Register(Me)
     End Sub
 
@@ -138,18 +150,36 @@ Friend NotInheritable Class D3D12_CompositionPresenter
             FloatTarget = RequestedFloat() AndAlso FloatOutput = RequestedFloatOutput()
     End Function
 
-    Friend Sub Resize()
-        If MatchesOwner() Then Return
+    Friend Function TryResize() As Boolean
+        If MatchesOwner() Then Return True
+        ' Keep at most one retired resize target per presenter while the GPU is behind.
+        If Not RenderBackendSwitching.InTransition AndAlso Threading.Volatile.Read(resizeRetirementPending) <> 0 Then
+            _deviceManager.CheckDevice()
+            Return False
+        End If
         If _frames IsNot Nothing Then
-            _deviceManager.RetireAfterGpu(TakeFrameResources(keepGlyphs:=SampleScale = RequestedScale() AndAlso FloatTarget = RequestedFloat()))
+            Dim release = TakeFrameResources(keepGlyphs:=SampleScale = RequestedScale() AndAlso FloatTarget = RequestedFloat())
+            Threading.Interlocked.Increment(resizeRetirementPending)
+            _deviceManager.RetireSubmittedResources(Sub()
+                                                        Try
+                                                            release()
+                                                        Finally
+                                                            Threading.Interlocked.Decrement(resizeRetirementPending)
+                                                        End Try
+                                                    End Sub)
         End If
         ReleaseParkedContent()
         _framePublishedToAtlas = False
         SampleScale = RequestedScale()
         FloatTarget = RequestedFloat()
-        FloatOutput = RequestedFloatOutput()
+        Dim nextFloatOutput = RequestedFloatOutput()
+        If _floatOutput <> nextFloatOutput Then
+            _floatOutput = nextFloatOutput
+            Atlas?.UpdateOutputFormat(Me)
+        End If
         _size = New Size(_owner.ClientSize.Width, _owner.ClientSize.Height)
-    End Sub
+        Return True
+    End Function
 
     Friend Sub Park(retirements As List(Of Action))
         _framePublishedToAtlas = False
@@ -171,7 +201,7 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         If texture Is Nothing Then Return
         parkedContent = Nothing
         parkedBytes = 0
-        _deviceManager.RetireAfterGpu(AddressOf texture.Dispose)
+        _deviceManager.RetireSubmittedResources(AddressOf texture.Dispose)
     End Sub
 
     Private Sub RenderClearRegion(color As Color4, requestedRegion As Rectangle)
@@ -183,26 +213,20 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         Dim region = Rectangle.Intersect(New Rectangle(0, 0, _size.Width, _size.Height), requestedRegion)
         If region.Width <= 0 OrElse region.Height <= 0 Then Return
 
-        Dim standalone = recordingFrame Is Nothing
-        If standalone Then BeginRecording()
-        Try
-            _commandList.ClearRenderTargetView(recordingFrame.Rtv, color, {
-                New Vortice.RawRect(region.Left * SampleScale, region.Top * SampleScale, region.Right * SampleScale, region.Bottom * SampleScale)
-            })
-            If standalone Then SubmitRecording()
-        Catch
-            CancelRecording()
-            Throw
-        End Try
+        _commandList.ClearRenderTargetView(recordingFrame.Rtv, color, {
+            New Vortice.RawRect(region.Left * SampleScale, region.Top * SampleScale, region.Right * SampleScale, region.Bottom * SampleScale)
+        })
     End Sub
 
     ' An atlas presenter has a persistent render target shared by both command allocator slots.
-    Friend Sub RenderFrame(draw As Action(Of D3D12_PaintContext), Optional dirty As Rectangle = Nothing)
+    Friend Function TryRenderFrame(draw As Action(Of D3D12_PaintContext), dirty As Rectangle, allowWait As Boolean) As Boolean
         ArgumentNullException.ThrowIfNull(draw)
         Dim context As D3D12_PaintContext = Nothing
         Dim success As Boolean
+        Dim traceFrame = D3D_FrameTimeline.Log.IsEnabled()
+        If traceFrame Then D3D_FrameTimeline.Log.RenderStarted(_handle.ToInt64(), 0, Stopwatch.GetTimestamp())
         Try
-            BeginRecording()
+            If Not TryBeginRecording(traceFrame AndAlso TypeOf _owner Is ModernTextBox, allowWait) Then Return False
             If contentPublished AndAlso Not dirty.IsEmpty Then
                 Dim clippedDirty = Rectangle.Intersect(FrameClip, dirty)
                 If clippedDirty.Width > 0 AndAlso clippedDirty.Height > 0 Then FrameClip = clippedDirty
@@ -217,48 +241,88 @@ Friend NotInheritable Class D3D12_CompositionPresenter
             End If
             SubmitRecording()
             success = True
+            Return True
         Catch
             CancelRecording()
             Throw
         Finally
-            context?.EndFrame(success)
+            Try
+                context?.EndFrame(success)
+            Finally
+                If traceFrame Then D3D_FrameTimeline.Log.RenderFinished(_handle.ToInt64(), 0, Stopwatch.GetTimestamp())
+            End Try
         End Try
-    End Sub
+    End Function
 
-    Private Sub BeginRecording()
+    Private Function TryBeginRecording(traceGpu As Boolean, allowWait As Boolean) As Boolean
         ObjectDisposedException.ThrowIf(_disposed, Me)
         If recordingFrame IsNot Nothing Then Throw New InvalidOperationException("Nested DX12 frames are not supported.")
         If Not _owner.IsHandleCreated OrElse _owner.Handle <> _handle Then Throw New InvalidOperationException("Target HWND changed.")
-        If _frames Is Nothing Then
-            Try
-                CreateFrameResources()
-            Catch
-                TakeFrameResources().Invoke()
-                Throw
-            End Try
+        Dim needsResources = _frames Is Nothing
+        If Not needsResources Then
+            Dim previous = _frames(slotIndex)
+            If Not If(allowWait, _deviceManager.WaitForFence(previous.FenceValue, D3D12_DeviceManager.FrameWait),
+                      _deviceManager.IsFenceComplete(previous.FenceValue)) Then Return False
+            If previous.TimedRecordingQpc <> 0 Then
+                Dim qpc = previous.TimedRecordingQpc
+                previous.TimedRecordingQpc = 0
+                If traceGpu Then ReportGpuTiming(previous, qpc)
+            End If
+            ReleaseFrameUpload(previous)
+            previous.UploadArena.Reset()
+            previous.DescriptorArena.Reset()
         End If
-        Dim frame = _frames(slotIndex)
-        If Not _deviceManager.WaitForFence(frame.FenceValue, D3D12_DeviceManager.FrameWait) Then Throw New TimeoutException("Back buffer is busy.")
-        ReleaseFrameUpload(frame)
-        frame.UploadArena.Reset()
-        frame.DescriptorArena.Reset()
-        _recordingAllocator = _deviceManager.AcquireCommandAllocator()
+
+        ' Reserve an allocator before allocating a new target; busy retries must not allocate and discard one.
+        _recordingAllocator = _deviceManager.TryAcquireCommandAllocator(allowWait)
+        If _recordingAllocator Is Nothing Then Return False
         Try
-            _deviceManager.BeforeListReset(_commandList)
-            D3D12_DrawState.EndList(_commandList)
-            _commandList.Reset(_recordingAllocator, Nothing)
+            If needsResources Then
+                CreateFrameResources(_recordingAllocator)
+            Else
+                _deviceManager.BeforeListReset(_commandList)
+                D3D12_DrawState.EndList(_commandList)
+                _commandList.Reset(_recordingAllocator, Nothing)
+            End If
         Catch
             _deviceManager.CancelCommandAllocator()
             _recordingAllocator = Nothing
+            If needsResources Then TakeFrameResources().Invoke()
             Throw
         End Try
+        Dim frame = _frames(slotIndex)
         recordingFrame = frame
+        If traceGpu AndAlso frameTiming Is Nothing AndAlso Not frameTimingUnavailable Then
+            frameTiming = D3D12_TimestampReadback.TryCreate(_deviceManager, BufferCount)
+            frameTimingUnavailable = frameTiming Is Nothing
+        End If
+        recordingTiming = traceGpu AndAlso frameTiming IsNot Nothing
+        If recordingTiming Then frameTiming.BeginSample(_commandList, slotIndex)
         _commandList.ResourceBarrierTransition(frame.Resource, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget)
         FrameClip = _owner.ClientRectangle
         recordedRegion = FrameClip
+        Return True
+    End Function
+
+    Private Sub ReportGpuTiming(frame As BackBufferFrame, recordedQpc As Long)
+        Dim gpuStart As ULong
+        Dim duration = frameTiming.ReadNanoseconds(slotIndex, gpuStart)
+        If Not duration.HasValue Then Return
+        Dim hwnd = _handle.ToInt64()
+        D3D_FrameTimeline.Log.TextBoxGpuDrawDuration(hwnd, duration.Value, recordedQpc)
+        Dim execute = frame.Submission.ExecuteQpc
+        If execute < frame.ReadyQpc OrElse frame.ReadyQpc = 0 Then Return
+        D3D_FrameTimeline.Log.TextBoxSubmitDelay(hwnd, execute - frame.ReadyQpc, recordedQpc)
+        Dim anchorGpu, anchorQpc As ULong
+        If Not _deviceManager.TryReadClockCalibration(anchorGpu, anchorQpc) Then Return
+        Dim start = frameTiming.EstimateStartQpc(gpuStart, anchorGpu, anchorQpc)
+        If Not start.HasValue OrElse Math.Abs(start.Value - execute) > Stopwatch.Frequency * 2 Then Return
+        ' A small negative interval is possible from clock calibration error. Preserve it in the trace.
+        D3D_FrameTimeline.Log.TextBoxGpuStartDelay(hwnd, start.Value - execute, recordedQpc)
     End Sub
 
     Private Sub CancelRecording()
+        recordingTiming = False
         solidCount = 0
         If recordingFrame Is Nothing Then
             If _recordingAllocator IsNot Nothing Then
@@ -298,11 +362,20 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         Dim frame = recordingFrame
         _commandList.ResourceBarrierTransition(frame.Resource, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource)
         If SampleScale > 1 OrElse (FloatTarget AndAlso Not FloatOutput) Then ResolveFrame(frame)
+        Dim timed = recordingTiming
+        If timed Then frameTiming.EndSample(_commandList, slotIndex)
+        recordingTiming = False
         D3D12_DrawState.EndList(_commandList)
         _commandList.Close()
         recordingFrame = Nothing
+        If timed Then
+            frame.ReadyQpc = Stopwatch.GetTimestamp()
+            If frame.Submission Is Nothing Then frame.Submission = New D3D12_DeviceManager.SubmissionStamp()
+            frame.Submission.ExecuteQpc = 0
+        End If
         Try
-            frame.FenceValue = _deviceManager.Submit(_commandList, defer:=D3D12StartupDispatch.IsRecordingBatch)
+            frame.FenceValue = _deviceManager.Submit(_commandList, defer:=D3D12StartupDispatch.IsRecordingBatch,
+                                                     stamp:=If(timed, frame.Submission, Nothing))
         Catch
             ' Do not cancel or reset a potentially in-flight allocator. Retire the group.
             _recordingAllocator = Nothing
@@ -328,6 +401,11 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         ReleaseParkedContent()
         slotIndex = 1 - slotIndex
         _renderCount += 1
+        If timed OrElse D3D_FrameTimeline.Log.IsEnabled() Then
+            Dim qpc = Stopwatch.GetTimestamp()
+            If timed Then frame.TimedRecordingQpc = qpc
+            D3D_FrameTimeline.Log.FrameRecorded(_handle.ToInt64(), _renderCount, qpc)
+        End If
         Atlas?.Stage(Me, recordedRegion)
         ' All copies and draws share the direct queue. Subsequent members of a batch
         ' can sample this revision before the atlas is presented, without a GPU wait.
@@ -375,8 +453,14 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         _framePublishedToAtlas = False
     End Sub
 
-    Friend Sub AcknowledgeAtlasPublication()
+    Friend Sub AcknowledgeAtlasPublication(timingKey As Long)
         _framePublishedToAtlas = True
+        If D3D_FrameTimeline.Log.IsEnabled() Then
+            Dim hwnd = _handle.ToInt64()
+            Dim qpc = Stopwatch.GetTimestamp()
+            D3D_FrameTimeline.Log.FramePublished(hwnd, _renderCount, qpc)
+            If timingKey <> 0 Then D3D_FrameTimeline.Log.AtlasMemberPublished(hwnd, timingKey, qpc)
+        End If
         RenderBackendSwitching.ObservePublication(_owner)
     End Sub
 
@@ -395,32 +479,40 @@ Friend NotInheritable Class D3D12_CompositionPresenter
 
     Friend Sub DrawPremultipliedImage(width As Integer, height As Integer, bgra As Byte(), dest As RectangleF, opacity As Single,
                                      Optional maskBounds As RectangleF = Nothing, Optional radius As Single = 0, Optional corners As Integer = 0,
-                                     Optional glyphInk As Color4? = Nothing, Optional subpixel As Boolean = False)
+                                     Optional glyphInk As Color4? = Nothing, Optional subpixel As Boolean = False,
+                                     Optional textTile As Boolean = False)
         FlushSolidRectangles()
         If recordingFrame Is Nothing Then Throw New InvalidOperationException("Drawing requires an open frame.")
         Dim bytesPerPixel = If(glyphInk.HasValue AndAlso Not subpixel, 1, 4)
-        If width <= 0 OrElse height <= 0 OrElse bgra Is Nothing OrElse bgra.LongLength <> CLng(width) * height * bytesPerPixel Then
+        Dim requiredBytes = CLng(width) * height * bytesPerPixel
+        If width <= 0 OrElse height <= 0 OrElse bgra Is Nothing OrElse bgra.LongLength < requiredBytes OrElse
+           (Not glyphInk.HasValue AndAlso Not textTile AndAlso bgra.LongLength <> requiredBytes) Then
             Throw New ArgumentException("Expected a tightly packed premultiplied BGRA8 source.", NameOf(bgra))
         End If
         If dest.Width <= 0 OrElse dest.Height <= 0 OrElse opacity <= 0 Then Return
         If imagePipeline Is Nothing Then imagePipeline = _deviceManager.GetImages(FloatTarget)
         Dim solid As Color4
-        If Not glyphInk.HasValue AndAlso TryGetSolidBgra(bgra, solid) Then
+        If Not glyphInk.HasValue AndAlso Not textTile AndAlso TryGetSolidBgra(bgra, solid) Then
             If solid.A <> 0 OrElse solid.R <> 0 OrElse solid.G <> 0 OrElse solid.B <> 0 Then
                 imagePipeline.DrawSolid(_commandList, recordingFrame.Rtv, solid, dest, _size, Math.Clamp(opacity, 0.0F, 1.0F), FrameClip,
                                         maskBounds, radius, corners, SampleScale)
             End If
             Return
         End If
-        Dim glyphPageWidth = If(subpixel, D3D12_GlyphPage.SubpixelWidth, D3D12_GlyphPage.GrayWidth)
-        If glyphInk.HasValue AndAlso collectingGlyphs IsNot Nothing AndAlso width <= glyphPageWidth AndAlso height <= D3D12_GlyphPage.MaxHeight Then
+        If (glyphInk.HasValue OrElse textTile) AndAlso collectingGlyphs IsNot Nothing AndAlso width <= D3D12_GlyphPage.MaxWidth AndAlso height <= D3D12_GlyphPage.MaxHeight Then
+            Dim pageFormat = If(bytesPerPixel = 1, Format.R8_UNorm, Format.B8G8R8A8_UNorm)
+            Dim glyphPageWidth = If(subpixel, D3D12_GlyphPage.SubpixelWidth, D3D12_GlyphPage.GrayWidth)
+            ' Long text runs still use the same coverage pixels, without a texture and SRV heap per run.
+            While glyphPageWidth < width
+                glyphPageWidth *= 2
+            End While
             Dim uv As RectangleF
             Dim page As D3D12_GlyphPage = Nothing
             Dim packed As Boolean
             Dim hasPage As Boolean
             For i = glyphPages.Count - 1 To 0 Step -1
                 Dim candidate = glyphPages(i)
-                If candidate.Subpixel <> subpixel Then Continue For
+                If candidate.Format <> pageFormat OrElse candidate.Width <> glyphPageWidth Then Continue For
                 hasPage = True
                 If Not candidate.Pack(_deviceManager.Device, _commandList, width, height, bgra, recordingFrame.UploadArena, recordingFrame.Uploads, uv) Then Continue For
                 page = candidate
@@ -430,19 +522,19 @@ Friend NotInheritable Class D3D12_CompositionPresenter
             If Not packed Then
                 Dim pageHeight = If(Not hasPage AndAlso height <= D3D12_GlyphPage.InitialHeight,
                                     D3D12_GlyphPage.InitialHeight, D3D12_GlyphPage.MaxHeight)
-                page = New D3D12_GlyphPage(_deviceManager.Device, subpixel, pageHeight)
+                page = New D3D12_GlyphPage(_deviceManager.Device, pageFormat, glyphPageWidth, pageHeight)
                 glyphPages.Add(page)
                 glyphPageBytes += page.CacheBytes
                 packed = page.Pack(_deviceManager.Device, _commandList, width, height, bgra, recordingFrame.UploadArena, recordingFrame.Uploads, uv)
             End If
             If packed Then
-                collectingGlyphs.Runs.Add((page.Heap, dest, uv, subpixel))
+                collectingGlyphs.Runs.Add((page.Heap, dest, uv, subpixel, textTile))
                 imagePipeline.DrawDescriptor(_commandList, recordingFrame.Rtv, page.Heap, dest, _size, 1, FrameClip, uv:=uv, scale:=SampleScale, glyphInk:=glyphInk, subpixel:=subpixel)
                 Return
             End If
         End If
         imagePipeline.Draw(_commandList, recordingFrame.Uploads, recordingFrame.Rtv, width, height, bgra, dest, _size, Math.Clamp(opacity, 0.0F, 1.0F), FrameClip, collectingGlyphs, maskBounds, radius, corners, scale:=SampleScale,
-                           uploadFormat:=If(bytesPerPixel = 1, Format.R8_UNorm, Format.B8G8R8A8_UNorm), glyphInk:=glyphInk, subpixel:=subpixel, uploadArena:=recordingFrame.UploadArena, descriptorArena:=recordingFrame.DescriptorArena, imageStorage:=Not glyphInk.HasValue)
+                           uploadFormat:=If(bytesPerPixel = 1, Format.R8_UNorm, Format.B8G8R8A8_UNorm), glyphInk:=glyphInk, subpixel:=subpixel, uploadArena:=recordingFrame.UploadArena, descriptorArena:=recordingFrame.DescriptorArena, imageStorage:=Not glyphInk.HasValue AndAlso Not textTile)
     End Sub
 
     Private Shared Function TryGetSolidBgra(pixels As Byte(), ByRef color As Color4) As Boolean
@@ -591,26 +683,43 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         Return resource
     End Function
 
-    Friend Sub DrawGlyphBatch(key As Object, ink As Color4, createRuns As Action, Optional placement As Point = Nothing)
+    Friend Function MovingTextCacheKey(text As String, font As Font, dpiScale As Single, size As SizeF,
+                                       quality As (GlobalOptions.TextQualityMode, Vortice.DirectWrite.RenderingMode, Vortice.DirectWrite.GridFitMode)) As (Type, String, Font, Single, SizeF, (GlobalOptions.TextQualityMode, Vortice.DirectWrite.RenderingMode, Vortice.DirectWrite.GridFitMode), Integer)
+        Return (GetType(D3D_MovingText), text, font, dpiScale, size, quality, SampleScale)
+    End Function
+
+    Friend Function HasCachedMovingText(text As String, font As Font, dpiScale As Single, size As SizeF,
+                                        quality As (GlobalOptions.TextQualityMode, Vortice.DirectWrite.RenderingMode, Vortice.DirectWrite.GridFitMode)) As Boolean
+        ' Presence is speculative; only drawing advances the glyph cache's eviction clock.
+        Return glyphs.Count > 0 AndAlso glyphs.ContainsKey(MovingTextCacheKey(text, font, dpiScale, size, quality))
+    End Function
+
+    Friend Sub DrawGlyphBatch(key As Object, ink As Color4, createRuns As Action, Optional placement As PointF = Nothing)
+        Dim scaledKey As Object = (key, SampleScale)
+        If Not TryDrawCachedGlyphBatch(scaledKey, ink, placement) Then RecordGlyphBatch(scaledKey, placement, createRuns)
+    End Sub
+
+    Friend Function TryDrawCachedGlyphBatch(key As Object, ink As Color4, placement As PointF) As Boolean
         FlushSolidRectangles()
-        key = (key, SampleScale)
-        Dim frame = recordingFrame
         Dim batch As D3D12_ImagePipeline.GlyphBatch = Nothing
         lastGlyphUse = D3D_GpuCache.NextTick()
-        If glyphs.TryGetValue(key, batch) Then
-            If imagePipeline Is Nothing Then imagePipeline = _deviceManager.GetImages(FloatTarget)
-            For Each run In batch.Runs
-                Dim dest = run.Dest
-                dest.Offset(placement.X - batch.Placement.X, placement.Y - batch.Placement.Y)
-                imagePipeline.DrawDescriptor(_commandList, frame.Rtv, run.Heap, dest, _size, 1.0F, FrameClip, uv:=run.UV, scale:=SampleScale, glyphInk:=ink, subpixel:=run.Subpixel)
-            Next
-            Return
-        End If
+        If Not glyphs.TryGetValue(key, batch) Then Return False
+        If imagePipeline Is Nothing Then imagePipeline = _deviceManager.GetImages(FloatTarget)
+        For Each run In batch.Runs
+            Dim dest = run.Dest
+            dest.Offset(placement.X - batch.Placement.X, placement.Y - batch.Placement.Y)
+            imagePipeline.DrawDescriptor(_commandList, recordingFrame.Rtv, run.Heap, dest, _size, 1.0F, FrameClip, uv:=run.UV, scale:=SampleScale,
+                                         glyphInk:=If(run.ColorTile, CType(Nothing, Color4?), ink), subpixel:=run.Subpixel)
+        Next
+        Return True
+    End Function
+
+    Friend Sub RecordGlyphBatch(key As Object, placement As PointF, createRuns As Action)
         If GlobalOptions.GpuCacheBudgetBytes = 0 Then
             createRuns()
             Return
         End If
-        batch = New D3D12_ImagePipeline.GlyphBatch() With {.Placement = placement}
+        Dim batch As New D3D12_ImagePipeline.GlyphBatch() With {.Placement = placement}
         collectingGlyphs = batch
         Try
             createRuns()
@@ -621,7 +730,7 @@ Friend NotInheritable Class D3D12_CompositionPresenter
             glyphBytes += batch.EstimatedBytes
         Catch
             ' Keep any partially recorded resources alive if the caller handles the error.
-            frame.Uploads.Add(batch)
+            recordingFrame.Uploads.Add(batch)
             Throw
         Finally
             collectingGlyphs = Nothing
@@ -771,28 +880,21 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         Dim drawBounds = bounds
         drawBounds.Inflate(coveragePadding, coveragePadding)
         Dim clip As New Rectangle(0, 0, _size.Width, _size.Height)
-        If recordingFrame IsNot Nothing Then clip.Intersect(FrameClip)
+        If recordingFrame Is Nothing Then Throw New InvalidOperationException("Geometry requires an active DX12 frame.")
+        clip.Intersect(FrameClip)
         Dim intersection = RectangleF.Intersect(clip, drawBounds)
         If intersection.Width <= 0 OrElse intersection.Height <= 0 Then Return
         Dim clipped = Rectangle.FromLTRB(CInt(Math.Floor(intersection.Left)), CInt(Math.Floor(intersection.Top)),
                                          CInt(Math.Ceiling(intersection.Right)), CInt(Math.Ceiling(intersection.Bottom)))
 
-        Dim standalone = recordingFrame Is Nothing
-        If standalone Then BeginRecording()
-        Try
-            If _rectanglePipeline Is Nothing Then _rectanglePipeline = _deviceManager.GetShapes(FloatTarget)
-            Dim vertexCount As Integer
-            Dim upload = If(triangleVertices Is Nothing,
-                _rectanglePipeline.RectangleVertices(vertexCount),
-                _rectanglePipeline.UploadTriangles(_size, triangleVertices, vertexCount, triangleCoverage, recordingFrame.UploadArena, recordingFrame.Uploads))
-            _rectanglePipeline.RecordDraw(_commandList, upload, vertexCount, _size, clipped, bounds, recordingFrame.Rtv,
-                startColor, endColor, gradientTop, gradientHeight, cornerRadius, strokeWidth, strokeMode, cornerMask,
-                horizontal, maskRadius, maskBox, arc, SampleScale, kind, linePoints, lineJoin)
-            If standalone Then SubmitRecording()
-        Catch
-            CancelRecording()
-            Throw
-        End Try
+        If _rectanglePipeline Is Nothing Then _rectanglePipeline = _deviceManager.GetShapes(FloatTarget)
+        Dim vertexCount As Integer
+        Dim upload = If(triangleVertices Is Nothing,
+            _rectanglePipeline.RectangleVertices(vertexCount),
+            _rectanglePipeline.UploadTriangles(_size, triangleVertices, vertexCount, triangleCoverage, recordingFrame.UploadArena, recordingFrame.Uploads))
+        _rectanglePipeline.RecordDraw(_commandList, upload, vertexCount, _size, clipped, bounds, recordingFrame.Rtv,
+            startColor, endColor, gradientTop, gradientHeight, cornerRadius, strokeWidth, strokeMode, cornerMask,
+            horizontal, maskRadius, maskBox, arc, SampleScale, kind, linePoints, lineJoin)
     End Sub
 
     Friend Sub DrawTriangles(points As PointF(), color As Color4)
@@ -1088,7 +1190,7 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         Return target
     End Function
 
-    Private Sub CreateFrameResources()
+    Private Sub CreateFrameResources(allocator As ID3D12CommandAllocator)
         Dim heapDescription As New DescriptorHeapDescription(DescriptorHeapType.RenderTargetView,
             CUInt(BufferCount), DescriptorHeapFlags.None, 0)
         _rtvHeap = _deviceManager.Device.CreateDescriptorHeap(Of ID3D12DescriptorHeap)(heapDescription)
@@ -1104,15 +1206,8 @@ Friend NotInheritable Class D3D12_CompositionPresenter
             _frames(i) = frame
             handle.Ptr = New UIntPtr(handle.Ptr.ToUInt64() + CULng(_rtvIncrement))
         Next
-        Dim allocator = _deviceManager.AcquireCommandAllocator()
-        Try
-            _commandList = _deviceManager.Device.CreateCommandList(Of ID3D12GraphicsCommandList)(
-                0, CommandListType.Direct, allocator, Nothing)
-            D3D12_DrawState.EndList(_commandList)
-            _commandList.Close()
-        Finally
-            _deviceManager.CancelCommandAllocator()
-        End Try
+        _commandList = _deviceManager.Device.CreateCommandList(Of ID3D12GraphicsCommandList)(
+            0, CommandListType.Direct, allocator, Nothing)
     End Sub
 
     Private Function TakeGlyphResources() As Action
@@ -1141,11 +1236,13 @@ Friend NotInheritable Class D3D12_CompositionPresenter
             Next
         End If
         Dim list = _commandList
+        Dim retiredTiming = frameTiming
         Dim rtv = _rtvHeap
         Dim resolveRtv = resolveHeap
         Dim resolvedTexture = resolved
         _frames = Nothing
         _commandList = Nothing
+        frameTiming = Nothing
         _rtvHeap = Nothing
         resolveHeap = Nothing
         resolved = Nothing
@@ -1159,6 +1256,7 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         Return Sub()
                    releaseGlyphs?.Invoke()
                    list?.Dispose()
+                   retiredTiming?.Dispose()
                    If frames IsNot Nothing Then
                        For Each frame In frames
                            If frame Is Nothing Then Continue For
@@ -1212,7 +1310,7 @@ Friend NotInheritable Class D3D12_CompositionPresenter
             Return True
         End If
         If glyphs.Count = 0 AndAlso glyphPages.Count = 0 Then Return False
-        _deviceManager.RetireAfterGpu(TakeGlyphResources())
+        _deviceManager.RetireSubmittedResources(TakeGlyphResources())
         Return True
     End Function
 
@@ -1224,8 +1322,8 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         If _disposed Then Return
         _disposed = True
         _framePublishedToAtlas = False
-        If _frames IsNot Nothing OrElse _commandList IsNot Nothing Then _deviceManager.RetireAfterGpu(TakeFrameResources())
-        If glyphs.Count > 0 OrElse glyphPages.Count > 0 Then _deviceManager.RetireAfterGpu(TakeGlyphResources())
+        If _frames IsNot Nothing OrElse _commandList IsNot Nothing Then _deviceManager.RetireSubmittedResources(TakeFrameResources())
+        If glyphs.Count > 0 OrElse glyphPages.Count > 0 Then _deviceManager.RetireSubmittedResources(TakeGlyphResources())
         ReleaseParkedContent()
         _handle = IntPtr.Zero
         GC.SuppressFinalize(Me)

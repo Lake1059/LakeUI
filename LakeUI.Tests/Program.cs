@@ -7,38 +7,21 @@ internal static partial class Program
     {
         try
         {
-            if (args is ["--designer-preview", var backend])
+            switch (args)
             {
-                DesignerPreviewTests.Run(backend);
-                return 0;
+                case []: RunCore(); break;
+                case ["--designer-preview", var mode] when mode is "default" or "DX11" or "DX12" or "runtime":
+                    DesignerPreviewTests.Run(mode); break;
+                case ["--first-display", var mode] when mode is "DX11" or "DX12" or "DX12-layer" or "native" or "fallback":
+                    FirstFrameDisplayTests.Run(mode); break;
+                case ["--tab-backdrop", "DX11" or "DX12"]: TabBackdropRegressionTests.Run(args[1]); break;
+                case ["--frame-recovery", "DX11" or "DX12"]: RunFrameRecovery(args[1]); break;
+                case ["--scroll-chrome", "DX11" or "DX12"]: ScrollChromeTests.Run(args[1]); break;
+                case ["--render-workers", "DX11" or "DX12"]: RunRenderWorkers(args[1]); break;
+                case ["--scroll-fractional-selection"]: ScrollChromeTests.RunFractionalSelection(); break;
+                case ["--help"]: PrintUsage(); return 0;
+                default: PrintUsage(); return 2;
             }
-
-            if (args is ["--first-display", var scenario])
-            {
-                FirstFrameDisplayTests.Run(scenario);
-                return 0;
-            }
-
-            if (args is ["--tab-backdrop", var tabBackend])
-            {
-                TabBackdropRegressionTests.Run(tabBackend);
-                return 0;
-            }
-
-            if (args is ["--frame-recovery", var recoveryBackend])
-            {
-                FrameRecoveryTests.Run(recoveryBackend);
-                return 0;
-            }
-
-            GlobalOptions.SetRenderBackendAsync(RenderBackend.Direct3D11).GetAwaiter().GetResult();
-            UltraDetailListViewTests.Run();
-            CheckModernPanelTransparentMode();
-            CheckDependencyDirtyMapping();
-            RenderingRegression.Run();
-            LowCostOptimizationTests.Run();
-            RenderBatchRegressionTests.Run();
-            ChartCacheRegressionTests.Run();
             Console.WriteLine("LakeUI regression checks passed.");
             return 0;
         }
@@ -47,5 +30,69 @@ internal static partial class Program
             Console.Error.WriteLine(ex);
             return 1;
         }
+    }
+
+    private static void PrintUsage()
+    {
+        Console.WriteLine("""
+            LakeUI.Tests options (no arguments runs the core regression suite):
+              --designer-preview default|DX11|DX12|runtime
+              --first-display DX11|DX12|DX12-layer|native|fallback
+              --tab-backdrop DX11|DX12
+              --frame-recovery DX11|DX12
+              --scroll-chrome DX11|DX12
+              --render-workers DX11|DX12
+              --scroll-fractional-selection
+            """);
+    }
+
+    private static void RunCore()
+    {
+        GlobalOptions.SetRenderBackendAsync(RenderBackend.Direct3D11).GetAwaiter().GetResult();
+        UltraDetailListViewTests.Run();
+        CheckModernPanelTransparentMode();
+        CheckDependencyDirtyMapping();
+        RenderingRegression.Run();
+        PopupRegressionTests.Run();
+        LowCostOptimizationTests.Run();
+        RenderBatchRegressionTests.Run();
+        ChartCacheRegressionTests.Run();
+        RefreshSchedulerThreadTests.RunBatch();
+        RefreshSchedulerThreadTests.Run();
+    }
+
+    private static void RunFrameRecovery(string backend)
+    {
+        FrameRecoveryTests.Run(backend);
+        if (backend == "DX12")
+        {
+            FrameRecoveryTests.RunMovingTextCache();
+            AtlasParallelTests.Run();
+        }
+    }
+
+    private static void RunRenderWorkers(string backend)
+    {
+        if (backend == "DX11")
+        {
+            ScrollChromeTests.VerifyBudget();
+            MarkdownWorkerTests.Run();
+            MarkdownWorkerTests.RunImages();
+            TileViewportTests.Run();
+            ScrollChromeTests.RunScrollStagingBudget();
+            WindowInitializationTests.RunShadowWorker();
+            WindowInitializationTests.RunShadowSupersede();
+            WindowInitializationTests.RunShadowRaster();
+            WindowInitializationTests.RunShadowUpload();
+        }
+        else
+        {
+            ScrollChromeTests.RunChartWorker();
+        }
+        ColorDialogWorkerTests.Run(backend);
+        PopupRegressionTests.CheckMenuBackdropBudget(backend);
+        ListPrefetchTests.Run(backend);
+        WindowInitializationTests.RunShadowRegion(backend);
+        if (backend == "DX11") BackdropWorkerTests.Run();
     }
 }

@@ -13,6 +13,12 @@ Partial Friend NotInheritable Class D3D_V5Presentation
         Return presenter
     End Function
 
+    Friend Shared Function HasCommittedCurrentDx11Surface(control As Control) As Boolean
+        Dim presenter As D3D_HwndCompositionPresenter = Nothing
+        Return _presenters.TryGetValue(control, presenter) AndAlso
+            presenter.HasCommitted(D3D_ControlSurfaceRegistry.GetCurrentSurface(control))
+    End Function
+
     Private Shared Function 获取或创建呈现器(控件 As Control) As D3D_HwndCompositionPresenter
         Dim 呈现器 As D3D_HwndCompositionPresenter = Nothing
         If _presenters.TryGetValue(控件, 呈现器) Then Return 呈现器
@@ -229,11 +235,19 @@ Partial Friend NotInheritable Class D3D_V5Presentation
             ' 当前调用已经占用一个外层渲染槽。RenderGpu 内部不得同步驱动子控件，
             ' 以免打破外到内顺序或形成父子互相触发的递归。
             Dim 渲染开始时间 = Stopwatch.GetTimestamp()
-            Dim 控件表面 = D3D_ControlSurfaceRegistry.RenderControl(控件, 可渲染对象,
+            Dim traceFrame = D3D_FrameTimeline.Log.IsEnabled()
+            Dim traceHandle = If(traceFrame, 控件.Handle.ToInt64(), 0L)
+            If traceFrame Then D3D_FrameTimeline.Log.RenderStarted(traceHandle, 0, 渲染开始时间)
+            Dim 控件表面 As D3D_ControlSurface
+            Try
+                控件表面 = D3D_ControlSurfaceRegistry.RenderControl(控件, 可渲染对象,
                                                                      If(requestedDirty.Width > 0 AndAlso requestedDirty.Height > 0,
                                                                         requestedDirty,
                                                                         New Rectangle(Point.Empty, 控件.Size)),
                                                                      绘制后处理)
+            Finally
+                If traceFrame Then D3D_FrameTimeline.Log.RenderFinished(traceHandle, 0, Stopwatch.GetTimestamp())
+            End Try
             If 控件表面 Is Nothing Then Return
             Dim 渲染毫秒数 = Stopwatch.GetElapsedTime(渲染开始时间).TotalMilliseconds
             Dim 呈现器 = 获取或创建呈现器(控件)
@@ -254,6 +268,7 @@ Partial Friend NotInheritable Class D3D_V5Presentation
                 Return
             End If
             Dim 提交开始时间 = Stopwatch.GetTimestamp()
+            If D3D_FrameTimeline.Log.IsEnabled() Then D3D_FrameTimeline.Log.FrameRecorded(控件.Handle.ToInt64(), 控件表面.Revision, 提交开始时间)
             If Not 呈现器.Present(控件表面, 渲染毫秒数) Then
                 排队重试(控件)
                 Return

@@ -355,6 +355,11 @@ internal static class TabBackdropRegressionTests
     {
         var texture = D3D12StartupDispatch.FindPresenter(control)?.RetainedContent
             ?? throw new InvalidOperationException($"No retained surface for {control.GetType().Name}.");
+        return ReadDx12Texture(texture, region, ResourceStates.PixelShaderResource);
+    }
+
+    internal static byte[] ReadDx12Texture(ID3D12Resource texture, Rectangle region, ResourceStates state)
+    {
         var manager = D3D12StartupDispatch.CurrentGroup;
         RenderingRegression.Require(texture.Description.Format == Format.B8G8R8A8_UNorm, "Expected an SDR surface for pixel readback.");
         var stride = (region.Width * 4 + 255) & ~255;
@@ -366,10 +371,10 @@ internal static class TabBackdropRegressionTests
         {
             Format = Format.B8G8R8A8_UNorm, Width = (uint)region.Width, Height = (uint)region.Height, Depth = 1, RowPitch = (uint)stride
         } };
-        commands.ResourceBarrierTransition(texture, ResourceStates.PixelShaderResource, ResourceStates.CopySource);
+        commands.ResourceBarrierTransition(texture, state, ResourceStates.CopySource);
         commands.CopyTextureRegion(new TextureCopyLocation(buffer, layout), 0, 0, 0,
             new TextureCopyLocation(texture, 0), new Vortice.Mathematics.Box(region.Left, region.Top, 0, region.Right, region.Bottom, 1));
-        commands.ResourceBarrierTransition(texture, ResourceStates.CopySource, ResourceStates.PixelShaderResource);
+        commands.ResourceBarrierTransition(texture, ResourceStates.CopySource, state);
         commands.Close();
         manager.DirectQueue.ExecuteCommandLists([commands]);
         RenderingRegression.Require(manager.WaitForIdle(TimeSpan.FromSeconds(3)), "DX12 readback timed out.");

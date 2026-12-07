@@ -104,6 +104,17 @@ Public Class PrecisionTimer
     Private _frameDeadline As Long
     Private _deadlineChanged As AutoResetEvent
 
+    Friend Structure FrameDispatchTiming
+        Public DriverDeadlineQpc As Long
+        Public HandoffQpc As Long
+        Public UiEntryQpc As Long
+        Public PreviousUiExitQpc As Long
+        Public PreviousReturnQpc As Long
+    End Structure
+
+    ' Read only inside the UI-thread tick handler.
+    Friend CurrentFrameDispatch As FrameDispatchTiming
+
     Friend Sub SetFrameDeadline(ticks As Long)
         If Interlocked.Exchange(_frameDeadline, ticks) <> ticks Then _deadlineChanged?.Set()
     End Sub
@@ -592,9 +603,26 @@ Public Class PrecisionTimer
     Private Sub RunFrameDeadlines(ctx As 运行上下文)
         Dim waitHandles As WaitHandle() = {ctx.停止信号, ctx.DeadlineChanged, ctx.定时器等待}
         Dim signals As WaitHandle() = {ctx.停止信号, ctx.DeadlineChanged}
+        Dim handoff As Long
+        Dim driverDeadline As Long
+        Dim uiExit As Long
+        Dim previousUiExit As Long
+        Dim previousReturn As Long
         Dim dispatch As SendOrPostCallback =
             Sub(state)
-                If Not ctx.停止信号.WaitOne(0) Then RaiseEvent Tick(Me, EventArgs.Empty)
+                If ctx.停止信号.WaitOne(0) Then Return
+                If handoff <> 0 Then
+                    CurrentFrameDispatch = New FrameDispatchTiming With {
+                        .DriverDeadlineQpc = driverDeadline, .HandoffQpc = handoff, .UiEntryQpc = Stopwatch.GetTimestamp(),
+                        .PreviousUiExitQpc = previousUiExit, .PreviousReturnQpc = previousReturn
+                    }
+                End If
+                Try
+                    RaiseEvent Tick(Me, EventArgs.Empty)
+                Finally
+                    If handoff <> 0 Then uiExit = Stopwatch.GetTimestamp()
+                    CurrentFrameDispatch = Nothing
+                End Try
             End Sub
         ' Refine only the final fraction of a millisecond for fast animation deadlines.
         ' Longer deadlines remain fully waitable and can be brought forward by another helper.
@@ -603,6 +631,10 @@ Public Class PrecisionTimer
         While ctx.FrameThread.IsAlive
             ctx.DeadlineChanged.WaitOne(0)
             Dim deadline = Interlocked.Read(_frameDeadline)
+            If deadline = Long.MaxValue Then
+                If WaitHandle.WaitAny(signals) = 0 Then Return
+                Continue While
+            End If
             Dim remaining = deadline - Stopwatch.GetTimestamp()
             If remaining > 0 Then
                 If remaining <= fineWaitTicks Then
@@ -624,8 +656,15 @@ Public Class PrecisionTimer
             If ctx.停止信号.WaitOne(0) Then Return
             ' Send serializes this tick with the UI. The UI publishes the next deadline before returning.
             Try
+                handoff = If(D3D_FrameTimeline.Log.IsEnabled(), Stopwatch.GetTimestamp(), 0L)
+                driverDeadline = deadline
+                uiExit = 0
                 ctx.FrameContext.Send(dispatch, Nothing)
+                previousReturn = If(uiExit <> 0, Stopwatch.GetTimestamp(), 0L)
+                previousUiExit = uiExit
             Catch
+                previousUiExit = 0
+                previousReturn = 0
                 ' A shutting-down message loop can reject Send. Avoid spinning on an expired deadline.
                 If ctx.停止信号.WaitOne(16) Then Return
             End Try

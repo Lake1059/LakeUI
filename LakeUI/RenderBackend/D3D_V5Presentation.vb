@@ -156,10 +156,13 @@ Partial Friend NotInheritable Class D3D_V5Presentation
                                  Optional dirtyRect As Rectangle = Nothing) As Boolean
         If Not IsV5Control(control) Then Return False
         禁用WinForms双缓冲(control)
-        Dim dx12 = RenderBackendStartup.Requested = RenderBackend.Direct3D12
+        Dim route = RenderBackendStartup.Requested
+        Dim dx12 = route = RenderBackend.Direct3D12
         ' Exposure alone does not damage a retained GPU surface. Invalidated and explicit
         ' render requests track content damage even while a page has no visible HWND.
         If dx12 AndAlso Not D3D12StartupDispatch.NeedsPresentation(control) Then Return True
+        If route = RenderBackend.Direct3D11 AndAlso Not RenderBackendStartup.IsDesignerPreview AndAlso
+           control.IsHandleCreated AndAlso HasCommittedCurrentDx11Surface(control) Then Return True
         If D3D_RenderUpdate.IsActive OrElse D3D_RenderUpdate.IsCommitting OrElse
            (dx12 AndAlso If(D3D12StartupDispatch.FindPresenter(control)?.Atlas?.Count, 0) > 1) Then
             RequestRenderBatched(control, dirtyRect, markSurfaceDirty:=Not dx12 AndAlso Not IsChangingBoundPageVisibility(control))
@@ -196,7 +199,7 @@ Partial Friend NotInheritable Class D3D_V5Presentation
                                                CLng(Math.Max(0, control.Width)) * CLng(Math.Max(0, control.Height)))
         ' 内部传播请求统一走 RequestRenderBatched；显式 RequestRender 保持同步。
         移除批次请求(control)
-        立即渲染(control, TryCast(control, D3D_IGpuRenderable), requestedDirty:=有效区域)
+        立即渲染(control, TryCast(control, D3D_IGpuRenderable), requestedDirty:=有效区域, immediatePresentation:=True)
     End Sub
 
     ''' <summary>
@@ -320,7 +323,7 @@ Partial Friend NotInheritable Class D3D_V5Presentation
                     If atlasBatch Then state.Pending.Remove(控件)
                     立即渲染(控件,
                             TryCast(控件, D3D_IGpuRenderable),
-                            requestedDirty:=item.Value.Rect, 准备耗时:=准备耗时)
+                            requestedDirty:=item.Value.Rect, 准备耗时:=准备耗时, allowScrollDeferral:=Not prepareSurfaces)
                 Next
             Finally
                 If atlasBatch Then
@@ -357,9 +360,13 @@ Partial Friend NotInheritable Class D3D_V5Presentation
     End Sub
 
     ''' <summary>在共享动画 Tick 完成后消费已排序批次，不再等待第二个计时器。</summary>
-    Friend Shared Sub FlushPendingFrame(Optional prepareSurfaces As Boolean = False)
+    Friend Shared Sub FlushPendingFrame(Optional prepareSurfaces As Boolean = False, Optional retryDx12Atlas As Boolean = False)
+        If retryDx12Atlas Then D3D12StartupDispatch.QueueDueOwnerRetries()
         Dim state = _renderBatch
-        If state Is Nothing OrElse state.Disposed OrElse state.Pending.Count = 0 Then Return
+        If state Is Nothing OrElse state.Disposed OrElse state.Pending.Count = 0 Then
+            If retryDx12Atlas Then D3D12StartupDispatch.FlushDuePublications()
+            Return
+        End If
         If D3D_RenderUpdate.IsActive Then Return
         If IsRendering Then
             state.Posted = True
@@ -391,7 +398,9 @@ Partial Friend NotInheritable Class D3D_V5Presentation
     Private Shared Sub 立即渲染(控件 As Control, 可渲染对象 As D3D_IGpuRenderable,
         Optional requestedDirty As Rectangle = Nothing,
         Optional prepareOnly As Boolean = False,
-        Optional 准备耗时 As Dictionary(Of Control, Double) = Nothing)
+        Optional 准备耗时 As Dictionary(Of Control, Double) = Nothing,
+        Optional immediatePresentation As Boolean = False,
+        Optional allowScrollDeferral As Boolean = True)
         If Not IsV5Control(控件) OrElse 可渲染对象 Is Nothing OrElse 控件.IsDisposed Then Return
         If Not 控件.IsHandleCreated OrElse 控件.ClientSize.Width <= 0 OrElse 控件.ClientSize.Height <= 0 Then Return
         RenderBackendStartup.ObserveHost(控件)
@@ -416,7 +425,7 @@ Partial Friend NotInheritable Class D3D_V5Presentation
             ' WinForms 的透明背景可能回调父控件 OnPaint，重入请求必须等本帧结束。
             _renderDepth += 1
             Try
-                D3D12StartupDispatch.Render(控件)
+                D3D12StartupDispatch.Render(控件, immediatePresentation, allowScrollDeferral)
             Finally
                 _renderDepth -= 1
             End Try

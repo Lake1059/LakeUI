@@ -1,6 +1,6 @@
 Imports System.ComponentModel
-Imports System.Drawing.Imaging
 Imports System.Runtime.InteropServices
+Imports System.Threading.Tasks
 
 ''' <summary>
 ''' 分层窗口，用于在宿主窗口后方渲染自定义深度的阴影。
@@ -52,6 +52,11 @@ Friend Class ShadowWindow
     End Function
 
     <DllImport("gdi32.dll")>
+    Private Shared Function CreateDIBSection(hdc As IntPtr, ByRef info As BitmapInfoHeader, usage As UInteger,
+                                             ByRef bits As IntPtr, section As IntPtr, offset As UInteger) As IntPtr
+    End Function
+
+    <DllImport("gdi32.dll")>
     Private Shared Function SelectObject(hdc As IntPtr, hgdiobj As IntPtr) As IntPtr
     End Function
 
@@ -90,6 +95,16 @@ Friend Class ShadowWindow
     <StructLayout(LayoutKind.Sequential)>
     Private Structure W32Size
         Public Width, Height As Integer
+    End Structure
+
+    <StructLayout(LayoutKind.Sequential)>
+    Private Structure BitmapInfoHeader
+        Public Size As UInteger
+        Public Width, Height As Integer
+        Public Planes, BitCount As UShort
+        Public Compression, ImageSize As UInteger
+        Public XPelsPerMeter, YPelsPerMeter As Integer
+        Public ColorsUsed, ColorsImportant As UInteger
     End Structure
 
     <StructLayout(LayoutKind.Sequential)>
@@ -146,8 +161,14 @@ Friend Class ShadowWindow
 
 #End Region
 
-    Private _lastHostSize As Size
-    Private _lastCornerRadius As Integer = -1
+    Private _applied As (HostSize As Size, Depth As Integer, Radius As Integer, Ink As Color, Opacity As Byte)?
+    Private _requested As (HostSize As Size, Depth As Integer, Radius As Integer, Ink As Color, Opacity As Byte)?
+    Private _requestedPosition As Point
+    Private _workKey As (HostSize As Size, Depth As Integer, Radius As Integer, Ink As Color, Opacity As Byte)
+    Private _work As Task(Of Byte())
+    Private _workLifetime As Threading.CancellationTokenSource
+    Private _workTimer As Timer
+    Friend AppliedBitmapCount As Integer
     Private _globalAlpha As Byte = 255
     Private _desktopVisibilityTimer As Timer
     Private _desiredVisible As Boolean = False
@@ -195,6 +216,7 @@ Friend Class ShadowWindow
             EnsureDesktopVisibilityTimer()
         Else
             StopDesktopVisibilityTimer()
+            CancelShadowPreparation()
         End If
         ApplyDesktopAwareVisibility()
     End Sub
@@ -251,7 +273,8 @@ Friend Class ShadowWindow
     Private Sub ApplyDesktopAwareVisibility()
         If Me.IsDisposed Then Return
 
-        Dim shouldShow As Boolean = _desiredVisible AndAlso IsHostOnCurrentVirtualDesktop()
+        Dim shouldShow As Boolean = _desiredVisible AndAlso _applied.HasValue AndAlso
+            (Not _requested.HasValue OrElse SameFootprint(_applied.Value, _requested.Value)) AndAlso IsHostOnCurrentVirtualDesktop()
         If shouldShow Then
             If Not MyBase.Visible Then
                 Me.Show()
@@ -372,10 +395,10 @@ Friend Class ShadowWindow
     End Function
 
     ''' <summary>
-    ''' 更新阴影的位置与大小。如果宿主窗口尺寸未变则仅移动，否则重新渲染。
+    ''' 更新阴影。首张位图同步生成；启用后台更新时，仅准备最新请求并在窗口线程提交。
     ''' </summary>
     Public Sub UpdateShadow(hostBounds As Rectangle, depth As Integer, color As Color, opacity As Byte,
-                            Optional cornerRadius As Integer = 0, Optional moveOnly As Boolean = False)
+                            Optional cornerRadius As Integer = 0, Optional prepareInBackground As Boolean = False)
         If depth <= 0 Then
             SetDesktopAwareVisible(False)
             Return
@@ -385,29 +408,107 @@ Friend Class ShadowWindow
         Dim totalH As Integer = hostBounds.Height + depth * 2
         If totalW <= 0 OrElse totalH <= 0 Then Return
 
-        Dim shadowX As Integer = hostBounds.X - depth
-        Dim shadowY As Integer = hostBounds.Y - depth
+        _requestedPosition = New Point(hostBounds.X - depth, hostBounds.Y - depth)
         cornerRadius = Math.Max(0, Math.Min(cornerRadius, Math.Min(hostBounds.Width, hostBounds.Height) \ 2))
 
-        Dim hostSize As New Size(hostBounds.Width, hostBounds.Height)
-        If moveOnly AndAlso hostSize = _lastHostSize AndAlso cornerRadius = _lastCornerRadius Then
-            MoveToPosition(shadowX, shadowY)
-            Return
+        Dim key = (HostSize:=hostBounds.Size, Depth:=depth, Radius:=cornerRadius, Ink:=color, Opacity:=opacity)
+        _requested = key
+        If _work IsNot Nothing AndAlso Not _work.IsCompleted AndAlso Not _workKey.Equals(key) Then
+            ' Keep the in-flight slot until the raster observes cancellation and exits.
+            _workLifetime.Cancel()
         End If
-
-        Dim needsRender As Boolean = (hostSize <> _lastHostSize) OrElse cornerRadius <> _lastCornerRadius
-
-        If needsRender Then
-            _lastHostSize = hostSize
-            _lastCornerRadius = cornerRadius
-            Using bmp As New Bitmap(totalW, totalH, PixelFormat.Format32bppPArgb)
-                RenderShadowBitmap(bmp, depth, hostSize.Width, hostSize.Height, cornerRadius, color, opacity)
-                ApplyLayeredBitmap(bmp, New Point(shadowX, shadowY), New Size(totalW, totalH))
-            End Using
+        If _applied.HasValue AndAlso _applied.Value.Equals(key) Then
+            MoveToPosition(_requestedPosition.X, _requestedPosition.Y)
+        ElseIf prepareInBackground AndAlso _applied.HasValue Then
+            If SameFootprint(_applied.Value, key) Then MoveToPosition(_requestedPosition.X, _requestedPosition.Y)
+            If _workTimer Is Nothing Then
+                _workTimer = New Timer With {.Interval = 16}
+                AddHandler _workTimer.Tick, AddressOf ProcessShadowPreparation
+            End If
+            ProcessShadowPreparation(Me, EventArgs.Empty)
         Else
-            MoveToPosition(shadowX, shadowY)
+            PublishShadow(key, RenderShadowPixels(key, Nothing))
         End If
     End Sub
+
+    Private Shared Function SameFootprint(left As (Size, Integer, Integer, Color, Byte), right As (Size, Integer, Integer, Color, Byte)) As Boolean
+        Return left.Item1 = right.Item1 AndAlso left.Item2 = right.Item2 AndAlso left.Item3 = right.Item3
+    End Function
+
+    Private Sub ProcessShadowPreparation(sender As Object, e As EventArgs)
+        If _work IsNot Nothing AndAlso _work.IsCompleted Then
+            Dim completed = _work
+            _work = Nothing
+            _workLifetime.Dispose()
+            _workLifetime = Nothing
+            If completed.IsFaulted Then
+                Diagnostics.Trace.TraceWarning("Shadow preparation failed: {0}", completed.Exception.GetBaseException().Message)
+                If _requested.HasValue AndAlso _requested.Value.Equals(_workKey) Then
+                    _workTimer.Stop()
+                    Return
+                End If
+            ElseIf completed.IsCompletedSuccessfully AndAlso _requested.HasValue AndAlso _requested.Value.Equals(_workKey) Then
+                If Not PublishShadow(_workKey, completed.Result) Then
+                    _workTimer.Stop()
+                    Return
+                End If
+                ApplyDesktopAwareVisibility()
+            End If
+        End If
+
+        If _work Is Nothing AndAlso _requested.HasValue AndAlso Not _applied.Equals(_requested) Then
+            Dim key = _requested.Value
+            Dim lifetime As New Threading.CancellationTokenSource()
+            Dim token = lifetime.Token
+            _work = D3D_BackgroundWork.TryRun(Function() RenderShadowPixels(key, token), token)
+            If _work Is Nothing Then
+                lifetime.Dispose()
+            Else
+                _workKey = key
+                _workLifetime = lifetime
+                _work.ContinueWith(AddressOf PostShadowCompletion, Threading.CancellationToken.None,
+                                   TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default)
+            End If
+        End If
+        ' Poll only for admission when the shared worker pool is full, not for raster completion.
+        If _work Is Nothing AndAlso _requested.HasValue AndAlso Not _applied.Equals(_requested) Then
+            _workTimer.Start()
+        Else
+            _workTimer.Stop()
+        End If
+    End Sub
+
+    Private Sub PostShadowCompletion(completed As Task(Of Byte()))
+        Try
+            BeginInvoke(New MethodInvoker(
+                Sub()
+                    If IsDisposed OrElse Not IsHandleCreated OrElse Not ReferenceEquals(_work, completed) Then Return
+                    ProcessShadowPreparation(Me, EventArgs.Empty)
+                End Sub))
+        Catch ex As InvalidOperationException
+            ' The HWND may have been destroyed before the worker finished.
+            GC.KeepAlive(completed.Exception)
+        End Try
+    End Sub
+
+    Private Sub CancelShadowPreparation()
+        _requested = Nothing
+        _workTimer?.Stop()
+        If _work Is Nothing Then Return
+        _workLifetime.Cancel()
+        _workLifetime.Dispose()
+        _workLifetime = Nothing
+        _work.ContinueWith(Sub(failed) GC.KeepAlive(failed.Exception), TaskContinuationOptions.OnlyOnFaulted Or TaskContinuationOptions.ExecuteSynchronously)
+        _work = Nothing
+    End Sub
+
+    Private Function PublishShadow(key As (HostSize As Size, Depth As Integer, Radius As Integer, Ink As Color, Opacity As Byte), pixels As Byte()) As Boolean
+        Dim size = New Size(key.HostSize.Width + key.Depth * 2, key.HostSize.Height + key.Depth * 2)
+        If Not ApplyLayeredBitmap(pixels, _requestedPosition, size) Then Return False
+        _applied = key
+        AppliedBitmapCount += 1
+        Return True
+    End Function
 
     ''' <summary>将阴影窗口放置在宿主窗口的 Z 序后方。</summary>
     Public Sub PlaceBehind(hostHandle As IntPtr)
@@ -423,12 +524,20 @@ Friend Class ShadowWindow
 
     ''' <summary>强制下次 UpdateShadow 时重新渲染。</summary>
     Public Sub ForceReset()
-        _lastHostSize = Size.Empty
-        _lastCornerRadius = -1
+        CancelShadowPreparation()
+        _applied = Nothing
+    End Sub
+
+    Protected Overrides Sub OnHandleDestroyed(e As EventArgs)
+        ForceReset()
+        MyBase.OnHandleDestroyed(e)
     End Sub
 
     Protected Overrides Sub Dispose(disposing As Boolean)
         If disposing Then
+            CancelShadowPreparation()
+            _workTimer?.Dispose()
+            _workTimer = Nothing
             StopDesktopVisibilityTimer()
             释放桌面管理器()
         End If
@@ -458,21 +567,15 @@ Friend Class ShadowWindow
     End Sub
 
     ''' <summary>渲染阴影位图（预乘 Alpha）。</summary>
-    Private Shared Sub RenderShadowBitmap(bmp As Bitmap, depth As Integer,
-                                    hostW As Integer, hostH As Integer, cornerRadius As Integer,
-                                    color As Color, maxAlpha As Byte)
-        Dim rect As New Rectangle(0, 0, bmp.Width, bmp.Height)
-        Dim data = bmp.LockBits(rect, ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb)
-
-        Dim stride As Integer = data.Stride
-        Dim bufLen As Integer = Math.Abs(stride) * bmp.Height
-        Dim pixels(bufLen - 1) As Byte
-
-        Dim w As Integer = bmp.Width
-        Dim h As Integer = bmp.Height
-        Dim cr As Byte = color.R
-        Dim cg As Byte = color.G
-        Dim cb As Byte = color.B
+    Friend Shared Function RenderShadowPixels(key As (HostSize As Size, Depth As Integer, Radius As Integer, Ink As Color, Opacity As Byte),
+                                               token As Threading.CancellationToken) As Byte()
+        token.ThrowIfCancellationRequested()
+        Dim depth = key.Depth, hostW = key.HostSize.Width, hostH = key.HostSize.Height
+        Dim cornerRadius = key.Radius, color = key.Ink, maxAlpha = key.Opacity
+        Dim w = hostW + depth * 2, h = hostH + depth * 2
+        Dim stride = w * 4
+        Dim pixels(stride * h - 1) As Byte
+        If maxAlpha = 0 Then Return pixels
         Dim invDepth As Double = 1.0 / depth
 
         ' 与宿主的 DWM/GPU 圆角使用同一个半径。通过 rounded-box SDF 求每个阴影像素
@@ -480,55 +583,93 @@ Friend Class ShadowWindow
         Dim radius As Double = Math.Max(0, Math.Min(cornerRadius, Math.Min(hostW, hostH) / 2.0R))
         Dim halfW As Double = hostW / 2.0R
         Dim halfH As Double = hostH / 2.0R
-        Dim innerHalfW As Double = Math.Max(0.0R, halfW - radius)
-        Dim innerHalfH As Double = Math.Max(0.0R, halfH - radius)
-        Dim transparentLeft As Integer = depth + CInt(Math.Ceiling(radius))
-        Dim transparentRight As Integer = depth + hostW - CInt(Math.Ceiling(radius))
-
-        For y As Integer = 0 To h - 1
-            Dim rowOff As Integer = y * stride
-            Dim py As Double = (y - depth + 0.5R) - halfH
-            For x As Integer = 0 To w - 1
-                If y >= depth AndAlso y < depth + hostH AndAlso
-                    x = transparentLeft AndAlso transparentRight > transparentLeft Then
-                    x = transparentRight
-                End If
-                Dim px As Double = (x - depth + 0.5R) - halfW
-                Dim qx As Double = Math.Abs(px) - innerHalfW
-                Dim qy As Double = Math.Abs(py) - innerHalfH
-                Dim ox As Double = Math.Max(qx, 0.0R)
-                Dim oy As Double = Math.Max(qy, 0.0R)
-                Dim dist As Double = Math.Sqrt(ox * ox + oy * oy) + Math.Min(Math.Max(qx, qy), 0.0R) - radius
-
-                ' SDF <= 0 表示位于宿主圆角矩形内部，保持完全透明。
-                If dist <= 0.0R OrElse dist >= depth Then Continue For
-
-                Dim t As Double = (depth - dist) * invDepth
-                Dim alpha As Integer = CInt(maxAlpha * t * t)
-                If alpha <= 0 Then Continue For
-                If alpha > 255 Then alpha = 255
-
-                ' 预乘 Alpha (BGRA)
-                Dim offset As Integer = rowOff + x * 4
-                pixels(offset) = CByte(cb * alpha \ 255)
-                pixels(offset + 1) = CByte(cg * alpha \ 255)
-                pixels(offset + 2) = CByte(cr * alpha \ 255)
-                pixels(offset + 3) = CByte(alpha)
-            Next
+        Dim innerHalfW = halfW - radius
+        Dim innerHalfH = halfH - radius
+        Dim edge = depth + CInt(Math.Floor(radius))
+        Dim palette(255 * 4 + 3) As Byte
+        For alpha = 1 To maxAlpha
+            Dim index = alpha * 4
+            palette(index) = CByte(color.B * alpha \ 255)
+            palette(index + 1) = CByte(color.G * alpha \ 255)
+            palette(index + 2) = CByte(color.R * alpha \ 255)
+            palette(index + 3) = CByte(alpha)
         Next
 
-        Marshal.Copy(pixels, 0, data.Scan0, pixels.Length)
-        bmp.UnlockBits(data)
-    End Sub
+        ' Only the upper-left corner needs the 2-D distance calculation.
+        ' Straight strips repeat along one axis, and the opposite edges are exact mirrors.
+        For y = 0 To edge - 1
+            token.ThrowIfCancellationRequested()
+            Dim rowOffset = y * stride
+            Dim qy = Math.Abs(y - depth + 0.5R - halfH) - innerHalfH
+            For x = 0 To edge - 1
+                Dim qx = Math.Abs(x - depth + 0.5R - halfW) - innerHalfW
+                Dim colorOffset = ShadowPaletteOffset(Math.Sqrt(qx * qx + qy * qy) - radius, depth, invDepth, maxAlpha)
+                If colorOffset = 0 Then Continue For
+                Buffer.BlockCopy(palette, colorOffset, pixels, rowOffset + x * 4, 4)
+                Buffer.BlockCopy(palette, colorOffset, pixels, rowOffset + (w - 1 - x) * 4, 4)
+            Next
+            Dim middleBytes = (w - edge * 2) * 4
+            Dim straightColor = ShadowPaletteOffset(Math.Sqrt(qy * qy) - radius, depth, invDepth, maxAlpha)
+            If middleBytes > 0 AndAlso straightColor <> 0 Then
+                Dim middle = rowOffset + edge * 4
+                Buffer.BlockCopy(palette, straightColor, pixels, middle, 4)
+                Dim filled = 4
+                While filled < middleBytes
+                    Dim copy = Math.Min(filled, middleBytes - filled)
+                    Buffer.BlockCopy(pixels, middle, pixels, middle + filled, copy)
+                    filled += copy
+                End While
+            End If
+            Buffer.BlockCopy(pixels, rowOffset, pixels, (h - 1 - y) * stride, stride)
+        Next
+
+        If h > edge * 2 Then
+            Dim middleRow = edge * stride
+            For x = 0 To depth - 1
+                Dim qx = Math.Abs(x - depth + 0.5R - halfW) - innerHalfW
+                Dim colorOffset = ShadowPaletteOffset(Math.Sqrt(qx * qx) - radius, depth, invDepth, maxAlpha)
+                Buffer.BlockCopy(palette, colorOffset, pixels, middleRow + x * 4, 4)
+                Buffer.BlockCopy(palette, colorOffset, pixels, middleRow + (w - 1 - x) * 4, 4)
+            Next
+            For y = edge + 1 To h - edge - 1
+                token.ThrowIfCancellationRequested()
+                Dim sideBytes = depth * 4
+                Buffer.BlockCopy(pixels, middleRow, pixels, y * stride, sideBytes)
+                Buffer.BlockCopy(pixels, middleRow + stride - sideBytes, pixels, (y + 1) * stride - sideBytes, sideBytes)
+            Next
+        End If
+        token.ThrowIfCancellationRequested()
+        Return pixels
+    End Function
+
+    Private Shared Function ShadowPaletteOffset(distance As Double, depth As Integer, invDepth As Double, opacity As Byte) As Integer
+        If distance <= 0.0R OrElse distance >= depth Then Return 0
+        Dim t = (depth - distance) * invDepth
+        Return CInt(opacity * t * t) * 4
+    End Function
 
     ''' <summary>通过 UpdateLayeredWindow 将位图应用到分层窗口。</summary>
-    Private Sub ApplyLayeredBitmap(bmp As Bitmap, position As Point, bmpSize As Size)
+    Private Function ApplyLayeredBitmap(pixels As Byte(), position As Point, bmpSize As Size) As Boolean
+        If bmpSize.Width <= 0 OrElse bmpSize.Height <= 0 OrElse pixels.Length Mod 4 <> 0 OrElse
+           pixels.Length \ 4 <> CLng(bmpSize.Width) * bmpSize.Height Then Return False
         Dim screenDC As IntPtr = GetDC(IntPtr.Zero)
-        Dim memDC As IntPtr = CreateCompatibleDC(screenDC)
-        Dim hBmp As IntPtr = bmp.GetHbitmap(Color.FromArgb(0, 0, 0, 0))
-        Dim prev As IntPtr = SelectObject(memDC, hBmp)
+        If screenDC = IntPtr.Zero Then Return False
+        Dim memDC, hBmp, prev As IntPtr
 
         Try
+            memDC = CreateCompatibleDC(screenDC)
+            If memDC = IntPtr.Zero Then Return False
+            ' A top-down 32-bit BI_RGB DIB matches the prepared premultiplied BGRA byte layout.
+            Dim info As New BitmapInfoHeader With {
+                .Size = CUInt(Marshal.SizeOf(Of BitmapInfoHeader)()), .Width = bmpSize.Width,
+                .Height = -bmpSize.Height, .Planes = 1, .BitCount = 32
+            }
+            Dim bits As IntPtr
+            hBmp = CreateDIBSection(screenDC, info, 0UI, bits, IntPtr.Zero, 0UI)
+            If hBmp = IntPtr.Zero OrElse bits = IntPtr.Zero Then Return False
+            Marshal.Copy(pixels, 0, bits, pixels.Length)
+            prev = SelectObject(memDC, hBmp)
+            If prev = IntPtr.Zero OrElse prev = New IntPtr(-1) Then Return False
             Dim ptDst As New W32Point With {.X = position.X, .Y = position.Y}
             Dim sz As New W32Size With {.Width = bmpSize.Width, .Height = bmpSize.Height}
             Dim ptSrc As New W32Point()
@@ -538,13 +679,13 @@ Friend Class ShadowWindow
                 .SourceConstantAlpha = _globalAlpha,
                 .AlphaFormat = AC_SRC_ALPHA
             }
-            UpdateLayeredWindow(Me.Handle, screenDC, ptDst, sz, memDC, ptSrc, 0, blend, ULW_ALPHA)
+            Return UpdateLayeredWindow(Me.Handle, screenDC, ptDst, sz, memDC, ptSrc, 0, blend, ULW_ALPHA)
         Finally
-            SelectObject(memDC, prev)
-            DeleteObject(hBmp)
-            DeleteDC(memDC)
+            If prev <> IntPtr.Zero AndAlso prev <> New IntPtr(-1) Then SelectObject(memDC, prev)
+            If memDC <> IntPtr.Zero Then DeleteDC(memDC)
+            If hBmp <> IntPtr.Zero Then DeleteObject(hBmp)
             Dim unused = ReleaseDC(IntPtr.Zero, screenDC)
         End Try
-    End Sub
+    End Function
 
 End Class

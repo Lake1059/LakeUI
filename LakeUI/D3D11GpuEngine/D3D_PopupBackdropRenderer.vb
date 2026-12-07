@@ -34,6 +34,7 @@ Friend NotInheritable Class D3D_PopupBackdropRenderer
     Public Property NoiseScale As Single = 1.0F
     Public Property TransientExcludeOnCapture As Boolean = False
     Public Property AdditionalTransientExcludeHandle As IntPtr = IntPtr.Zero
+    Friend Property RequireTransientExclusion As Boolean
 
     Public Sub New(host As Form)
         _host = host
@@ -75,7 +76,7 @@ Friend NotInheritable Class D3D_PopupBackdropRenderer
                                   NoiseScale)
         _renderer.SetSource(Mode = PopupBackdropMode.Image, SourceImage)
         _renderer.SetTransientExcludeOnCapture(TransientExcludeOnCapture,
-                                                AdditionalTransientExcludeHandle)
+                                                AdditionalTransientExcludeHandle, RequireTransientExclusion)
         _renderer.RequestFrame(formBounds, commitAverage)
     End Sub
 

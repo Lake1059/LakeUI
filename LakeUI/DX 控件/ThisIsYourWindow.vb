@@ -71,7 +71,6 @@ Public Class ThisIsYourWindow
                     RecalculateButtonBounds(状态)
                 End If
                 If (变更 And 配置变更.阴影) <> 0 AndAlso (变更 And 配置变更.样式) = 0 Then
-                    状态.ShadowForm?.ForceReset()
                     更新阴影(状态)
                 End If
             Next
@@ -153,12 +152,14 @@ Public Class ThisIsYourWindow
     Private Const SWP_NOMOVE As Integer = &H2
     Private Const SWP_NOSIZE As Integer = &H1
     Private Const SWP_NOZORDER As Integer = &H4
+    Private Const SWP_NOACTIVATE As Integer = &H10
     Private Const SWP_NOOWNERZORDER As Integer = &H200
 
     Private Const DWMWA_TRANSITIONS_FORCEDISABLED As Integer = 3
     Private Const DWMWA_WINDOW_CORNER_PREFERENCE As Integer = 33
     Private Const DWMWA_BORDER_COLOR As Integer = 34
     Private Const DWMWA_COLOR_NONE As Integer = &HFFFFFFFE
+    Private Const DWMWA_COLOR_DEFAULT As Integer = &HFFFFFFFF
 
     Private Enum DWM_WINDOW_CORNER_PREFERENCE
         DWMWCP_DEFAULT = 0
@@ -177,6 +178,7 @@ Public Class ThisIsYourWindow
     Private Const WS_POPUP As Long = &H80000000L
     Private Const WS_EX_LAYERED As Integer = &H80000
     Private Const LWA_ALPHA As Integer = &H2
+    Private Const LWA_COLORKEY As Integer = &H1
 
     <DllImport("user32.dll", EntryPoint:="SetWindowLongPtrW")>
     Private Shared Function SetWindowLongPtr(hWnd As IntPtr, nIndex As Integer, dwNewLong As IntPtr) As IntPtr
@@ -206,6 +208,10 @@ Public Class ThisIsYourWindow
     End Function
 
     <DllImport("user32.dll")>
+    Private Shared Function IsIconic(hWnd As IntPtr) As <MarshalAs(UnmanagedType.Bool)> Boolean
+    End Function
+
+    <DllImport("user32.dll")>
     Private Shared Function SetCapture(hWnd As IntPtr) As IntPtr
     End Function
 
@@ -216,6 +222,11 @@ Public Class ThisIsYourWindow
     <DllImport("user32.dll")>
     Private Shared Function SetLayeredWindowAttributes(hWnd As IntPtr, crKey As Integer,
                                                        bAlpha As Byte, dwFlags As Integer) As <MarshalAs(UnmanagedType.Bool)> Boolean
+    End Function
+
+    <DllImport("user32.dll")>
+    Private Shared Function GetLayeredWindowAttributes(hWnd As IntPtr, ByRef colorKey As Integer,
+                                                       ByRef alpha As Byte, ByRef flags As Integer) As <MarshalAs(UnmanagedType.Bool)> Boolean
     End Function
 
     <DllImport("user32.dll")>
@@ -298,6 +309,8 @@ Public Class ThisIsYourWindow
     ''' <summary>每个被附加窗体的独立运行时状态。</summary>
     Friend Class PerFormState
         Public Dx12ChromeRevision As Long
+        Public SystemBorderRequested As Boolean
+        Public HostUsesColorKey As Boolean
         Public ReadOnly HostForm As Form
         Public Interceptor As WindowMessageInterceptor
         Public Activated As Boolean = True
@@ -317,6 +330,12 @@ Public Class ThisIsYourWindow
         Public DeferredBeginBounds As Rectangle = Rectangle.Empty
         Public AnimatingShow As Boolean = False
         Public AnimatingClose As Boolean = False
+        Public OwnsAnimationLayeredStyle As Boolean
+        Public AnimationColorKey As Integer
+        Public AnimationAlpha As Byte
+        Public AnimationLayeredFlags As Integer
+        Public AnimationHostOpacity As Double
+        Public AnimationHostKey As Color
         Public LastClientSize As Size = Size.Empty
         ' 上一次记录的最小化状态：用于在 WM_SIZE 中检测"从最小化恢复"事件并强制刷新毛玻璃。
         Public WasMinimized As Boolean = False
@@ -919,27 +938,45 @@ Public Class ThisIsYourWindow
 
     Private Function 当前使用圆角模式(s As PerFormState) As Boolean
         If s Is Nothing OrElse s.IsFullScreen OrElse s.HostForm Is Nothing Then Return False
-        ' Windows 11 在最大化/贴靠状态下不会绘制窗口圆角；GPU 自绘边框必须遵循同一规则。
+        ' Maximized windows use square chrome. Snap eligibility is decided by DWM.
         If 窗口当前已最大化(s.HostForm) Then Return False
         If s.HostForm.Region IsNot Nothing OrElse s.HostForm.TransparencyKey <> Color.Empty Then Return False
         Return DwmWindowStyle.IsCornerModeSupported AndAlso
                DwmWindowStyle.GetCornerRadiusLogical(_窗口圆角模式) > 0.0F
     End Function
 
-    Private Sub 应用Dwm边框颜色(hWnd As IntPtr)
-        ' LakeUI 自己绘制窗口边框。DWM 的独立边框与 GPU 自绘边框同时存在时，
-        ' 圆角像素会出现双重抗锯齿/颜色泄漏，因此统一禁止系统边框。
+    Private Sub 应用Dwm边框颜色(s As PerFormState, hWnd As IntPtr)
+        s.SystemBorderRequested = False
+        If _useSystemBorder AndAlso _阴影模式 = ShadowModeEnum.DWM AndAlso _边框厚度 > 0 AndAlso
+           Not s.IsFullScreen AndAlso DwmWindowStyle.IsCornerModeSupported Then
+            Dim systemColor As Integer = DWMWA_COLOR_DEFAULT
+            If DwmSetWindowAttribute(hWnd, DWMWA_BORDER_COLOR, systemColor, 4) >= 0 Then
+                s.SystemBorderRequested = True
+                Return
+            End If
+        End If
+        ' Only one outline should be active. Keep the GPU outline if the request was rejected.
         Dim borderValue As Integer = DWMWA_COLOR_NONE
         Dim unused = DwmSetWindowAttribute(hWnd, DWMWA_BORDER_COLOR, borderValue, 4)
     End Sub
 
-    Private Sub 应用Dwm窗口属性(hWnd As IntPtr, Optional disableTransitions As Boolean = False)
+    Private Sub 应用Dwm窗口属性(s As PerFormState, hWnd As IntPtr, Optional disableTransitions As Boolean = False)
         Try
-            Dim pref As Integer = CInt(_窗口圆角模式)
+            s.HostUsesColorKey = Not s.HostForm.TransparencyKey.IsEmpty
+            Dim cornerMode = If(s.HostUsesColorKey, DwmWindowStyle.CornerMode.Square, _窗口圆角模式)
+            Dim pref As Integer = CInt(cornerMode)
             Dim unused1 = DwmSetWindowAttribute(hWnd, DWMWA_WINDOW_CORNER_PREFERENCE, pref, 4)
-            应用Dwm边框颜色(hWnd)
+            应用Dwm边框颜色(s, hWnd)
             Dim margins As MARGINS
-            If _阴影模式 = ShadowModeEnum.DWM Then margins.Bottom = 1
+            If _阴影模式 = ShadowModeEnum.DWM Then
+                margins.Bottom = 1
+                If DwmWindowStyle.IsCornerModeSupported AndAlso DwmWindowStyle.GetCornerRadiusLogical(cornerMode) > 0 Then
+                    ' Keep the DWM-managed frame symmetric when it clips the four corners.
+                    margins.Left = 1
+                    margins.Right = 1
+                    margins.Top = 1
+                End If
+            End If
             Dim unused3 = DwmExtendFrameIntoClientArea(hWnd, margins)
             If disableTransitions Then
                 Dim disable As Integer = 1
@@ -1002,6 +1039,13 @@ Public Class ThisIsYourWindow
         Return _尺寸移动刷新优化启用 AndAlso s IsNot Nothing
     End Function
 
+    Private Function 圆角边框需要实时调整(s As PerFormState) As Boolean
+        ' Deferring a move is fine. Deferring a resize can leave the bottom chrome outside the
+        ' native client area and let a docked child cover its corners.
+        Return s.ChromeOverlayActive AndAlso 取缩放边框厚度(s.HostForm) > 0 AndAlso 当前使用圆角模式(s) AndAlso
+               获取真实客户区尺寸(s.HostForm) <> s.LastClientSize
+    End Function
+
     Private Function 毛玻璃允许用于窗体(s As PerFormState) As Boolean
         Return _毛玻璃模式 <> BackdropModeEnum.None AndAlso
                s IsNot Nothing AndAlso
@@ -1039,6 +1083,9 @@ Public Class ThisIsYourWindow
             ' WinForms 重新读取原生窗口状态，否则最大化拖回窗口化后
             ' Form.WindowState 可能仍为 Maximized。
             更新控件边界缓存(s.HostForm)
+            If Not s.HostForm.IsDisposed AndAlso s.HostForm.IsHandleCreated AndAlso Not IsIconic(s.HostForm.Handle) Then
+                s.LastClientSize = 获取真实客户区尺寸(s.HostForm)
+            End If
         End If
 
         s.DeferredBeginBounds = Rectangle.Empty
@@ -1050,6 +1097,7 @@ Public Class ThisIsYourWindow
             SetWindowPos(s.HostForm.Handle, IntPtr.Zero, 0, 0, 0, 0,
                          CUInt(SWP_FRAMECHANGED Or SWP_NOMOVE Or SWP_NOSIZE Or SWP_NOZORDER Or SWP_NOOWNERZORDER))
         End If
+        更新窗口内边距(s)
         RecalculateButtonBounds(s)
         更新阴影(s)
         Dim requestBackdropFrame As Boolean = boundsChanged AndAlso s.Renderer IsNot Nothing AndAlso
@@ -1091,13 +1139,61 @@ Public Class ThisIsYourWindow
         If 查找状态(frm) IsNot s OrElse frm.IsDisposed OrElse Not frm.Visible Then Return
         If ready AndAlso _显示动画模式 = WindowShowAnimationMode.Win32 Then
             Dim hwnd = frm.Handle
-            Dim exStyle = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64()
             s.OriginalOpacity = frm.Opacity
-            SetWindowLongPtr(hwnd, GWL_EXSTYLE, New IntPtr(exStyle Or WS_EX_LAYERED))
-            s.AnimatingShow = SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA)
+            If TryBeginAnimationLayering(s, hwnd) Then
+                s.AnimatingShow = SetAnimationAlpha(s, hwnd, 0)
+                If Not s.AnimatingShow Then RestoreAnimationLayeredStyle(s, hwnd)
+            End If
         End If
         更新阴影(s)
         If s.AnimatingShow Then 开始渐入动画(s)
+    End Sub
+
+    Private Shared Function TryBeginAnimationLayering(s As PerFormState, hwnd As IntPtr) As Boolean
+        If s.AnimatingShow Then Return True
+        s.AnimationHostOpacity = s.HostForm.Opacity
+        s.AnimationHostKey = s.HostForm.TransparencyKey
+        Dim style = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64()
+        If (style And WS_EX_LAYERED) <> 0 Then
+            ' Do not overwrite an externally managed layered surface whose attributes cannot be read.
+            Return GetLayeredWindowAttributes(hwnd, s.AnimationColorKey, s.AnimationAlpha, s.AnimationLayeredFlags)
+        End If
+        s.AnimationLayeredFlags = 0
+        SetWindowLongPtr(hwnd, GWL_EXSTYLE, New IntPtr(style Or WS_EX_LAYERED))
+        s.OwnsAnimationLayeredStyle = (GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64() And WS_EX_LAYERED) <> 0
+        Return s.OwnsAnimationLayeredStyle
+    End Function
+
+    Private Shared Function SetAnimationAlpha(s As PerFormState, hwnd As IntPtr, alpha As Byte) As Boolean
+        Dim key = s.HostForm.TransparencyKey
+        If Not key.IsEmpty Then Return SetLayeredWindowAttributes(hwnd, ColorTranslator.ToWin32(key), alpha, LWA_ALPHA Or LWA_COLORKEY)
+        If s.AnimationHostKey.IsEmpty AndAlso (s.AnimationLayeredFlags And LWA_COLORKEY) <> 0 Then
+            Return SetLayeredWindowAttributes(hwnd, s.AnimationColorKey, alpha, LWA_ALPHA Or LWA_COLORKEY)
+        End If
+        Return SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA)
+    End Function
+
+    Private Shared Sub RestoreAnimationLayeredStyle(s As PerFormState, hwnd As IntPtr)
+        Dim owned = s.OwnsAnimationLayeredStyle
+        s.OwnsAnimationLayeredStyle = False
+        Dim frm = s.HostForm
+        If frm.IsDisposed OrElse Not frm.IsHandleCreated OrElse frm.Handle <> hwnd Then Return
+        Dim style = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64()
+        If (style And WS_EX_LAYERED) = 0 Then Return
+        If Not owned AndAlso s.AnimationLayeredFlags <> 0 AndAlso frm.Opacity = s.AnimationHostOpacity AndAlso
+           frm.TransparencyKey = s.AnimationHostKey Then
+            SetLayeredWindowAttributes(hwnd, s.AnimationColorKey, s.AnimationAlpha, s.AnimationLayeredFlags)
+            Return
+        End If
+        If Not owned OrElse frm.Opacity < 1.0R OrElse Not frm.TransparencyKey.IsEmpty Then
+            Dim key = frm.TransparencyKey
+            SetLayeredWindowAttributes(hwnd, If(key.IsEmpty, 0, ColorTranslator.ToWin32(key)), CByte(Math.Round(frm.Opacity * 255)),
+                                       If(key.IsEmpty, LWA_ALPHA, LWA_ALPHA Or LWA_COLORKEY))
+            Return
+        End If
+        SetWindowLongPtr(hwnd, GWL_EXSTYLE, New IntPtr(style And Not CLng(WS_EX_LAYERED)))
+        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
+                     CUInt(SWP_FRAMECHANGED Or SWP_NOMOVE Or SWP_NOSIZE Or SWP_NOZORDER Or SWP_NOACTIVATE))
     End Sub
 
     Private Sub 宿主窗口_FormClosed(sender As Object, e As FormClosedEventArgs)
@@ -1160,8 +1256,30 @@ Public Class ThisIsYourWindow
         If s Is Nothing Then Return
 
         s.LayoutSignature = -1
+        Dim usesColorKey = Not frm.TransparencyKey.IsEmpty
+        If Not s.Initializing AndAlso Not s.IsFullScreen AndAlso frm.IsHandleCreated AndAlso s.HostUsesColorKey <> usesColorKey Then
+            应用Dwm窗口属性(s, frm.Handle)
+            RefreshCornerLayout(s)
+            Return
+        End If
         RecalculateButtonBounds(s)
         InvalidateCaption(frm, True)
+    End Sub
+
+    Private Sub 宿主窗口_RegionChanged(sender As Object, e As EventArgs)
+        Dim frm = TryCast(sender, Form)
+        If frm Is Nothing OrElse frm.IsDisposed Then Return
+        Dim s = 查找状态(frm)
+        If s Is Nothing Then Return
+        RefreshCornerLayout(s)
+    End Sub
+
+    Private Sub RefreshCornerLayout(s As PerFormState)
+        更新窗口内边距(s)
+        更新ChromeOverlays(s)
+        RecalculateButtonBounds(s)
+        更新阴影(s)
+        请求Chrome渲染(s, includeBorders:=True)
     End Sub
 
     Private Sub InvalidateTitleText(s As PerFormState, Optional immediate As Boolean = False)
@@ -1221,11 +1339,18 @@ Public Class ThisIsYourWindow
         End If
         Dim bdr As Integer = 取缩放边框厚度(s.HostForm)
         Dim captionH As Integer = 取缩放标题栏高度(s.HostForm)
+        Dim top = bdr + captionH
+        Dim bottom = bdr
+        If bdr > 0 AndAlso 当前使用圆角模式(s) Then
+            Dim band = 获取圆角边带厚度(s.HostForm, bdr, 获取真实客户区尺寸(s.HostForm))
+            top = Math.Max(top, band)
+            bottom = band
+        End If
         s.HostForm.Padding = New Padding(
             s.OriginalPadding.Left + bdr,
-            s.OriginalPadding.Top + bdr + captionH,
+            s.OriginalPadding.Top + top,
             s.OriginalPadding.Right + bdr,
-            s.OriginalPadding.Bottom + bdr)
+            s.OriginalPadding.Bottom + bottom)
     End Sub
 
     Private Sub 处理DpiChanged(s As PerFormState)
@@ -1243,19 +1368,25 @@ Public Class ThisIsYourWindow
     Friend Sub 开始渐入动画(s As PerFormState)
         If s Is Nothing OrElse Not s.AnimatingShow Then Return
         Dim frm = s.HostForm
+        Dim hwnd = frm.Handle
         Dim targetAlpha As Integer = CInt(Math.Round(s.OriginalOpacity * 255))
         Dim syncShadow As Boolean = (_阴影模式 = ShadowModeEnum.Layer) AndAlso s.ShadowForm IsNot Nothing
         Dim duration As Integer = _动画持续时间
         Dim t As New D3D_AnimationHelper(frm) With {.FPS = 60, .FrameLoopRequestsInvalidate = False}
         Dim startTicks As Long = Stopwatch.GetTimestamp()
         t.StartFrameLoop(Sub(sender, ev)
+                               If frm.IsDisposed OrElse Not frm.IsHandleCreated OrElse frm.Handle <> hwnd OrElse
+                                  查找状态(frm) IsNot s OrElse s.AnimatingClose Then
+                                   t.Dispose()
+                                   Return
+                               End If
                                Dim elapsed As Double = (Stopwatch.GetTimestamp() - startTicks) * 1000.0R / Stopwatch.Frequency
                                Dim ratio As Double = Math.Min(1.0, elapsed / CDbl(duration))
                                If Not s.AnimatingShow OrElse elapsed >= duration OrElse frm.IsDisposed Then
                                    t.Dispose()
                                    s.AnimatingShow = False
                                    If Not frm.IsDisposed Then
-                                       SetLayeredWindowAttributes(frm.Handle, 0, CByte(targetAlpha), LWA_ALPHA)
+                                       RestoreAnimationLayeredStyle(s, hwnd)
                                        If syncShadow AndAlso s.ShadowForm IsNot Nothing Then
                                            s.ShadowForm.SetGlobalAlpha(255)
                                        End If
@@ -1263,7 +1394,7 @@ Public Class ThisIsYourWindow
                                    End If
                                Else
                                    Dim alpha As Byte = CByte(CInt(Math.Round(targetAlpha * ratio)))
-                                   SetLayeredWindowAttributes(frm.Handle, 0, alpha, LWA_ALPHA)
+                                   SetAnimationAlpha(s, hwnd, alpha)
                                    If syncShadow AndAlso s.ShadowForm IsNot Nothing Then
                                        s.ShadowForm.SetGlobalAlpha(CByte(CInt(Math.Round(255 * ratio))))
                                    End If
@@ -1274,6 +1405,26 @@ Public Class ThisIsYourWindow
 #End Region
 
 #Region "属性 - 边框"
+
+    Private _useSystemBorder As Boolean
+    ''' <summary>请求由 Windows 11 DWM 绘制系统默认边框。仅在使用 DWM 阴影且 BorderSize 大于 0 时生效，保留原有布局。</summary>
+    ''' <remarks>系统决定边框的颜色、宽度和可见性。系统不支持或拒绝请求时仍使用 LakeUI 描边。全屏不绘制边框。</remarks>
+    <Category("LakeUI"), Description("使用 DWM 系统默认边框（仅 DWM 阴影模式）。"), DefaultValue(False)>
+    Public Property UseSystemBorder As Boolean
+        Get
+            Return _useSystemBorder
+        End Get
+        Set(value As Boolean)
+            If _useSystemBorder = value Then Return
+            _useSystemBorder = value
+            If 延迟配置更新(配置变更.样式 Or 配置变更.绘制) Then Return
+            For Each s In _forms.Values
+                If s.HostForm.IsDisposed OrElse Not s.HostForm.IsHandleCreated OrElse s.IsFullScreen Then Continue For
+                Try : 应用Dwm边框颜色(s, s.HostForm.Handle) : Catch : End Try
+            Next
+            通知重绘()
+        End Set
+    End Property
 
     Private _边框颜色 As Color = Color.FromArgb(60, 60, 60)
     ''' <summary>窗口处于激活状态时的边框绘制颜色。</summary>
@@ -1288,7 +1439,7 @@ Public Class ThisIsYourWindow
             If 延迟配置更新(配置变更.样式 Or 配置变更.绘制) Then Return
             For Each s In _forms.Values
                 If s?.HostForm Is Nothing OrElse s.HostForm.IsDisposed OrElse Not s.HostForm.IsHandleCreated OrElse s.IsFullScreen Then Continue For
-                Try : 应用Dwm边框颜色(s.HostForm.Handle) : Catch : End Try
+                Try : 应用Dwm边框颜色(s, s.HostForm.Handle) : Catch : End Try
             Next
             通知重绘()
         End Set
@@ -1307,7 +1458,7 @@ Public Class ThisIsYourWindow
             If 延迟配置更新(配置变更.样式 Or 配置变更.绘制) Then Return
             For Each s In _forms.Values
                 If s?.HostForm Is Nothing OrElse s.HostForm.IsDisposed OrElse Not s.HostForm.IsHandleCreated OrElse s.IsFullScreen Then Continue For
-                Try : 应用Dwm边框颜色(s.HostForm.Handle) : Catch : End Try
+                Try : 应用Dwm边框颜色(s, s.HostForm.Handle) : Catch : End Try
             Next
             通知重绘()
         End Set
@@ -1336,7 +1487,7 @@ Public Class ThisIsYourWindow
                 RecalculateButtonBounds(s)
                 更新窗口内边距(s)
                 If s.HostForm IsNot Nothing AndAlso Not s.HostForm.IsDisposed AndAlso s.HostForm.IsHandleCreated AndAlso Not s.IsFullScreen Then
-                    Try : 应用Dwm边框颜色(s.HostForm.Handle) : Catch : End Try
+                    Try : 应用Dwm边框颜色(s, s.HostForm.Handle) : Catch : End Try
                 End If
             Next
             通知重绘()
@@ -2004,8 +2155,8 @@ Public Class ThisIsYourWindow
                 s.LayoutSignature = -1
                 s.ChromeOverlayRegionsSignature = Long.MinValue
                 If s.IsFullScreen OrElse s.HostForm Is Nothing OrElse s.HostForm.IsDisposed OrElse Not s.HostForm.IsHandleCreated Then Continue For
-                应用Dwm窗口属性(s.HostForm.Handle)
-                If s.ShadowForm IsNot Nothing Then s.ShadowForm.ForceReset()
+                应用Dwm窗口属性(s, s.HostForm.Handle)
+                更新窗口内边距(s)
                 更新阴影(s)
                 更新ChromeOverlays(s)
             Next
@@ -2078,7 +2229,7 @@ Public Class ThisIsYourWindow
                     style = style And Not WS_CAPTION
                 End If
                 SetWindowLongPtr(hWnd, GWL_STYLE, New IntPtr(style))
-                应用Dwm窗口属性(hWnd)
+                应用Dwm窗口属性(s, hWnd)
                 SetWindowPos(hWnd, IntPtr.Zero, 0, 0, 0, 0,
                              SWP_FRAMECHANGED Or SWP_NOMOVE Or SWP_NOSIZE Or SWP_NOZORDER)
                 更新阴影(s)
@@ -2099,7 +2250,6 @@ Public Class ThisIsYourWindow
             _分层阴影深度 = value
             If 延迟配置更新(配置变更.阴影) Then Return
             For Each s In _forms.Values
-                If s.ShadowForm IsNot Nothing Then s.ShadowForm.ForceReset()
                 更新阴影(s)
             Next
         End Set
@@ -2116,7 +2266,6 @@ Public Class ThisIsYourWindow
             _分层阴影颜色 = value
             If 延迟配置更新(配置变更.阴影) Then Return
             For Each s In _forms.Values
-                If s.ShadowForm IsNot Nothing Then s.ShadowForm.ForceReset()
                 更新阴影(s)
             Next
         End Set
@@ -2133,7 +2282,6 @@ Public Class ThisIsYourWindow
             _分层阴影不透明度 = value
             If 延迟配置更新(配置变更.阴影) Then Return
             For Each s In _forms.Values
-                If s.ShadowForm IsNot Nothing Then s.ShadowForm.ForceReset()
                 更新阴影(s)
             Next
         End Set
@@ -2189,15 +2337,15 @@ Public Class ThisIsYourWindow
     End Property
 
     Private Sub 更新阴影(s As PerFormState)
-        更新阴影(s, Rectangle.Empty, False)
+        更新阴影(s, Rectangle.Empty)
     End Sub
 
     Private Sub 更新阴影实时跟随(s As PerFormState)
         If s Is Nothing OrElse s.HostForm Is Nothing OrElse Not s.HostForm.IsHandleCreated Then Return
-        更新阴影(s, 获取窗口屏幕矩形(s.HostForm), False)
+        更新阴影(s, 获取窗口屏幕矩形(s.HostForm))
     End Sub
 
-    Private Sub 更新阴影(s As PerFormState, boundsOverride As Rectangle, forceFullRender As Boolean)
+    Private Sub 更新阴影(s As PerFormState, boundsOverride As Rectangle)
         If 延迟配置更新(配置变更.阴影) OrElse (s IsNot Nothing AndAlso s.Initializing) Then Return
         If s Is Nothing OrElse s.HostForm Is Nothing OrElse WindowFirstFrame.IsPending(s.HostForm) Then Return
         ' 阴影显隐也以原生窗口状态为准，避免还原过渡期间误判为最大化。
@@ -2239,7 +2387,7 @@ Public Class ThisIsYourWindow
                                                 0.0F)
         Dim shadowCornerRadius As Integer = Math.Max(0, CInt(Math.Round(缩放逻辑尺寸(s.HostForm, logicalCornerRadius))))
         s.ShadowForm.UpdateShadow(bounds, _分层阴影深度, shadowColor, _分层阴影不透明度,
-                                  shadowCornerRadius, If(forceFullRender, False, s.IsInSizeMove))
+                                  shadowCornerRadius, prepareInBackground:=True)
         s.ShadowForm.SyncVirtualDesktopWithHost()
         s.ShadowForm.PlaceBehind(s.HostForm.Handle)
         s.ShadowForm.SetDesktopAwareVisible(True)
@@ -2306,7 +2454,6 @@ Public Class ThisIsYourWindow
             If 延迟配置更新(配置变更.背景 Or 配置变更.阴影 Or 配置变更.绘制) Then Return
             For Each s In _forms.Values
                 应用毛玻璃状态(s)
-                If s.ShadowForm IsNot Nothing Then s.ShadowForm.ForceReset()
                 更新阴影(s)
             Next
             通知重绘()
@@ -2318,8 +2465,9 @@ Public Class ThisIsYourWindow
     ''' 是否启用尺寸移动期间的客户区刷新优化。
     ''' 启用后窗口移动 / 调整大小期间会延迟客户区坐标上报并抑制大多数客户区刷新，
     ''' 仅在尺寸移动结束或鼠标抬起后提交一次重绘。关闭后恢复常规 WinForms 刷新节奏。
+    ''' 带有 GPU 圆角边框的窗口仍实时更新尺寸，以保证底边和内容不会使用旧坐标。
     ''' </summary>
-    <Category("LakeUI"), Description("启用尺寸移动期间的客户区刷新优化：移动/调整大小期间延迟客户区坐标上报并抑制大多数客户区刷新，结束或鼠标抬起后再重绘。"), DefaultValue(True)>
+    <Category("LakeUI"), Description("移动/调整大小期间延迟大多数客户区刷新；带有 GPU 圆角边框的窗口仍实时更新尺寸。"), DefaultValue(True)>
     Public Property SizeMoveRefreshOptimization As Boolean
         Get
             Return _尺寸移动刷新优化启用
@@ -2511,7 +2659,6 @@ Public Class ThisIsYourWindow
             If 延迟配置更新(If(updateImageWorker, 配置变更.阴影 Or 配置变更.背景, 配置变更.阴影)) Then Return
             For Each s In _forms.Values
                 If updateImageWorker Then 应用毛玻璃状态(s)
-                If s.ShadowForm IsNot Nothing Then s.ShadowForm.ForceReset()
                 更新阴影(s)
             Next
         End Set
@@ -2547,7 +2694,6 @@ Public Class ThisIsYourWindow
                                             _毛玻璃噪点缩放)
                 AddHandler s.Renderer.AverageCommitted, Sub(sender2, ev2)
                                                             If _分层阴影自动颜色 Then
-                                                                If s.ShadowForm IsNot Nothing Then s.ShadowForm.ForceReset()
                                                                 更新阴影(s)
                                                             End If
                                                         End Sub
@@ -2847,6 +2993,7 @@ Public Class ThisIsYourWindow
         Dim style As Long = GetWindowLongPtr(hWnd, GWL_STYLE).ToInt64()
         style = (style Or WS_POPUP) And Not CLng(WS_CAPTION) And Not CLng(WS_THICKFRAME)
         SetWindowLongPtr(hWnd, GWL_STYLE, New IntPtr(style))
+        s.SystemBorderRequested = False
         应用全屏Dwm窗口属性(hWnd)
         更新窗口内边距(s)
         SetWindowPos(hWnd, IntPtr.Zero,
@@ -2888,7 +3035,7 @@ Public Class ThisIsYourWindow
 
         If frm.WindowState <> FormWindowState.Normal Then frm.WindowState = FormWindowState.Normal
         SetWindowLongPtr(hWnd, GWL_STYLE, New IntPtr(s.FullScreenOriginalStyle))
-        应用Dwm窗口属性(hWnd)
+        应用Dwm窗口属性(s, hWnd)
         更新窗口内边距(s)
         frm.Bounds = restoreBounds
         SetWindowPos(hWnd, IntPtr.Zero, 0, 0, 0, 0,
@@ -3456,7 +3603,7 @@ Public Class ThisIsYourWindow
     End Sub
 
     Private Sub 绘制窗口边框_GPU(context As D3D_PaintContext, s As PerFormState, w As Integer, h As Integer, active As Boolean)
-        If s.IsFullScreen Then Return
+        If s.IsFullScreen OrElse s.SystemBorderRequested Then Return
         Dim scaledBorderSize As Integer = 取缩放边框厚度(s.HostForm)
         If scaledBorderSize <= 0 Then Return
 
@@ -3466,12 +3613,9 @@ Public Class ThisIsYourWindow
         Dim bdr As Integer = Math.Min(scaledBorderSize, Math.Max(0, Math.Min(w, h)))
         If bdr <= 0 Then Return
 
-        ' DWM 只负责最终窗口裁切，边框始终由 LakeUI 自绘；这样边框与内容使用同一套 GPU 几何，
-        ' 不会在圆角处叠加系统边框的第二层抗锯齿。
+        ' 自绘模式下，边框与内容使用同一套 GPU 几何，不叠加系统描边。
         If 当前使用圆角模式(s) Then
-            Dim logicalRadius As Single = DwmWindowStyle.GetCornerRadiusLogical(_窗口圆角模式)
-            Dim outerRadius As Single = Math.Max(1.0F, CSng(缩放逻辑尺寸(s.HostForm, logicalRadius)))
-            outerRadius = Math.Min(outerRadius, Math.Min(w, h) / 2.0F)
+            Dim outerRadius = 获取窗口外圆角(s.HostForm, w, h)
             Dim stroke As Single = CSng(bdr)
             If stroke * 2.0F >= Math.Min(w, h) Then
                 context.FillRoundedRectangle(New RectangleF(0, 0, w, h), outerRadius, bdrColor)
@@ -3486,6 +3630,10 @@ Public Class ThisIsYourWindow
             Return
         End If
 
+        If bdr >= (Math.Min(w, h) + 1) \ 2 Then
+            context.FillRectangle(New RectangleF(0, 0, w, h), bdrColor)
+            Return
+        End If
         context.FillRectangle(New RectangleF(0, 0, w, Math.Min(bdr, h)), bdrColor)
         If h > bdr Then context.FillRectangle(New RectangleF(0, h - bdr, w, bdr), bdrColor)
 
@@ -3870,7 +4018,7 @@ Public Class ThisIsYourWindow
         Dim fullSize = 获取真实客户区尺寸(s.HostForm)
         Dim scaledBorder = Math.Max(0, 取缩放边框厚度(s.HostForm))
         Dim regionSignature As Long = HashCode.Combine(fullSize.Width, fullSize.Height, s.LayoutSignature, s.IsFullScreen)
-        regionSignature = HashCode.Combine(regionSignature, s.FullScreenCaptionVisible, scaledBorder, CInt(_窗口圆角模式))
+        regionSignature = HashCode.Combine(regionSignature, s.FullScreenCaptionVisible, scaledBorder, CInt(_窗口圆角模式), 当前使用圆角模式(s))
         Dim regions As List(Of Rectangle)
         If s.ChromeOverlayRegions IsNot Nothing AndAlso s.ChromeOverlayRegionsSignature = regionSignature Then
             regions = s.ChromeOverlayRegions
@@ -3966,26 +4114,46 @@ Public Class ThisIsYourWindow
         If caption.Width > 0 AndAlso caption.Height > 0 Then regions.Add(caption)
         If s.IsFullScreen Then Return regions
 
-        Dim bdr = Math.Min(Math.Max(0, 取缩放边框厚度(s.HostForm)), Math.Min(w, h) \ 2)
+        Dim bdr = 取缩放边框厚度(s.HostForm)
         If bdr <= 0 Then Return regions
+        If bdr >= (Math.Min(w, h) + 1) \ 2 Then Return New List(Of Rectangle) From {New Rectangle(0, 0, w, h)}
 
-        Dim edgeBand As Integer = bdr
         If 当前使用圆角模式(s) Then
-            Dim logicalRadius = DwmWindowStyle.GetCornerRadiusLogical(_窗口圆角模式)
-            Dim outerRadius = Math.Max(1.0F, CSng(缩放逻辑尺寸(s.HostForm, logicalRadius)))
-            ' 顶/底圆角必须完整落在同一个 opaque swap-chain 带内；额外保留 half-stroke 与 1px AA 余量。
-            edgeBand = Math.Max(edgeBand, CInt(Math.Ceiling(outerRadius + bdr / 2.0F + 1.0F)))
+            Return RoundedChromeRegions(w, h, bdr, 获取圆角边带厚度(s.HostForm, bdr, full), caption)
         End If
-        edgeBand = Math.Min(edgeBand, Math.Min(w, h))
+        Dim edgeBand = bdr
 
-        ' 标题栏之外，圆角模式只使用“整条顶部带 + 整条底部带 + 两侧中段”。
-        ' 四个圆弧分别完整位于顶部或底部同一个 surface 中，不跨 HWND 拼接；侧边不与角带重叠。
         regions.Add(New Rectangle(0, 0, w, edgeBand))
         regions.Add(New Rectangle(0, Math.Max(0, h - edgeBand), w, edgeBand))
         Dim sideHeight = Math.Max(0, h - edgeBand * 2)
         If sideHeight > 0 Then
             regions.Add(New Rectangle(0, edgeBand, bdr, sideHeight))
             regions.Add(New Rectangle(Math.Max(0, w - bdr), edgeBand, bdr, sideHeight))
+        End If
+        Return regions
+    End Function
+
+    Private Function 获取圆角边带厚度(form As Form, border As Integer, clientSize As Size) As Integer
+        ' The docked client must not occlude the rounded stroke or its antialias fringe.
+        If clientSize.Width <= 0 OrElse clientSize.Height <= 0 Then Return border
+        Return Math.Max(border, CInt(Math.Ceiling(获取窗口外圆角(form, clientSize.Width, clientSize.Height) + border / 2.0F + 1.0F)))
+    End Function
+
+    Private Function 获取窗口外圆角(form As Form, width As Integer, height As Integer) As Single
+        Dim logicalRadius = DwmWindowStyle.GetCornerRadiusLogical(_窗口圆角模式)
+        Return Math.Min(Math.Max(1.0F, CSng(缩放逻辑尺寸(form, logicalRadius))), Math.Min(width, height) / 2.0F)
+    End Function
+
+    Friend Shared Function RoundedChromeRegions(w As Integer, h As Integer, border As Integer, cornerBand As Integer,
+                                                  caption As Rectangle) As List(Of Rectangle)
+        ' Avoid overlapping GPU child HWNDs at the same corner, including for small forms.
+        Dim top = Math.Min(h, Math.Max(caption.Bottom, cornerBand))
+        Dim bottom = Math.Max(top, h - cornerBand)
+        Dim regions As New List(Of Rectangle)(4) From {New Rectangle(0, 0, w, top)}
+        If bottom < h Then regions.Add(New Rectangle(0, bottom, w, h - bottom))
+        If bottom > top Then
+            regions.Add(New Rectangle(0, top, border, bottom - top))
+            regions.Add(New Rectangle(w - border, top, border, bottom - top))
         End If
         Return regions
     End Function
@@ -4056,7 +4224,7 @@ Public Class ThisIsYourWindow
         SetWindowLongPtr(hWnd, GWL_STYLE, New IntPtr(style))
 
         ' ── 第三步：DWM 属性 ──
-        应用Dwm窗口属性(hWnd, _显示动画模式 <> WindowShowAnimationMode.DWM)
+        应用Dwm窗口属性(s, hWnd, _显示动画模式 <> WindowShowAnimationMode.DWM)
 
         ' ── 第四步：注册拦截器 ──
         s.Interceptor = New WindowMessageInterceptor(Me, s)
@@ -4082,6 +4250,7 @@ Public Class ThisIsYourWindow
         AddHandler targetForm.FontChanged, AddressOf 宿主窗口_FontChanged
         AddHandler targetForm.TextChanged, AddressOf HostForm_TextChanged
         AddHandler targetForm.StyleChanged, AddressOf 宿主窗口_StyleChanged
+        AddHandler targetForm.RegionChanged, AddressOf 宿主窗口_RegionChanged
         更新窗口内边距(s)
         应用毛玻璃状态(s)
         Finally
@@ -4164,6 +4333,7 @@ Public Class ThisIsYourWindow
         停止全屏标题栏隐藏计时器(s)
         ' 窗口级 D3D compositor 会在 Form.HandleDestroyed 时释放图形资源，这里无需重复清理。
         s.Interceptor?.ReleaseHandle()
+        If Not targetForm.RecreatingHandle AndAlso (s.AnimatingShow OrElse s.AnimatingClose OrElse s.OwnsAnimationLayeredStyle) Then RestoreAnimationLayeredStyle(s, key)
         销毁阴影(s)
         If s.BackdropTimer IsNot Nothing Then
             s.BackdropTimer.Stop()
@@ -4185,6 +4355,7 @@ Public Class ThisIsYourWindow
         RemoveHandler targetForm.FontChanged, AddressOf 宿主窗口_FontChanged
         RemoveHandler targetForm.TextChanged, AddressOf HostForm_TextChanged
         RemoveHandler targetForm.StyleChanged, AddressOf 宿主窗口_StyleChanged
+        RemoveHandler targetForm.RegionChanged, AddressOf 宿主窗口_RegionChanged
         targetForm.Padding = s.OriginalPadding
 
         If wasCaptionControlHost AndAlso removeAttachedRegistration Then
@@ -4256,7 +4427,7 @@ Public Class ThisIsYourWindow
         SetWindowLongPtr(hWnd, GWL_STYLE, New IntPtr(style))
 
         ' ── 重新应用 DWM 属性 ──
-        应用Dwm窗口属性(hWnd)
+        应用Dwm窗口属性(s, hWnd)
 
         ' ── 使样式变更生效 ──
         SetWindowPos(hWnd, IntPtr.Zero, 0, 0, 0, 0,
@@ -4428,7 +4599,7 @@ Public Class ThisIsYourWindow
                     Return
 
                 Case WM_WINDOWPOSCHANGED
-                    If _state.DeferredClientBoundsActive Then
+                    If _state.DeferredClientBoundsActive AndAlso Not _owner.圆角边框需要实时调整(_state) Then
                         _owner.更新阴影实时跟随(_state)
                         m.Result = IntPtr.Zero
                         Return
@@ -4438,7 +4609,7 @@ Public Class ThisIsYourWindow
                     Return
 
                 Case WM_SIZE
-                    If _state.DeferredClientBoundsActive Then
+                    If _state.DeferredClientBoundsActive AndAlso Not _owner.圆角边框需要实时调整(_state) Then
                         Dim minimizedDuringDeferred As Boolean = (_state.HostForm IsNot Nothing AndAlso
                                                                   _state.HostForm.WindowState = FormWindowState.Minimized)
                         _state.WasMinimized = minimizedDuringDeferred
@@ -4451,11 +4622,13 @@ Public Class ThisIsYourWindow
                     Dim clientSizeChanged As Boolean = (currentClientSize <> _state.LastClientSize)
                     Dim minimizedNow As Boolean = (_state.HostForm IsNot Nothing AndAlso
                                                    _state.HostForm.WindowState = FormWindowState.Minimized)
+                    If Not minimizedNow Then _owner.更新窗口内边距(_state)
                     _owner.RecalculateButtonBounds(_state)
                     If minimizedNow Then
                         ' 最小化阶段没有可见客户区，避免把一次隐藏态 WM_SIZE 扩散成全量重绘。
                     ElseIf Not _owner.可跳过WMSize客户区刷新(_state, clientSizeChanged) Then
-                        Dim windowStateChanged As Boolean = m.WParam.ToInt32() = 2 OrElse m.WParam.ToInt32() = 0
+                        Dim windowStateChanged As Boolean = Not _state.DeferredClientBoundsActive AndAlso
+                            (m.WParam.ToInt32() = 2 OrElse m.WParam.ToInt32() = 0)
                         请求GPU渲染(_state.HostForm,
                                     ThisIsYourWindow.获取真实客户区矩形(_state.HostForm),
                                     immediate:=windowStateChanged)
@@ -4481,7 +4654,7 @@ Public Class ThisIsYourWindow
                     _state.Activated = activated
                     _owner.触发激活状态改变(activated, _state.HostForm)
                     If Not _state.IsFullScreen AndAlso _state.HostForm IsNot Nothing AndAlso _state.HostForm.IsHandleCreated Then
-                        Try : _owner.应用Dwm边框颜色(_state.HostForm.Handle) : Catch : End Try
+                        Try : _owner.应用Dwm边框颜色(_state, _state.HostForm.Handle) : Catch : End Try
                     End If
                     If _owner._标题文字颜色 <> _owner._标题文字失焦颜色 Then
                         _owner.InvalidateTitleText(_state, True)
@@ -4679,48 +4852,48 @@ Public Class ThisIsYourWindow
                         Catch
                         End Try
                     End If
-                    If _owner._关闭动画模式 = WindowCloseAnimationMode.Win32 AndAlso Not _state.AnimatingClose Then
+                    If _owner._关闭动画模式 = WindowCloseAnimationMode.Win32 AndAlso Not _state.AnimatingClose AndAlso
+                       TryBeginAnimationLayering(_state, _state.HostForm.Handle) Then
                         _state.AnimatingClose = True
-                        _state.AnimatingShow = False
                         Dim frm = _state.HostForm
                         Dim targetAlpha As Integer = CInt(Math.Round(Math.Max(0.0, Math.Min(1.0, frm.Opacity)) * 255))
                         Dim hWnd = frm.Handle
-                        Dim exStyle As Long = GetWindowLongPtr(hWnd, GWL_EXSTYLE).ToInt64()
-                        If (exStyle And WS_EX_LAYERED) = 0 Then
-                            SetWindowLongPtr(hWnd, GWL_EXSTYLE, New IntPtr(exStyle Or WS_EX_LAYERED))
-                        End If
+                        _state.AnimatingShow = False
                         Dim syncShadow As Boolean = (_owner._阴影模式 = ShadowModeEnum.Layer) AndAlso _state.ShadowForm IsNot Nothing
                         Dim t As New D3D_AnimationHelper(frm) With {.FPS = 60, .FrameLoopRequestsInvalidate = False}
                         Dim startTicks As Long = Stopwatch.GetTimestamp()
                         Dim duration As Integer = _owner._动画持续时间
                         t.StartFrameLoop(Sub(s, ev)
+                                               If frm.IsDisposed OrElse Not frm.IsHandleCreated OrElse frm.Handle <> hWnd OrElse
+                                                  _owner.查找状态(frm) IsNot _state Then
+                                                   t.Dispose()
+                                                   Return
+                                               End If
                                                Dim elapsed As Double = (Stopwatch.GetTimestamp() - startTicks) * 1000.0R / Stopwatch.Frequency
                                                If elapsed >= duration OrElse frm.IsDisposed Then
                                                    If Not frm.IsDisposed Then
-                                                       SetLayeredWindowAttributes(hWnd, 0, 0, LWA_ALPHA)
+                                                       SetAnimationAlpha(_state, hWnd, 0)
                                                        If syncShadow AndAlso _state.ShadowForm IsNot Nothing Then
                                                            _state.ShadowForm.SetGlobalAlpha(0)
                                                        End If
                                                    End If
                                                    t.Dispose()
                                                    If Not frm.IsDisposed Then frm.Close()
-                                                   Dim closeCancelled As Boolean = Not frm.IsDisposed AndAlso frm.Visible
+                                                   Dim sameHandle = Not frm.IsDisposed AndAlso frm.IsHandleCreated AndAlso frm.Handle = hWnd
+                                                   Dim closeCancelled As Boolean = sameHandle AndAlso frm.Visible
                                                    If closeCancelled Then
-                                                       SetLayeredWindowAttributes(hWnd, 0, CByte(Math.Min(255, Math.Max(0, targetAlpha))), LWA_ALPHA)
                                                        If syncShadow AndAlso _state.ShadowForm IsNot Nothing Then
                                                            _state.ShadowForm.SetGlobalAlpha(255)
                                                        End If
                                                    Else
-                                                       If Not frm.IsDisposed Then
-                                                           SetLayeredWindowAttributes(hWnd, 0, CByte(Math.Min(255, Math.Max(0, targetAlpha))), LWA_ALPHA)
-                                                       End If
                                                        _owner.销毁阴影(_state)
                                                    End If
                                                    _state.AnimatingClose = False
+                                                   If sameHandle Then RestoreAnimationLayeredStyle(_state, hWnd)
                                                Else
                                                    Dim ratio As Double = Math.Max(0.0, 1.0 - elapsed / CDbl(duration))
                                                    Dim alpha As Byte = CByte(Math.Min(255, Math.Max(0, CInt(Math.Round(targetAlpha * ratio)))))
-                                                   SetLayeredWindowAttributes(hWnd, 0, alpha, LWA_ALPHA)
+                                                   SetAnimationAlpha(_state, hWnd, alpha)
                                                    If syncShadow AndAlso _state.ShadowForm IsNot Nothing Then
                                                        _state.ShadowForm.SetGlobalAlpha(CByte(CInt(Math.Round(255 * ratio))))
                                                    End If

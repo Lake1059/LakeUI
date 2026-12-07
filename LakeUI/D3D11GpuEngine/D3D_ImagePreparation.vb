@@ -5,17 +5,13 @@ Imports System.Threading.Tasks
 
 ''' <summary>后台解码静态图片快照，返回位图由调用方负责释放。</summary>
 Public Module D3D_ImagePreparation
-    Private ReadOnly _workers As New SemaphoreSlim(2, 2)
-
     ''' <summary>
     ''' 将首帧解码为 PArgb 像素，不访问控件和 GPU 资源，完成前关闭源文件。
     ''' 须在 UI 线程接收结果并释放过期位图；动画图片继续使用原有多帧加载路径。
     ''' </summary>
     Public Async Function LoadBitmapAsync(path As String, Optional cancellationToken As CancellationToken = Nothing) As Task(Of Bitmap)
         ArgumentException.ThrowIfNullOrWhiteSpace(path)
-        Await _workers.WaitAsync(cancellationToken).ConfigureAwait(False)
-        Try
-            Return Await Task.Run(
+        Return Await D3D_BackgroundWork.RunAsync(
                 Function()
                     cancellationToken.ThrowIfCancellationRequested()
                     Dim 开始时间 = D3D_RefreshDiagnostics.Start()
@@ -38,8 +34,5 @@ Public Module D3D_ImagePreparation
                         End Try
                     End Using
                 End Function, cancellationToken).ConfigureAwait(False)
-        Finally
-            _workers.Release()
-        End Try
     End Function
 End Module

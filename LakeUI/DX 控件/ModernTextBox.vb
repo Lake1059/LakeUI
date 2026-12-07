@@ -6,7 +6,7 @@ Imports Vortice.Direct2D1
 
 <DefaultEvent("TextChanged")>
 Public Class ModernTextBox
-    Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource
+    Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource, D3D_IGpuDirtyRegionCoverage
 
 #Region "D3D 资源"
     ' GPU：窗口级 D3D compositor 统一持有图形资源，本控件不再持有 _dcRT / _ssaaCache。
@@ -108,6 +108,16 @@ Public Class ModernTextBox
     Private _scrollPixelOffset As Single = 0.0F
     Private _scrollTargetPixelOffset As Single = 0.0F
     Private ReadOnly _scrollAnimationHelper As New D3D_AnimationHelper(Me)
+    Private ReadOnly _thumbFrameHelper As New D3D_AnimationHelper(Me) With {.FrameLoopUsesExternalDeadline = True, .FrameLoopRequestsInvalidate = False}
+    Private ReadOnly _scrollFrameClock As New D3D_CompositionFrameClock()
+    Private ReadOnly _thumbFrameClock As New D3D_CompositionFrameClock()
+    Private _thumbFrameDeadline As Long
+    Private _thumbTargetOffset As Integer
+    Private ReadOnly _movingTextCache As New D3D11_MovingTextCache()
+    Private ReadOnly _richCoverage As New D3D_RichTextRow.CoverageCache()
+    Private ReadOnly _richRows As New Dictionary(Of (Integer, Integer, Integer), RichRowEntry)()
+    Private ReadOnly _richRowOrder As New Queue(Of (Integer, Integer, Integer))()
+    Private ReadOnly _textFormats As New D3D_D2DInterop.TextFormatCache()
     Private _scrollAnimationRunning As Boolean = False
     Private _scrollAnimationLastTicks As Long = 0
     Private _scrollAnimationLastPaintOffset As Single = Single.NaN
@@ -150,7 +160,9 @@ Public Class ModernTextBox
     Private _measureVersion As Integer
     Private ReadOnly _lineWidthCache As New Dictionary(Of MeasureKey, Integer)(128)
     Private ReadOnly _textWidthCache As New Dictionary(Of String, Integer)(32)
+    Private ReadOnly _segmentWidthCache As New Dictionary(Of (Text As String, Font As Font), Single)(64)
     Private Const ScrollStopThreshold As Single = 0.25F
+    Private Const ScrollSettleThreshold As Single = 0.5F
     Private Const MaxLineWidthCacheEntries As Integer = 4096
     Private Const MaxTextWidthCacheEntries As Integer = 512
 #End Region
@@ -690,7 +702,7 @@ Public Class ModernTextBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
+    <Category("LakeUI"), Description("0 跟随合成刷新率（默认）；正数限制平滑滚动的余动帧率。"), DefaultValue(0), Browsable(True)>
     Public Property AnimationFPS As Integer
         Get
             Return _scrollAnimationHelper.FPS
@@ -699,13 +711,14 @@ Public Class ModernTextBox
             _scrollAnimationHelper.FPS = Math.Max(0, value)
             If _scrollAnimationRunning Then
                 _scrollAnimationHelper.StopFrameLoop()
+                _scrollFrameClock.Reset()
                 _scrollAnimationLastTicks = Stopwatch.GetTimestamp()
                 _scrollAnimationHelper.StartFrameLoop(AddressOf ScrollAnimationTick)
             End If
         End Set
     End Property
 
-    <Category("LakeUI"), Description("是否允许滚动操作使用平滑滚动。默认关闭，开启后滚动动画帧率与 AnimationFPS 同步。"), DefaultValue(False), Browsable(True)>
+    <Category("LakeUI"), Description("启用按合成刷新节奏提交的平滑滚动。AnimationFPS 限制余动帧率，交互响应可提前。默认关闭。"), DefaultValue(False), Browsable(True)>
     Public Property AllowSmoothScroll As Boolean
         Get
             Return _allowSmoothScroll
@@ -1045,7 +1058,9 @@ Public Class ModernTextBox
                                               请求GPU渲染()
                                           End Sub
         AddHandler _autoScrollTimer.Tick, AddressOf AutoScrollTick
-        _scrollAnimationHelper.DirtyProvider = AddressOf 滚动动画脏区
+        _scrollAnimationHelper.FrameLoopRequestsInvalidate = False
+        _scrollAnimationHelper.FrameLoopUsesExternalDeadline = True
+        _scrollAnimationHelper.FPS = 0
         RebuildVisualLines()
     End Sub
     Protected Overrides Sub OnHandleCreated(e As EventArgs)
@@ -1059,6 +1074,13 @@ Public Class ModernTextBox
         End If
     End Sub
     Protected Overrides Sub OnHandleDestroyed(e As EventArgs)
+        ClearScrollPreparation()
+        _movingTextCache.Clear()
+        _richCoverage.Clear()
+        ClearRichRows()
+        _textFormats.Invalidate()
+        _thumbFrameHelper.StopFrameLoop()
+        _scrollBar.EndDrag()
         _caretBlinkTimer.Stop()
         StopScrollAnimation()
         _autoScrollTimer.Stop()
@@ -1102,6 +1124,16 @@ Public Class ModernTextBox
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
         Return New Rectangle(Point.Empty, Me.Size)
     End Function
+
+    Private Function CoversDirtyRegion(dirty As Rectangle) As Boolean Implements D3D_IGpuDirtyRegionCoverage.CoversDirtyRegion
+        ' Derived controls can paint outside the textbox's own damage contract.
+        Return Me.GetType() Is GetType(ModernTextBox) AndAlso Not dirty.IsEmpty
+    End Function
+
+    Private Sub RequestInputFrame(dirty As Rectangle)
+        If dirty.Width <= 0 OrElse dirty.Height <= 0 Then Return
+        OuterToInnerRefreshScheduler.RequestInteractiveFrame(Me, dirty)
+    End Sub
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
         请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
@@ -1227,34 +1259,43 @@ Public Class ModernTextBox
                 End If
             End If
 
-            Using context.PushClip(New RectangleF(gutterLeft, textTop, gutterW, textHeight))
-                Dim useNumFont As Font = If(_lineNumFont, Font)
-                Dim contentW As Integer = gutterW - _scaledLineNumPadL - _scaledLineNumPadR
-                Dim lastDrawnLogical As Integer = -1
-                For vi As Integer = startVi To endVi
-                    Dim vl = _visualLines(vi)
-                    Dim lineY As Single = textTop + (vi - startVi) * _scaledLineHeight - scrollRemainder
-                    If vl.LogicalLine <> lastDrawnLogical Then
-                        lastDrawnLogical = vl.LogicalLine
-                        Dim numStr As String = (vl.LogicalLine + 1).ToString()
-                        Dim numW As Integer = CInt(Math.Ceiling(MeasureTextWidthDirectWrite(numStr, useNumFont, Nothing)))
-                        Dim numX As Integer
-                        Select Case _lineNumAlign
-                            Case TextAlignMode.Left
-                                numX = gutterLeft + _scaledLineNumPadL
-                            Case TextAlignMode.Center
-                                numX = gutterLeft + _scaledLineNumPadL + (contentW - numW) \ 2
-                            Case Else
-                                numX = gutterLeft + _scaledLineNumPadL + contentW - numW
-                        End Select
-                        DrawTextSegment_GPU(context, numStr, useNumFont, _lineNumForeColor, numX, lineY, numW, _scaledLineHeight, False)
-                    End If
-                Next
-            End Using
+            Dim gutterClip As New Rectangle(gutterLeft, textTop, gutterW, textHeight)
+            Dim gutterDirty = TextPaintDamage(context.DirtyRectangle, gutterClip)
+            If Not gutterDirty.IsEmpty Then
+                Using context.PushClip(gutterClip)
+                    Dim useNumFont As Font = If(_lineNumFont, Font)
+                    Dim contentW As Integer = gutterW - _scaledLineNumPadL - _scaledLineNumPadR
+                    Dim range = TextPaintRows(gutterDirty, startVi, endVi, textTop - scrollRemainder)
+                    Dim lastDrawnLogical As Integer = If(range.First > startVi, _visualLines(range.First - 1).LogicalLine, -1)
+                    For vi As Integer = range.First To range.Last
+                        Dim vl = _visualLines(vi)
+                        Dim lineY As Single = textTop + (vi - startVi) * _scaledLineHeight - scrollRemainder
+                        If vl.LogicalLine <> lastDrawnLogical Then
+                            lastDrawnLogical = vl.LogicalLine
+                            Dim numStr As String = (vl.LogicalLine + 1).ToString()
+                            Dim numW As Integer = CInt(Math.Ceiling(MeasureSegmentWidth(numStr, useNumFont, usePreparedLineNumber:=True)))
+                            Dim numX As Integer
+                            Select Case _lineNumAlign
+                                Case TextAlignMode.Left
+                                    numX = gutterLeft + _scaledLineNumPadL
+                                Case TextAlignMode.Center
+                                    numX = gutterLeft + _scaledLineNumPadL + (contentW - numW) \ 2
+                                Case Else
+                                    numX = gutterLeft + _scaledLineNumPadL + contentW - numW
+                            End Select
+                            DrawTextSegment_GPU(context, numStr, useNumFont, _lineNumForeColor, numX, lineY, numW, _scaledLineHeight, False,
+                                                measureAdvance:=False, lineNumber:=True)
+                        End If
+                    Next
+                End Using
+            End If
         End If
 
         If textWidth <= 0 OrElse textHeight <= 0 Then Return
-        Using context.PushClip(New RectangleF(textLeft, textTop, textWidth, textHeight))
+        Dim textClip As New Rectangle(textLeft, textTop, textWidth, textHeight)
+        Dim textDirty = TextPaintDamage(context.DirtyRectangle, textClip)
+        If textDirty.IsEmpty Then Return
+        Using context.PushClip(textClip)
             Dim isEmpty As Boolean = (_lines.Count = 1 AndAlso _lines(0).Length = 0)
             If isEmpty AndAlso Not String.IsNullOrEmpty(水印文本) Then
                 DrawWaterText_GPU(context, textLeft, textTop, textWidth, textHeight, singleLineY)
@@ -1266,7 +1307,8 @@ Public Class ModernTextBox
                 GetOrderedSelection(minL, minC, maxL, maxC)
             End If
 
-            For vi As Integer = startVi To endVi
+            Dim range = TextPaintRows(textDirty, startVi, endVi, If(isSingleLine, singleLineY, textTop - scrollRemainder))
+            For vi As Integer = range.First To range.Last
                 Dim vl = _visualLines(vi)
                 Dim lineY As Single = If(isSingleLine, singleLineY,
                     textTop + (vi - startVi) * _scaledLineHeight - scrollRemainder)
@@ -1287,6 +1329,20 @@ Public Class ModernTextBox
         End Using
     End Sub
 
+    Private Shared Function TextPaintDamage(dirty As Rectangle, viewport As Rectangle) As Rectangle
+        If dirty.Width <= 0 OrElse dirty.Height <= 0 Then Return viewport
+        Dim clipped = Rectangle.Intersect(dirty, viewport)
+        Return If(clipped.Width > 0 AndAlso clipped.Height > 0, clipped, Rectangle.Empty)
+    End Function
+
+    Private Function TextPaintRows(dirty As Rectangle, first As Integer, last As Integer, firstY As Single) As (First As Integer, Last As Integer)
+        If last < first OrElse _scaledLineHeight <= 0 Then Return (first, last)
+        ' Cover row clip rounding and the fractional sampling fringe on both backends.
+        Dim leading = CInt(Math.Floor((dirty.Top - 1.0 - firstY) / _scaledLineHeight))
+        Dim trailing = CInt(Math.Ceiling((dirty.Bottom + 1.0 - firstY) / _scaledLineHeight)) - 1
+        Return (Math.Clamp(first + leading, first, last + 1), Math.Min(last, first + trailing))
+    End Function
+
     Private Sub DrawWaterText_GPU(context As D3D_PaintContext,
                                   textLeft As Integer,
                                   textTop As Integer,
@@ -1301,7 +1357,7 @@ Public Class ModernTextBox
             Dim waterAlignOff As Integer = If(启用多行 OrElse 文本对齐 = TextAlignMode.Left, 0,
                 ComputeAlignOffset(MeasureWidth(水印文本), textWidth))
             DrawTextSegment_GPU(context, 水印文本, Font, 水印颜色, textLeft + waterAlignOff, waterLineY,
-                textWidth, _scaledLineHeight, False)
+                textWidth, _scaledLineHeight, False, measureAdvance:=False)
             Return
         End If
 
@@ -1311,7 +1367,7 @@ Public Class ModernTextBox
             Dim lineText As String = waterLines(i)
             If lineText.Length = 0 Then Continue For
             DrawTextSegment_GPU(context, lineText, Font, 水印颜色, textLeft,
-                textTop + i * _scaledLineHeight, textWidth, _scaledLineHeight, False)
+                textTop + i * _scaledLineHeight, textWidth, _scaledLineHeight, False, measureAdvance:=False)
         Next
     End Sub
 
@@ -1340,12 +1396,31 @@ Public Class ModernTextBox
     End Sub
 
     Private Sub DrawCaret_GPU(context As D3D_PaintContext, textLeft As Integer, textTop As Integer)
+        Dim bounds = GetCaretBounds(textLeft, textTop)
+        If Not bounds.IsEmpty Then context.FillRectangle(bounds, 光标颜色)
+    End Sub
+
+    Private Function CaretDamage() As Rectangle
+        Dim bi = ScaledBorderWidth()
+        Dim pad = EffectivePadding()
+        Dim gutter = LineNumberGutterWidth()
+        Dim left = If(gutter > 0, bi + gutter + pad.Left, Math.Max(pad.Left, bi))
+        Dim bounds = GetCaretBounds(left, Math.Max(pad.Top, bi))
+        If bounds.IsEmpty Then Return Rectangle.Empty
+        Dim dirty = Rectangle.FromLTRB(CInt(Math.Floor(bounds.Left)), CInt(Math.Floor(bounds.Top)),
+                                        CInt(Math.Ceiling(bounds.Right)), CInt(Math.Ceiling(bounds.Bottom)))
+        dirty.Inflate(2, 2)
+        Return Rectangle.Intersect(ClientRectangle, dirty)
+    End Function
+
+    Private Function GetCaretBounds(textLeft As Integer, textTop As Integer) As RectangleF
+        If _visualLines.Count = 0 OrElse _scaledLineHeight <= 2 Then Return RectangleF.Empty
         Dim vi As Integer = GetVisualLineIndex(_caretLine, _caretCol)
         Dim viewH As Integer = TextViewportHeight()
         Dim caretTop As Integer = vi * _scaledLineHeight
         Dim caretBottom As Integer = caretTop + _scaledLineHeight
         If 启用多行 AndAlso (caretBottom < _scrollPixelOffset OrElse caretTop > _scrollPixelOffset + viewH) Then
-            Return
+            Return RectangleF.Empty
         End If
 
         Dim vl = _visualLines(vi)
@@ -1364,8 +1439,8 @@ Public Class ModernTextBox
         End If
         Dim caretH As Integer = _scaledLineHeight - 2
         Dim caretY As Single = lineY + (_scaledLineHeight - caretH) / 2.0F
-        context.FillRectangle(New RectangleF(cx, caretY, _scaledCaretWidth, caretH), 光标颜色)
-    End Sub
+        Return New RectangleF(cx, caretY, _scaledCaretWidth, caretH)
+    End Function
 
     Private Sub DrawLineRuns_GPU(context As D3D_PaintContext, lineIndex As Integer, vlStartCol As Integer,
                                  vlLength As Integer, x As Single, lineY As Single)
@@ -1377,11 +1452,22 @@ Public Class ModernTextBox
         If runs Is Nothing OrElse runs.Count = 0 Then
             If Not hasLinks Then
                 Dim text = GetDisplayText(lineStr.Substring(vlStartCol, vlLength))
-                DrawTextSegment_GPU(context, text, Font, ForeColor, x, lineY, Short.MaxValue, _scaledLineHeight, False)
+                DrawTextSegment_GPU(context, text, Font, ForeColor, x, lineY, Short.MaxValue, _scaledLineHeight, False, measureAdvance:=False)
             Else
                 DrawSegmentsWithLinks_GPU(context, lineStr, vlStartCol, vlEnd, x, lineY, ForeColor, Font, links)
             End If
             Return
+        End If
+
+        If Not hasLinks AndAlso Not context.UseLinearColors Then
+            Dim row = GetRichRow(lineIndex, vlStartCol, vlLength, lineStr, runs)
+            If row IsNot Nothing Then
+                Using context.PushClip(New RectangleF(x, lineY, row.Width, _scaledLineHeight))
+                    _movingTextCache.DrawRichRow(context, row, x, lineY,
+                        Sub(upload) UploadRichScrollRow(row, lineIndex, vlStartCol, vlLength, lineStr, runs, True, upload))
+                End Using
+                Return
+            End If
         End If
 
         Dim drawX = x
@@ -1400,6 +1486,52 @@ Public Class ModernTextBox
             End If
         Next
     End Sub
+
+    Private Structure RichRowEntry
+        Friend Text As String
+        Friend Runs As List(Of TextRun)
+        Friend ForeColor As Color
+        Friend Row As D3D_RichTextRow
+    End Structure
+
+    Private Sub ClearRichRows()
+        _richRows.Clear()
+        _richRowOrder.Clear()
+    End Sub
+
+    Private Function GetRichRow(line As Integer, start As Integer, length As Integer, text As String, runs As List(Of TextRun)) As D3D_RichTextRow
+        If runs.Count < 3 OrElse _scaledLineHeight > 128 OrElse length > 512 Then Return Nothing
+        Dim key = (line, start, length)
+        Dim cached As RichRowEntry = Nothing
+        Dim existing = _richRows.TryGetValue(key, cached)
+        If existing AndAlso cached.Text Is text AndAlso cached.Runs Is runs AndAlso cached.ForeColor = ForeColor Then Return cached.Row
+
+        Dim row As New D3D_RichTextRow(_scaledLineHeight, DpiScale())
+        For Each run In runs
+            Dim first = Math.Max(start, run.StartCol)
+            Dim last = Math.Min(start + length, run.StartCol + run.Length)
+            If first >= last Then Continue For
+            Dim segment = GetDisplayText(text.Substring(first, last - first))
+            Dim useFont = If(run.RunFont, Font)
+            Dim color = If(run.ForeColor = Drawing.Color.Empty, ForeColor, run.ForeColor)
+            ' Mixed metrics keep their existing DirectWrite drawing path.
+            If Not Equals(useFont, Font) Then
+                row = Nothing
+                Exit For
+            End If
+            row.Add(segment, useFont, color, MeasureSegmentWidth(segment, useFont, usePreparedRichWidth:=True))
+            If row.Width > D3D_RichTextRow.MaxWidth Then
+                row = Nothing
+                Exit For
+            End If
+        Next
+        If Not existing Then
+            If _richRows.Count >= 1024 Then _richRows.Remove(_richRowOrder.Dequeue())
+            _richRowOrder.Enqueue(key)
+        End If
+        _richRows(key) = New RichRowEntry With {.Text = text, .Runs = runs, .ForeColor = ForeColor, .Row = row}
+        Return row
+    End Function
 
     Private Function DrawSegmentsWithLinks_GPU(context As D3D_PaintContext, lineStr As String, startCol As Integer, endCol As Integer,
                                                x As Single, lineY As Single, baseFore As Color, baseFont As Font,
@@ -1433,14 +1565,19 @@ Public Class ModernTextBox
     End Function
 
     Private Function DrawTextSegment_GPU(context As D3D_PaintContext, text As String, font As Font, foreColor As Color,
-                                         x As Single, y As Single, width As Single, height As Single, underline As Boolean) As Single
+                                         x As Single, y As Single, width As Single, height As Single, underline As Boolean,
+                                         Optional measureAdvance As Boolean = True, Optional lineNumber As Boolean = False) As Single
         If String.IsNullOrEmpty(text) OrElse foreColor.A = 0 OrElse font Is Nothing Then Return 0.0F
-        Dim measuredWidth As Single = MeasureTextWidthDirectWrite(text, font, Nothing)
+        Dim measuredWidth As Single = If(measureAdvance OrElse underline, MeasureSegmentWidth(text, font), 0.0F)
         Dim layoutWidth As Single = Math.Max(1.0F, width)
         Dim layoutHeight As Single = Math.Max(1.0F, height)
-        context.DrawText(text, font, foreColor, New RectangleF(x, y, layoutWidth, layoutHeight),
-                         Vortice.DirectWrite.TextAlignment.Leading,
-                         Vortice.DirectWrite.ParagraphAlignment.Center)
+        Dim prepared As Func(Of Action(Of Byte(), Rectangle), Boolean) = Nothing
+        If lineNumber Then
+            If preparedLineNumbers.Count > 0 Then prepared = Function(upload) TryUploadPreparedLineNumber(text, layoutWidth, upload)
+        ElseIf preparedScrollRows.Count > 0 Then
+            prepared = Function(upload) TryUploadPreparedScrollRow(text, font, New SizeF(layoutWidth, layoutHeight), upload)
+        End If
+        _movingTextCache.Draw(context, text, font, foreColor, New RectangleF(x, y, layoutWidth, layoutHeight), _textFormats, prepared)
 
         If underline AndAlso measuredWidth > 0.0F Then
             Dim brush = context.Compositor.BrushCache.GetSolidBrush(context.DeviceContext, foreColor, context.DeviceGeneration)
@@ -1480,6 +1617,24 @@ Public Class ModernTextBox
         fmt.ParagraphAlignment = Vortice.DirectWrite.ParagraphAlignment.Center
         D3D_TextMeasureHelper.ApplyUniformLineSpacing(fmt, useFont, s)
         Return fmt
+    End Function
+
+    Private Function MeasureSegmentWidth(text As String, font As Font, Optional usePreparedRichWidth As Boolean = False,
+                                         Optional usePreparedLineNumber As Boolean = False) As Single
+        If String.IsNullOrEmpty(text) Then Return 0.0F
+        Dim key = (text, font)
+        Dim width As Single
+        If _segmentWidthCache.TryGetValue(key, width) Then Return width
+        Dim number As PreparedScrollMask = Nothing
+        If usePreparedLineNumber AndAlso TryGetPreparedLineNumber(text, number) Then
+            width = number.Width
+            PreparedLineNumberWidthHits += 1
+        ElseIf Not usePreparedRichWidth OrElse Not TryGetPreparedRichWidth(text, font, width) Then
+            width = MeasureTextWidthDirectWrite(text, font, _textFormats)
+        End If
+        If _segmentWidthCache.Count >= 4096 Then _segmentWidthCache.Clear()
+        _segmentWidthCache.Add(key, width)
+        Return width
     End Function
 
     Private Function MeasureTextWidthDirectWrite(text As String, font As Font,
@@ -1572,8 +1727,25 @@ Public Class ModernTextBox
 #Region "键盘导航 (OnKeyDown)"
     Protected Overrides Sub OnKeyDown(e As KeyEventArgs)
         MyBase.OnKeyDown(e)
+        If e.Handled OrElse e.SuppressKeyPress Then Return
         Dim shift As Boolean = e.Shift
         Dim ctrl As Boolean = e.Control
+        If e.KeyCode = Keys.Delete Then
+            If Not 启用只读模式 Then HandleDelete()
+            e.Handled = True
+            ResetCaretBlink()
+            Return
+        End If
+        Select Case e.KeyCode
+            Case Keys.Up, Keys.Down, Keys.PageUp, Keys.PageDown
+                If Not 启用多行 Then Return
+            Case Keys.Left, Keys.Right, Keys.Home, Keys.End
+            Case Else
+                Return
+        End Select
+        Dim oldView As New PointF(_scrollXOffset, _scrollPixelOffset)
+        Dim oldCaret = If(_caretVisible, CaretDamage(), Rectangle.Empty)
+        Dim oldSelection = _hasSelection
         Select Case e.KeyCode
             Case Keys.Left
                 If ctrl Then MoveCaretWordLeft(shift) Else MoveCaret(-1, 0, shift)
@@ -1591,15 +1763,19 @@ Public Class ModernTextBox
             Case Keys.End
                 MoveCaretEnd(shift, ctrl)
                 e.Handled = True
-            Case Keys.Delete
-                If Not 启用只读模式 Then HandleDelete()
-                e.Handled = True
             Case Keys.PageUp
                 If 启用多行 Then MoveCaret(0, -VisibleLineCount(), shift) : e.Handled = True
             Case Keys.PageDown
                 If 启用多行 Then MoveCaret(0, VisibleLineCount(), shift) : e.Handled = True
         End Select
-        If e.Handled Then ResetCaretBlink()
+        ResetCaretBlink(requestFrame:=False)
+        If _imeComposing Then UpdateImeWindow()
+        If oldView.X <> _scrollXOffset OrElse oldView.Y <> _scrollPixelOffset OrElse oldSelection OrElse _hasSelection Then
+            RequestInputFrame(ClientRectangle)
+        Else
+            Dim newCaret = CaretDamage()
+            RequestInputFrame(If(oldCaret.IsEmpty, newCaret, If(newCaret.IsEmpty, oldCaret, Rectangle.Union(oldCaret, newCaret))))
+        End If
     End Sub
     Protected Overrides Function IsInputKey(keyData As Keys) As Boolean
         Select Case keyData And Keys.KeyCode
@@ -1623,13 +1799,19 @@ Public Class ModernTextBox
             If _scrollBarVisible Then
                 StopScrollAnimation()
                 _scrollTargetPixelOffset = _scrollPixelOffset
-                If _scrollBar.BeginDrag(e.Location, CInt(Math.Round(_scrollPixelOffset))) Then Return
+                If _scrollBar.BeginDrag(e.Location, CInt(Math.Round(_scrollPixelOffset))) Then
+                    _thumbFrameClock.Reset()
+                    _thumbFrameDeadline = 0
+                    _thumbTargetOffset = CInt(Math.Round(_scrollPixelOffset))
+                    Capture = True
+                    RequestInputFrame(_scrollBar.TrackRect)
+                    Return
+                End If
                 Dim newOff As Integer = _scrollBar.TrackClick(e.Location, CInt(Math.Round(_scrollPixelOffset)),
                     TotalContentPixelHeight(), TextViewportHeight())
                 If newOff <> CInt(Math.Round(_scrollPixelOffset)) Then
-                    SetScrollPixelOffset(newOff)
-                    UpdateScrollBar()
-                    请求GPU渲染()
+                    SetScrollPixelOffset(newOff, requestFrame:=False)
+                    RequestInputFrame(滚动动画失效区域())
                     Return
                 End If
             End If
@@ -1648,8 +1830,7 @@ Public Class ModernTextBox
     Protected Overrides Sub OnMouseMove(e As MouseEventArgs)
         MyBase.OnMouseMove(e)
         If _scrollBar.IsDragging Then
-            SetScrollPixelOffset(_scrollBar.DragMove(e.Y, TotalContentPixelHeight(), TextViewportHeight()))
-            请求GPU渲染()
+            UpdateThumbDrag(e.Y)
             Return
         End If
         If _scrollBarVisible Then
@@ -1680,6 +1861,11 @@ Public Class ModernTextBox
     End Sub
     Protected Overrides Sub OnMouseUp(e As MouseEventArgs)
         MyBase.OnMouseUp(e)
+        If e.Button = MouseButtons.Left AndAlso _scrollBar.IsDragging Then
+            _thumbTargetOffset = _scrollBar.DragMove(e.Y, TotalContentPixelHeight(), TextViewportHeight())
+            EndThumbDrag()
+            Return
+        End If
         If e.Button = MouseButtons.Left AndAlso Not _hasSelection AndAlso _mouseDownLinkText IsNot Nothing Then
             Dim upPos As Point = HitTest(e.X, e.Y)
             Dim upLink As String = FindLinkAtPosition(upPos.Y, upPos.X)
@@ -1692,15 +1878,63 @@ Public Class ModernTextBox
         _scrollBar.EndDrag()
         _autoScrollTimer.Stop()
     End Sub
+
+    Protected Overrides Sub OnMouseCaptureChanged(e As EventArgs)
+        MyBase.OnMouseCaptureChanged(e)
+        If Not Capture AndAlso _scrollBar IsNot Nothing AndAlso _scrollBar.IsDragging Then EndThumbDrag()
+    End Sub
+
+    Private Sub UpdateThumbDrag(y As Integer)
+        _thumbTargetOffset = _scrollBar.DragMove(y, TotalContentPixelHeight(), TextViewportHeight())
+        If _thumbTargetOffset = _scrollPixelOffset Then Return
+        If _thumbFrameHelper.IsFrameLoopRunning Then Return
+        Dim now = Stopwatch.GetTimestamp()
+        If now >= _thumbFrameDeadline Then
+            ApplyThumbOffset()
+            _thumbFrameDeadline = _thumbFrameClock.NextDeadline(Me, now, 0)
+        Else
+            _thumbFrameHelper.SetFrameLoopNotBefore(_thumbFrameDeadline)
+            _thumbFrameHelper.StartFrameLoop(AddressOf ThumbFrameTick)
+        End If
+    End Sub
+
+    Private Sub ThumbFrameTick(sender As Object, e As EventArgs)
+        _thumbFrameHelper.StopFrameLoop()
+        If Not _scrollBar.IsDragging Then Return
+        ApplyThumbOffset()
+        _thumbFrameDeadline = _thumbFrameClock.NextDeadline(Me, Stopwatch.GetTimestamp(), 0)
+    End Sub
+
+    Private Sub ApplyThumbOffset()
+        If _thumbTargetOffset = _scrollPixelOffset Then Return
+        SetScrollPixelOffset(_thumbTargetOffset, requestFrame:=False)
+        RequestInputFrame(滚动动画失效区域())
+    End Sub
+
+    Private Sub EndThumbDrag()
+        _thumbFrameHelper.StopFrameLoop()
+        ApplyThumbOffset()
+        _scrollBar.EndDrag()
+        If Capture Then Capture = False
+        RequestInputFrame(_scrollBar.TrackRect)
+    End Sub
     Protected Overrides Sub OnMouseWheel(e As MouseEventArgs)
+        If D3D_FrameTimeline.Log.IsEnabled() AndAlso IsHandleCreated Then
+            D3D_FrameTimeline.Log.ScrollInput(Handle.ToInt64(), e.Delta, Stopwatch.GetTimestamp())
+        End If
         MyBase.OnMouseWheel(e)
-        If Not 启用多行 Then Return
+        If Not 启用多行 OrElse _scrollBar.IsDragging OrElse e.Delta = 0 Then Return
         Dim maxOffset As Integer = MaxScrollPixelOffset()
         If maxOffset <= 0 Then Return
         Dim wheelLines As Integer = Math.Max(1, SystemInformation.MouseWheelScrollLines)
         Dim scrollAmount As Single = Math.Max(1.0F, wheelLines * _scaledLineHeight / 3.0F)
         Dim deltaPixels As Single = -CSng(e.Delta) / 120.0F * scrollAmount
-        SetScrollPixelOffset(_scrollTargetPixelOffset + deltaPixels, _allowSmoothScroll)
+        Dim target = _scrollTargetPixelOffset
+        ' A reversed wheel gesture should not spend the next frames chasing old input.
+        If _scrollAnimationRunning AndAlso (target - _scrollPixelOffset) * deltaPixels < 0 Then target = _scrollPixelOffset
+        Dim oldOffset = _scrollPixelOffset
+        SetScrollPixelOffset(target + deltaPixels, _allowSmoothScroll, requestFrame:=False)
+        If Not _scrollAnimationRunning AndAlso oldOffset <> _scrollPixelOffset Then RequestInputFrame(滚动动画失效区域())
     End Sub
     Protected Overrides Sub OnMouseDoubleClick(e As MouseEventArgs)
         MyBase.OnMouseDoubleClick(e)
@@ -1749,6 +1983,10 @@ Public Class ModernTextBox
         Return D3D_TextMeasureHelper.FindColFromX_D2D(GetDisplayText(lineStr), x, Font, DpiScale(), GetTextFormatCacheForMeasure())
     End Function
     Private Sub UpdateCursorForLink(x As Integer, y As Integer)
+        If Not 启用链接识别 Then
+            If Cursor IsNot Cursors.IBeam Then Cursor = Cursors.IBeam
+            Return
+        End If
         Dim hitPos As Point = HitTest(x, y)
         Cursor = If(FindLinkAtPosition(hitPos.Y, hitPos.X) IsNot Nothing, Cursors.Hand, Cursors.IBeam)
     End Sub
@@ -1765,8 +2003,7 @@ Public Class ModernTextBox
                 _caretLine = maxL : _caretCol = maxC
             End If
             ClearSelection()
-            EnsureCaretVisible()
-            请求GPU渲染()
+            EnsureCaretVisible(requestScrollFrame:=False)
             Return
         End If
         If Not extend Then
@@ -1807,8 +2044,7 @@ Public Class ModernTextBox
             End If
         End If
         UpdateSelectionFromAnchor(extend)
-        EnsureCaretVisible()
-        请求GPU渲染()
+        EnsureCaretVisible(requestScrollFrame:=False)
     End Sub
     Private Sub MoveCaretHome(extend As Boolean, ctrl As Boolean)
         If Not extend Then
@@ -1818,8 +2054,7 @@ Public Class ModernTextBox
         If ctrl Then _caretLine = 0
         _caretCol = 0
         UpdateSelectionFromAnchor(extend)
-        EnsureCaretVisible()
-        请求GPU渲染()
+        EnsureCaretVisible(requestScrollFrame:=False)
     End Sub
     Private Sub MoveCaretEnd(extend As Boolean, ctrl As Boolean)
         If Not extend Then
@@ -1829,8 +2064,7 @@ Public Class ModernTextBox
         If ctrl Then _caretLine = _lines.Count - 1
         _caretCol = _lines(_caretLine).Length
         UpdateSelectionFromAnchor(extend)
-        EnsureCaretVisible()
-        请求GPU渲染()
+        EnsureCaretVisible(requestScrollFrame:=False)
     End Sub
     Private Sub MoveCaretWordLeft(extend As Boolean)
         If Not extend Then
@@ -1854,8 +2088,7 @@ Public Class ModernTextBox
             _caretCol = c
         End If
         UpdateSelectionFromAnchor(extend)
-        EnsureCaretVisible()
-        请求GPU渲染()
+        EnsureCaretVisible(requestScrollFrame:=False)
     End Sub
     Private Sub MoveCaretWordRight(extend As Boolean)
         If Not extend Then
@@ -1879,8 +2112,7 @@ Public Class ModernTextBox
             _caretCol = c
         End If
         UpdateSelectionFromAnchor(extend)
-        EnsureCaretVisible()
-        请求GPU渲染()
+        EnsureCaretVisible(requestScrollFrame:=False)
     End Sub
     Private Sub UpdateSelectionFromAnchor(extend As Boolean)
         If extend Then
@@ -1889,7 +2121,7 @@ Public Class ModernTextBox
             ClearSelection()
         End If
     End Sub
-    Private Sub EnsureCaretVisible()
+    Private Sub EnsureCaretVisible(Optional requestScrollFrame As Boolean = True)
         ' 垂直方向
         If 启用多行 Then
             Dim vi As Integer = GetVisualLineIndex(_caretLine, _caretCol)
@@ -1897,9 +2129,9 @@ Public Class ModernTextBox
             Dim caretTop As Single = vi * _scaledLineHeight
             Dim caretBottom As Single = caretTop + _scaledLineHeight
             If caretTop < _scrollPixelOffset Then
-                SetScrollPixelOffset(caretTop)
+                SetScrollPixelOffset(caretTop, requestFrame:=requestScrollFrame)
             ElseIf caretBottom > _scrollPixelOffset + viewH Then
-                SetScrollPixelOffset(caretBottom - viewH)
+                SetScrollPixelOffset(caretBottom - viewH, requestFrame:=requestScrollFrame)
             End If
         End If
         UpdateScrollBar()
@@ -2259,21 +2491,47 @@ Public Class ModernTextBox
         Dim smooth As Single = ScrollSmoothCoefficient()
         Return Math.Max(smooth + 4.0F, smooth * 1.3F)
     End Function
-    Private Sub SetScrollPixelOffset(value As Single, Optional animate As Boolean = False)
+    Private Sub SetScrollPixelOffset(value As Single, Optional animate As Boolean = False, Optional requestFrame As Boolean = True)
         animate = animate AndAlso _allowSmoothScroll
         If animate Then
-            _scrollTargetPixelOffset = ClampScrollTargetOffset(value)
+            Dim nextTarget = ClampScrollTargetOffset(value)
+            If _scrollAnimationRunning AndAlso scrollPreparationLifetime IsNot Nothing AndAlso
+               Math.Sign(nextTarget - _scrollPixelOffset) <> Math.Sign(_scrollTargetPixelOffset - _scrollPixelOffset) Then
+                ClearScrollPreparation()
+            End If
+            _scrollTargetPixelOffset = nextTarget
             If Not IsHandleCreated OrElse _scrollAnimationHelper.Duration <= 0 Then
                 StopScrollAnimation()
                 _scrollPixelOffset = ClampScrollOffset(_scrollTargetPixelOffset)
                 _scrollTargetPixelOffset = _scrollPixelOffset
             Else
                 If Not _scrollAnimationRunning Then
+                    If ClampScrollOffset(_scrollTargetPixelOffset) = _scrollPixelOffset Then
+                        _scrollTargetPixelOffset = _scrollPixelOffset
+                        Return
+                    End If
                     _scrollAnimationRunning = True
-                    _scrollAnimationLastTicks = Stopwatch.GetTimestamp()
                     _scrollAnimationLastPaintOffset = _scrollPixelOffset
-                    _scrollAnimationHelper.StartFrameLoop(AddressOf ScrollAnimationTick)
+                    Dim traceOnset = D3D_FrameTimeline.Log.IsEnabled()
+                    Dim traceHandle = If(traceOnset, Handle.ToInt64(), 0L)
+                    Dim now = Stopwatch.GetTimestamp()
+                    If traceOnset Then D3D_FrameTimeline.Log.ScrollOnsetPhase(traceHandle, 0, now)
+                    Dim due = _scrollFrameClock.NextDeadline(Me, now, _scrollAnimationHelper.FPS)
+                    If traceOnset Then D3D_FrameTimeline.Log.ScrollOnsetPhase(traceHandle, 1, Stopwatch.GetTimestamp())
+                    ' Sample the first visible frame now, with a half-refresh lead, not a near-zero timer tick.
+                    AdvanceScrollAnimation(now, _scrollFrameClock.StartupLeadSeconds())
+                    If traceOnset Then D3D_FrameTimeline.Log.ScrollOnsetPhase(traceHandle, 2, Stopwatch.GetTimestamp())
+                    If _scrollAnimationRunning Then
+                        _scrollAnimationHelper.SetFrameLoopNotBefore(due)
+                        _scrollAnimationHelper.StartFrameLoop(AddressOf ScrollAnimationTick)
+                    End If
+                    If traceOnset Then D3D_FrameTimeline.Log.ScrollOnsetPhase(traceHandle, 3, Stopwatch.GetTimestamp())
+                    If _scrollAnimationFrameNeedsInvalidate Then RequestInputFrame(滚动动画失效区域())
+                    If traceOnset Then D3D_FrameTimeline.Log.ScrollOnsetPhase(traceHandle, 4, Stopwatch.GetTimestamp())
+                ElseIf _scrollAnimationHelper.FPS = 0 OrElse _scrollAnimationHelper.FPS >= 60 Then
+                    _scrollAnimationHelper.SetFrameLoopNotBefore(_scrollFrameClock.BringForwardForInput(Stopwatch.GetTimestamp(), _scrollAnimationLastTicks))
                 End If
+                Return
             End If
         Else
             StopScrollAnimation()
@@ -2283,7 +2541,7 @@ Public Class ModernTextBox
 
         SyncScrollLineOffset()
         UpdateScrollBar()
-        请求GPU渲染()
+        If requestFrame Then 请求GPU渲染()
     End Sub
     Private Sub ClampScrollPixelOffsets()
         Dim maxOffset As Single = MaxScrollPixelOffset()
@@ -2295,7 +2553,9 @@ Public Class ModernTextBox
         If _scrollAnimationRunning Then
             _scrollAnimationRunning = False
             _scrollAnimationHelper.StopFrameLoop()
+            ClearScrollPreparation()
         End If
+        _scrollFrameClock.Reset()
         _scrollAnimationLastTicks = 0
         _scrollAnimationLastPaintOffset = Single.NaN
     End Sub
@@ -2308,14 +2568,39 @@ Public Class ModernTextBox
     End Sub
     Private Sub ScrollAnimationTick(sender As Object, e As EventArgs)
         Dim nowTicks As Long = Stopwatch.GetTimestamp()
-        Dim dt As Single
-        If _scrollAnimationLastTicks = 0 Then
-            dt = 1.0F / Math.Max(1, If(_scrollAnimationHelper.FPS > 0, _scrollAnimationHelper.FPS, 60))
-        Else
-            dt = CSng((nowTicks - _scrollAnimationLastTicks) / Stopwatch.Frequency)
+        Dim elapsed = nowTicks - _scrollAnimationLastTicks
+        Dim stepTicks = _scrollFrameClock.ScrollStepTicks(elapsed, _scrollAnimationHelper.FPS)
+        If D3D_FrameTimeline.Log.IsEnabled() AndAlso IsHandleCreated Then
+            Dim hwnd = Handle.ToInt64()
+            If stepTicks < elapsed Then
+                D3D_FrameTimeline.Log.ScrollRecoveryStep(hwnd, stepTicks, nowTicks)
+            End If
+            Dim deadline = _scrollAnimationHelper.FrameLoopDeadline
+            If deadline > 0 Then
+                D3D_FrameTimeline.Log.ScrollDeadlineReached(hwnd, deadline, nowTicks)
+                Dim dispatch = D3D_AnimationHelper.GetFrameDispatchTiming()
+                If dispatch.HandoffQpc > 0 Then
+                    D3D_FrameTimeline.Log.ScrollTimerHandoff(hwnd, dispatch.HandoffQpc, nowTicks)
+                    D3D_FrameTimeline.Log.ScrollTimerUiEntry(hwnd, dispatch.UiEntryQpc, nowTicks)
+                    D3D_FrameTimeline.Log.ScrollTimerDriverDeadline(hwnd, dispatch.DriverDeadlineQpc, nowTicks)
+                    If dispatch.PreviousReturnQpc > 0 Then
+                        D3D_FrameTimeline.Log.ScrollPreviousTimerReturn(hwnd, dispatch.PreviousReturnQpc, nowTicks)
+                        D3D_FrameTimeline.Log.ScrollPreviousTimerUiExit(hwnd, dispatch.PreviousUiExitQpc, nowTicks)
+                    End If
+                End If
+            End If
         End If
+        AdvanceScrollAnimation(nowTicks, CSng(stepTicks / Stopwatch.Frequency))
+        If _scrollAnimationRunning Then
+            _scrollAnimationHelper.SetFrameLoopNotBefore(_scrollFrameClock.NextDeadline(Me, nowTicks, _scrollAnimationHelper.FPS))
+            _scrollPrefetchSample = nowTicks
+            D3D_AnimationHelper.QueueAfterFrame(_prepareScrollAfterFrame)
+        End If
+        If _scrollAnimationFrameNeedsInvalidate Then RequestInputFrame(滚动动画失效区域())
+    End Sub
+
+    Private Sub AdvanceScrollAnimation(nowTicks As Long, dt As Single)
         If dt < 0.001F Then dt = 0.001F
-        If dt > 0.05F Then dt = 0.05F
         _scrollAnimationLastTicks = nowTicks
 
         Dim maxOffset As Single = MaxScrollPixelOffset()
@@ -2328,32 +2613,29 @@ Public Class ModernTextBox
             coef = ScrollReboundCoefficient()
         End If
 
-        Dim diff As Single = _scrollTargetPixelOffset - _scrollPixelOffset
-        Dim alpha As Single = 1.0F - CSng(Math.Exp(-coef * dt))
-        _scrollPixelOffset += diff * alpha
-
-        Dim stopAfterThisTick As Boolean = Math.Abs(diff) < ScrollStopThreshold
-        If stopAfterThisTick Then
-            _scrollPixelOffset = _scrollTargetPixelOffset
-        End If
-        ClampScrollPixelOffsets()
+        Dim stopAfterThisTick As Boolean
+        _scrollPixelOffset = IntegrateScrollOffset(_scrollPixelOffset, _scrollTargetPixelOffset, coef, dt, stopAfterThisTick)
+        _scrollPixelOffset = Math.Max(0.0F, Math.Min(maxOffset, _scrollPixelOffset))
         SyncScrollLineOffset()
         _scrollAnimationFrameNeedsInvalidate = 应重绘滚动动画帧(stopAfterThisTick)
+        If D3D_FrameTimeline.Log.IsEnabled() AndAlso IsHandleCreated Then
+            Dim offset = CLng(_scrollPixelOffset * 1024.0R)
+            If _scrollAnimationFrameNeedsInvalidate Then
+                D3D_FrameTimeline.Log.ScrollSample(Handle.ToInt64(), offset, nowTicks)
+            Else
+                D3D_FrameTimeline.Log.ScrollSampleSuppressed(Handle.ToInt64(), offset, nowTicks)
+            End If
+        End If
         If stopAfterThisTick Then StopScrollAnimation()
     End Sub
-    Private Sub 滚动动画脏区(helper As D3D_AnimationHelper, owner As Control, sink As D3D_AnimationHelper.InvalidateRegionSink)
-        If _scrollAnimationFrameNeedsInvalidate Then
-            Dim dirty = 滚动动画失效区域()
-            If dirty.Width > 0 AndAlso dirty.Height > 0 Then
-                sink.Add(dirty)
-            Else
-                sink.InvalidateAll()
-            End If
-        Else
-            sink.SuppressInvalidate()
-        End If
-    End Sub
 
+    Friend Shared Function IntegrateScrollOffset(offset As Single, target As Single, coefficient As Single, dt As Single,
+                                                 ByRef settled As Boolean) As Single
+        Dim remaining = (target - offset) * CSng(Math.Exp(-coefficient * dt))
+        ' Finish on this frame instead of suppressing several samples and painting a tiny last move later.
+        settled = Math.Abs(remaining) <= ScrollSettleThreshold
+        Return If(settled, target, target - remaining)
+    End Function
     Private Function 滚动动画失效区域() As Rectangle
         Dim bi As Integer = ScaledBorderWidth()
         Dim pad As Padding = EffectivePadding()
@@ -2365,6 +2647,7 @@ Public Class ModernTextBox
         Dim left As Integer = If(gutterW > 0, bi, Math.Max(pad.Left, bi))
         Dim right As Integer = If(_scrollBarVisible, ClientRectangle.Width, TextAreaRight())
         Dim dirty As New Rectangle(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top))
+        If _scrollBarVisible AndAlso Not _scrollBar.TrackRect.IsEmpty Then dirty = Rectangle.Union(dirty, _scrollBar.TrackRect)
         dirty.Inflate(2, 2)
         Return Rectangle.Intersect(ClientRectangle, dirty)
     End Function
@@ -2473,6 +2756,8 @@ Public Class ModernTextBox
         _measureVersion += 1
         _lineWidthCache.Clear()
         _textWidthCache.Clear()
+        _segmentWidthCache.Clear()
+        ClearRichRows()
     End Sub
     Private Sub InvalidateLineMeasureCache(lineIndex As Integer)
         If _lineWidthCache.Count = 0 Then Return
@@ -2573,7 +2858,7 @@ Public Class ModernTextBox
     End Function
 
     Private Function GetTextFormatCacheForMeasure() As D3D_D2DInterop.TextFormatCache
-        Return Nothing
+        Return _textFormats
     End Function
     Private Sub InvalidateLineNumberGutterCache()
         _lineNumberGutterWidthCache = -1
@@ -2583,6 +2868,7 @@ Public Class ModernTextBox
 
 #Region "视觉行"
     Private Sub RebuildVisualLines()
+        ClearScrollPreparation()
         _visualLines.Clear()
         _visualLineStarts.Clear()
         Dim areaW As Integer = If(IsHandleCreated, TextAreaWidth(), 0)
@@ -3010,14 +3296,14 @@ Public Class ModernTextBox
         OnTextChanged(EventArgs.Empty)
         RaiseEvent TextChanged(Me, EventArgs.Empty)
     End Sub
-    Private Sub ResetCaretBlink()
+    Private Sub ResetCaretBlink(Optional requestFrame As Boolean = True)
         _caretVisible = True
         _caretBlinkTimer.Stop()
         ' 只在聚焦时重启闪烁，否则保持停止状态。
         If Me.Focused Then
             _caretBlinkTimer.Start()
         End If
-        请求GPU渲染()
+        If requestFrame Then 请求GPU渲染()
     End Sub
     Private Sub SetValue(Of T)(ByRef field As T, value As T)
         If Not EqualityComparer(Of T).Default.Equals(field, value) Then

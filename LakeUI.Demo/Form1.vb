@@ -1,7 +1,19 @@
 Public Class Form1
+    <Runtime.InteropServices.DllImport("user32.dll", CharSet:=Runtime.InteropServices.CharSet.Unicode)>
+    Private Shared Function SendMessage(hwnd As IntPtr, message As UInteger, wParam As IntPtr, lParam As IntPtr) As IntPtr
+    End Function
 
     Private Async Sub Form1_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         Dim args = Environment.GetCommandLineArgs()
+        Dim smokeScroll = args.Contains("--frame-timeline-smoke", StringComparer.OrdinalIgnoreCase)
+        Dim scrollProbe = smokeScroll OrElse args.Contains("--scroll-probe", StringComparer.OrdinalIgnoreCase)
+        If smokeScroll Then
+            If Not args.Any(Function(arg) arg.StartsWith("--frame-timeline=", StringComparison.OrdinalIgnoreCase)) Then
+                Throw New ArgumentException("The timeline smoke test requires --frame-timeline=<new path>.")
+            End If
+            StartPosition = FormStartPosition.Manual
+            Location = New Point(-32000, -32000)
+        End If
         Dim requested = args.FirstOrDefault(Function(arg) arg.StartsWith("--render-backend=", StringComparison.OrdinalIgnoreCase))
         If requested IsNot Nothing Then
             Dim backend As RenderBackend
@@ -15,6 +27,16 @@ Public Class Form1
         End If
         Using D3D_PaintBridge.BeginRenderUpdate(Me)
             LakeUI.GlobalOptions.GlobalTextQuality = LakeUI.GlobalOptions.TextQualityMode.Outline
+            Dim borderMode = args.FirstOrDefault(Function(arg) arg.StartsWith("--chrome-border=", StringComparison.OrdinalIgnoreCase))
+            If borderMode IsNot Nothing Then
+                Select Case borderMode.ToLowerInvariant()
+                    Case "--chrome-border=gpu", "--chrome-border=dwm"
+                        ThisIsYourWindow1.ShadowMode = ThisIsYourWindow.ShadowModeEnum.DWM
+                        ThisIsYourWindow1.UseSystemBorder = borderMode.Equals("--chrome-border=dwm", StringComparison.OrdinalIgnoreCase)
+                    Case Else
+                        Throw New ArgumentException(borderMode)
+                End Select
+            End If
             Me.ThisIsYourWindow1.Attach(Me)
 
             注册页面(1, Function() Form基本信息, Function(page) page.ModernPanel1)
@@ -59,8 +81,28 @@ Public Class Form1
             注册页面(41, Function() Form_EasyStatesPanel, Function(page) page.ModernPanel1)
             注册页面(42, Function() Form_LakeUINotifications, Function(page) page.ModernPanel1)
             注册页面(43, Function() Form_Ultra2DChart, Function(page) page.ModernPanel1)
-            Me.ModernTabListControl1.SelectedIndex = 1
+            Me.ModernTabListControl1.SelectedIndex = If(scrollProbe, 6, 1)
+            If scrollProbe Then Form_ModernTextBox.ConfigureScrollProbe()
         End Using
+        If smokeScroll Then BeginInvoke(New Action(Sub() StartScrollSmoke(Form_ModernTextBox.ModernTextBox2)))
+    End Sub
+
+    Private Sub StartScrollSmoke(box As ModernTextBox)
+        Dim steps = 0
+        Dim driver As New Timer With {.Interval = 75}
+        AddHandler FormClosed, Sub(sender, e) driver.Dispose()
+        AddHandler driver.Tick,
+            Sub(sender, e)
+                If steps = 12 Then
+                    driver.Stop()
+                    Close()
+                    Return
+                End If
+                SendMessage(box.Handle, &H20AUI, New IntPtr(CLng(&HFF88UI) << 16), IntPtr.Zero)
+                steps += 1
+                If steps = 12 Then driver.Interval = 400
+            End Sub
+        driver.Start()
     End Sub
 
     Private Sub Form1_FormClosing(sender As Object, e As FormClosingEventArgs) Handles Me.FormClosing

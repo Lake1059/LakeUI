@@ -4,6 +4,12 @@ Imports System.Numerics
 Partial Public Class ModernTextBox
     Implements ID3D12Renderable
 
+    Friend ReadOnly Property HasSmoothScrollMotion As Boolean
+        Get
+            Return _scrollAnimationRunning
+        End Get
+    End Property
+
     Public Overridable Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
         EnsureDpiCacheCurrent()
         Dim w As Integer = ClientRectangle.Width
@@ -121,34 +127,43 @@ Partial Public Class ModernTextBox
                 End If
             End If
 
-            Using context.PushClip(New RectangleF(gutterLeft, textTop, gutterW, textHeight))
-                Dim useNumFont As Font = If(_lineNumFont, Font)
-                Dim contentW As Integer = gutterW - _scaledLineNumPadL - _scaledLineNumPadR
-                Dim lastDrawnLogical As Integer = -1
-                For vi As Integer = startVi To endVi
-                    Dim vl = _visualLines(vi)
-                    Dim lineY As Single = textTop + (vi - startVi) * _scaledLineHeight - scrollRemainder
-                    If vl.LogicalLine <> lastDrawnLogical Then
-                        lastDrawnLogical = vl.LogicalLine
-                        Dim numStr As String = (vl.LogicalLine + 1).ToString()
-                        Dim numW As Integer = CInt(Math.Ceiling(MeasureTextWidthDirectWrite(numStr, useNumFont, Nothing)))
-                        Dim numX As Integer
-                        Select Case _lineNumAlign
-                            Case TextAlignMode.Left
-                                numX = gutterLeft + _scaledLineNumPadL
-                            Case TextAlignMode.Center
-                                numX = gutterLeft + _scaledLineNumPadL + (contentW - numW) \ 2
-                            Case Else
-                                numX = gutterLeft + _scaledLineNumPadL + contentW - numW
-                        End Select
-                        DrawTextSegment_DX12(context, numStr, useNumFont, _lineNumForeColor, numX, lineY, numW, _scaledLineHeight, False)
-                    End If
-                Next
-            End Using
+            Dim gutterClip As New Rectangle(gutterLeft, textTop, gutterW, textHeight)
+            Dim gutterDirty = TextPaintDamage(context.DirtyRectangle, gutterClip)
+            If Not gutterDirty.IsEmpty Then
+                Using context.PushClip(gutterClip)
+                    Dim useNumFont As Font = If(_lineNumFont, Font)
+                    Dim contentW As Integer = gutterW - _scaledLineNumPadL - _scaledLineNumPadR
+                    Dim range = TextPaintRows(gutterDirty, startVi, endVi, textTop - scrollRemainder)
+                    Dim lastDrawnLogical As Integer = If(range.First > startVi, _visualLines(range.First - 1).LogicalLine, -1)
+                    For vi As Integer = range.First To range.Last
+                        Dim vl = _visualLines(vi)
+                        Dim lineY As Single = textTop + (vi - startVi) * _scaledLineHeight - scrollRemainder
+                        If vl.LogicalLine <> lastDrawnLogical Then
+                            lastDrawnLogical = vl.LogicalLine
+                            Dim numStr As String = (vl.LogicalLine + 1).ToString()
+                            Dim numW As Integer = CInt(Math.Ceiling(MeasureSegmentWidth(numStr, useNumFont, usePreparedLineNumber:=True)))
+                            Dim numX As Integer
+                            Select Case _lineNumAlign
+                                Case TextAlignMode.Left
+                                    numX = gutterLeft + _scaledLineNumPadL
+                                Case TextAlignMode.Center
+                                    numX = gutterLeft + _scaledLineNumPadL + (contentW - numW) \ 2
+                                Case Else
+                                    numX = gutterLeft + _scaledLineNumPadL + contentW - numW
+                            End Select
+                            DrawTextSegment_DX12(context, numStr, useNumFont, _lineNumForeColor, numX, lineY, numW, _scaledLineHeight, False,
+                                                 measureAdvance:=False, lineNumber:=True)
+                        End If
+                    Next
+                End Using
+            End If
         End If
 
         If textWidth <= 0 OrElse textHeight <= 0 Then Return
-        Using context.PushClip(New RectangleF(textLeft, textTop, textWidth, textHeight))
+        Dim textClip As New Rectangle(textLeft, textTop, textWidth, textHeight)
+        Dim textDirty = TextPaintDamage(context.DirtyRectangle, textClip)
+        If textDirty.IsEmpty Then Return
+        Using context.PushClip(textClip)
             Dim isEmpty As Boolean = (_lines.Count = 1 AndAlso _lines(0).Length = 0)
             If isEmpty AndAlso Not String.IsNullOrEmpty(水印文本) Then
                 DrawWaterText_DX12(context, textLeft, textTop, textWidth, textHeight, singleLineY)
@@ -156,18 +171,28 @@ Partial Public Class ModernTextBox
 
             Dim wrapActive As Boolean = IsWordWrapActive()
             Dim minL As Integer = 0, minC As Integer = 0, maxL As Integer = 0, maxC As Integer = 0
-            If _hasSelection Then
+            Dim paintSelection As Boolean = _hasSelection AndAlso 选区背景色.A > 0
+            If paintSelection Then
                 GetOrderedSelection(minL, minC, maxL, maxC)
             End If
 
-            For vi As Integer = startVi To endVi
+            Dim range = TextPaintRows(textDirty, startVi, endVi, If(isSingleLine, singleLineY, textTop - scrollRemainder))
+            Dim scrollFraction As Single = scrollRemainder - MathF.Floor(scrollRemainder)
+            Dim fractionalSelection As Boolean = paintSelection AndAlso scrollFraction > 0
+            Dim scrollX As Integer = If(wrapActive, 0, _scrollXOffset)
+            If fractionalSelection AndAlso range.First <= range.Last Then
+                Dim firstY = textTop - CInt(Math.Ceiling(scrollRemainder)) + (range.First - startVi) * _scaledLineHeight
+                DrawFractionalSelection_DX12(context, range.First, range.Last, firstY, scrollFraction,
+                                             textLeft, textWidth, wrapActive, scrollX, minL, minC, maxL, maxC)
+            End If
+            For vi As Integer = range.First To range.Last
                 Dim vl = _visualLines(vi)
                 Dim lineY As Single = If(isSingleLine, singleLineY,
                     textTop + (vi - startVi) * _scaledLineHeight - scrollRemainder)
                 Dim alignOff As Integer = If(wrapActive, 0, GetAlignOffsetXForLine(vl.LogicalLine, textWidth))
-                Dim scrollX As Integer = If(wrapActive, 0, _scrollXOffset)
-                If _hasSelection Then
-                    DrawVisualLineSelection_DX12(context, vl, lineY, textLeft, alignOff, scrollX, minL, minC, maxL, maxC)
+                If paintSelection AndAlso Not fractionalSelection Then
+                    Dim selection = VisualLineSelectionBounds_DX12(vl, lineY, textLeft, alignOff, scrollX, minL, minC, maxL, maxC)
+                    If selection.Width > 0 Then context.FillRectangle(selection, 选区背景色)
                 End If
                 If vl.Length > 0 Then
                     DrawLineRuns_DX12(context, vl.LogicalLine, vl.StartCol, vl.Length,
@@ -195,7 +220,7 @@ Partial Public Class ModernTextBox
             Dim waterAlignOff As Integer = If(启用多行 OrElse 文本对齐 = TextAlignMode.Left, 0,
                 ComputeAlignOffset(MeasureWidth(水印文本), textWidth))
             DrawTextSegment_DX12(context, 水印文本, Font, 水印颜色, textLeft + waterAlignOff, waterLineY,
-                textWidth, _scaledLineHeight, False)
+                textWidth, _scaledLineHeight, False, measureAdvance:=False)
             Return
         End If
 
@@ -205,22 +230,22 @@ Partial Public Class ModernTextBox
             Dim lineText As String = waterLines(i)
             If lineText.Length = 0 Then Continue For
             DrawTextSegment_DX12(context, lineText, Font, 水印颜色, textLeft,
-                textTop + i * _scaledLineHeight, textWidth, _scaledLineHeight, False)
+                textTop + i * _scaledLineHeight, textWidth, _scaledLineHeight, False, measureAdvance:=False)
         Next
     End Sub
 
-    Private Sub DrawVisualLineSelection_DX12(context As D3D12_PaintContext, vl As VisualLineInfo, lineY As Single, textLeft As Integer,
-                                            alignOff As Integer, scrollX As Integer,
-                                            minL As Integer, minC As Integer, maxL As Integer, maxC As Integer)
+    Private Function VisualLineSelectionBounds_DX12(vl As VisualLineInfo, lineY As Single, textLeft As Integer,
+                                                       alignOff As Integer, scrollX As Integer,
+                                                       minL As Integer, minC As Integer, maxL As Integer, maxC As Integer) As Rectangle
         Dim li As Integer = vl.LogicalLine
-        If li < minL OrElse li > maxL Then Return
+        If li < minL OrElse li > maxL Then Return Rectangle.Empty
         Dim selStart As Integer = If(li = minL, minC, 0)
         Dim selEnd As Integer = If(li = maxL, maxC, _lines(li).Length)
         Dim vlEnd As Integer = vl.StartCol + vl.Length
         Dim drawStart As Integer = Math.Max(selStart, vl.StartCol)
         Dim drawEnd As Integer = Math.Min(selEnd, vlEnd)
-        If drawStart > drawEnd Then Return
-        If drawStart = drawEnd AndAlso Not (selEnd > vlEnd OrElse li < maxL) Then Return
+        If drawStart > drawEnd Then Return Rectangle.Empty
+        If drawStart = drawEnd AndAlso Not (selEnd > vlEnd OrElse li < maxL) Then Return Rectangle.Empty
 
         Dim x1 As Single = textLeft + alignOff + MeasureLineWidth(li, vl.StartCol, drawStart - vl.StartCol) - scrollX
         Dim x2 As Single
@@ -229,36 +254,63 @@ Partial Public Class ModernTextBox
         Else
             x2 = textLeft + alignOff + MeasureLineWidth(li, vl.StartCol, drawEnd - vl.StartCol) - scrollX
         End If
-        If x2 <= x1 Then Return
-        context.FillRectangle(New RectangleF(x1, lineY, x2 - x1, _scaledLineHeight), 选区背景色)
+        If x2 <= x1 Then Return Rectangle.Empty
+        Return Rectangle.Round(New RectangleF(x1, lineY, x2 - x1, _scaledLineHeight))
+    End Function
+
+    Private Sub DrawFractionalSelection_DX12(context As D3D12_PaintContext, first As Integer, last As Integer,
+                                             y As Integer, scrollFraction As Single, textLeft As Integer, textWidth As Integer,
+                                             wrapActive As Boolean, scrollX As Integer,
+                                             minL As Integer, minC As Integer, maxL As Integer, maxC As Integer)
+        Dim color = 选区背景色
+        Dim below = Color.FromArgb(CInt(color.A * scrollFraction), color)
+        Dim above = Color.FromArgb(color.A - below.A, color)
+        Dim previous = Rectangle.Empty
+        For vi = first To last
+            Dim vl = _visualLines(vi)
+            Dim alignOff = If(wrapActive OrElse vl.LogicalLine < minL OrElse vl.LogicalLine > maxL, 0,
+                              GetAlignOffsetXForLine(vl.LogicalLine, textWidth))
+            Dim current = VisualLineSelectionBounds_DX12(vl, y, textLeft, alignOff, scrollX, minL, minC, maxL, maxC)
+            If previous.X = current.X AndAlso previous.Width = current.Width Then
+                If current.Width > 0 Then context.FillRectangle(current, color)
+            Else
+                DrawSelectionBoundary_DX12(context, y, previous, current, above, below, color)
+                If current.Width > 0 AndAlso current.Height > 1 Then
+                    context.FillRectangle(Rectangle.FromLTRB(current.Left, y + 1, current.Right, current.Bottom), color)
+                End If
+            End If
+            previous = current
+            y += _scaledLineHeight
+        Next
+        If previous.Width > 0 Then context.FillRectangle(New Rectangle(previous.Left, y, previous.Width, 1), above)
     End Sub
 
-    Private Sub DrawCaret_DX12(context As D3D12_PaintContext, textLeft As Integer, textTop As Integer)
-        Dim vi As Integer = GetVisualLineIndex(_caretLine, _caretCol)
-        Dim viewH As Integer = TextViewportHeight()
-        Dim caretTop As Integer = vi * _scaledLineHeight
-        Dim caretBottom As Integer = caretTop + _scaledLineHeight
-        If 启用多行 AndAlso (caretBottom < _scrollPixelOffset OrElse caretTop > _scrollPixelOffset + viewH) Then
+    Private Shared Sub DrawSelectionBoundary_DX12(context As D3D12_PaintContext, y As Integer, previous As Rectangle, current As Rectangle,
+                                                  above As Color, below As Color, full As Color)
+        ' Blend each pixel of the shared scanline once; overlap has full coverage.
+        Dim left = Math.Max(previous.Left, current.Left)
+        Dim right = Math.Min(previous.Right, current.Right)
+        If left >= right Then
+            If previous.Width > 0 Then context.FillRectangle(New Rectangle(previous.Left, y, previous.Width, 1), above)
+            If current.Width > 0 Then context.FillRectangle(New Rectangle(current.Left, y, current.Width, 1), below)
             Return
         End If
 
-        Dim vl = _visualLines(vi)
-        Dim wrapActive As Boolean = IsWordWrapActive()
-        Dim alignOff As Integer = If(wrapActive, 0, GetAlignOffsetXForLine(_caretLine, TextAreaWidth()))
-        Dim scrollX As Integer = If(wrapActive, 0, _scrollXOffset)
-        Dim cx As Integer = textLeft + alignOff + MeasureLineWidth(_caretLine, vl.StartCol, _caretCol - vl.StartCol) - scrollX
-        Dim lineY As Single
-        If Not 启用多行 Then
-            Dim bi2 As Integer = ScaledBorderWidth()
-            Dim pad As Padding = EffectivePadding()
-            Dim textHeight As Integer = ClientRectangle.Height - Math.Max(pad.Top, bi2) - Math.Max(pad.Bottom, bi2)
-            lineY = textTop + (textHeight - _scaledLineHeight) / 2.0F
+        context.FillRectangle(New Rectangle(left, y, right - left, 1), full)
+        If previous.Left < left Then context.FillRectangle(Rectangle.FromLTRB(previous.Left, y, left, y + 1), above)
+        If current.Left < left Then context.FillRectangle(Rectangle.FromLTRB(current.Left, y, left, y + 1), below)
+        If previous.Right > right Then context.FillRectangle(Rectangle.FromLTRB(right, y, previous.Right, y + 1), above)
+        If current.Right > right Then context.FillRectangle(Rectangle.FromLTRB(right, y, current.Right, y + 1), below)
+    End Sub
+
+    Private Sub DrawCaret_DX12(context As D3D12_PaintContext, textLeft As Integer, textTop As Integer)
+        Dim bounds = GetCaretBounds(textLeft, textTop)
+        If bounds.IsEmpty Then Return
+        If 启用多行 Then
+            context.FillMovingRectangle(bounds, 光标颜色)
         Else
-            lineY = textTop + vi * _scaledLineHeight - _scrollPixelOffset
+            context.FillRectangle(bounds, 光标颜色)
         End If
-        Dim caretH As Integer = _scaledLineHeight - 2
-        Dim caretY As Single = lineY + (_scaledLineHeight - caretH) / 2.0F
-        context.FillRectangle(New RectangleF(cx, caretY, _scaledCaretWidth, caretH), 光标颜色)
     End Sub
 
     Private Sub DrawLineRuns_DX12(context As D3D12_PaintContext, lineIndex As Integer, vlStartCol As Integer,
@@ -271,11 +323,22 @@ Partial Public Class ModernTextBox
         If runs Is Nothing OrElse runs.Count = 0 Then
             If Not hasLinks Then
                 Dim text = GetDisplayText(lineStr.Substring(vlStartCol, vlLength))
-                DrawTextSegment_DX12(context, text, Font, ForeColor, x, lineY, Short.MaxValue, _scaledLineHeight, False)
+                DrawTextSegment_DX12(context, text, Font, ForeColor, x, lineY, Short.MaxValue, _scaledLineHeight, False, measureAdvance:=False)
             Else
                 DrawSegmentsWithLinks_DX12(context, lineStr, vlStartCol, vlEnd, x, lineY, ForeColor, Font, links)
             End If
             Return
+        End If
+
+        If Not hasLinks AndAlso context.SupportsRichTextRows Then
+            Dim row = GetRichRow(lineIndex, vlStartCol, vlLength, lineStr, runs)
+            If row IsNot Nothing Then
+                Using context.PushClip(New RectangleF(x, lineY, row.Width, _scaledLineHeight))
+                    context.DrawRichTextRow(row, x, lineY,
+                        Sub(upload) UploadRichScrollRow(row, lineIndex, vlStartCol, vlLength, lineStr, runs, False, upload))
+                End Using
+                Return
+            End If
         End If
 
         Dim drawX = x
@@ -327,20 +390,30 @@ Partial Public Class ModernTextBox
     End Function
 
     Private Function DrawTextSegment_DX12(context As D3D12_PaintContext, text As String, font As Font, foreColor As Color,
-                                         x As Single, y As Single, width As Single, height As Single, underline As Boolean) As Single
+                                         x As Single, y As Single, width As Single, height As Single, underline As Boolean,
+                                         Optional measureAdvance As Boolean = True, Optional lineNumber As Boolean = False) As Single
         If String.IsNullOrEmpty(text) OrElse foreColor.A = 0 OrElse font Is Nothing Then Return 0.0F
-        Dim measuredWidth As Single = MeasureTextWidthDirectWrite(text, font, Nothing)
+        Dim measuredWidth As Single = If(measureAdvance OrElse underline, MeasureSegmentWidth(text, font), 0.0F)
         Dim layoutWidth As Single = Math.Max(1.0F, width)
         Dim layoutHeight As Single = Math.Max(1.0F, height)
-        context.DrawText(text, font, foreColor, New RectangleF(x, y, layoutWidth, layoutHeight), DpiScale(),
-                         Vortice.DirectWrite.TextAlignment.Leading,
-                         Vortice.DirectWrite.ParagraphAlignment.Center)
+        Dim prepared As Func(Of Action(Of Byte(), Rectangle), Boolean) = Nothing
+        If lineNumber Then
+            If preparedLineNumbers.Count > 0 Then prepared = Function(upload) TryUploadPreparedLineNumber(text, layoutWidth, upload)
+        ElseIf preparedScrollRows.Count > 0 Then
+            prepared = Function(upload) TryUploadPreparedScrollRow(text, font, New SizeF(layoutWidth, layoutHeight), upload)
+        End If
+        context.DrawMovingText(text, font, foreColor, New RectangleF(x, y, layoutWidth, layoutHeight), DpiScale(), _textFormats, prepared)
 
         If underline AndAlso measuredWidth > 0.0F Then
             Dim drawWidth = If(width >= Short.MaxValue, measuredWidth, Math.Min(measuredWidth, width))
             Dim thickness = Math.Max(1.0F, DpiScale())
             Dim underlineY = y + Math.Max(1.0F, height - 3.0F)
-            context.FillRectangle(New RectangleF(x, underlineY - thickness / 2, drawWidth, thickness), foreColor)
+            Dim bounds As New RectangleF(x, underlineY - thickness / 2, drawWidth, thickness)
+            If 启用多行 Then
+                context.FillMovingRectangle(bounds, foreColor)
+            Else
+                context.FillRectangle(bounds, foreColor)
+            End If
         End If
         Return measuredWidth
     End Function

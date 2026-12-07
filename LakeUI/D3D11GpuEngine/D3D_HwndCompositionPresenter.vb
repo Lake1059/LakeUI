@@ -57,9 +57,12 @@ Friend NotInheritable Class D3D_HwndCompositionPresenter
     Private Shared Sub CommitPending()
         If _pending.Count = 0 Then Return
         Dim 开始时间 = D3D_RefreshDiagnostics.Start()
+        Dim traceCommit = D3D_FrameTimeline.Log.IsEnabled()
+        If traceCommit Then D3D_FrameTimeline.Log.CompositionCommitStarted(0, 0, Stopwatch.GetTimestamp())
         Try
             D3D_RenderCore.DeviceManager.CompositionDevice.Commit().CheckError()
         Catch 异常 As Exception
+            If traceCommit Then D3D_FrameTimeline.Log.CompositionCommitFinished(0, 异常.HResult, Stopwatch.GetTimestamp())
             ' 发布失败不能确认修订号；设备故障走现有恢复广播，句柄竞态保留表面重试。
             If D3D_RenderCore.DeviceManager.HandleDeviceLost(异常) Then Return
             For Each 呈现器 In _pending
@@ -70,12 +73,14 @@ Friend NotInheritable Class D3D_HwndCompositionPresenter
             If CUInt(CLng(异常.HResult) And &HFFFFFFFFL) = &H80070005UI Then Return
             Throw
         End Try
+        If traceCommit Then D3D_FrameTimeline.Log.CompositionCommitFinished(0, 0, Stopwatch.GetTimestamp())
         D3D_RefreshDiagnostics.Record(开始时间, "CompositionCommit")
         RenderBackendStartup.PublishedFrame(RenderBackend.Direct3D11)
         Dim 发布时间 = Stopwatch.GetTimestamp()
         For Each 呈现器 In _pending
             呈现器._presentedSurfaceRevision = 呈现器._pendingSurfaceRevision
             呈现器._pendingSurfaceRevision = 0
+            If D3D_FrameTimeline.Log.IsEnabled() Then D3D_FrameTimeline.Log.FramePublished(呈现器._handle.ToInt64(), 呈现器._presentedSurfaceRevision, 发布时间)
             RenderBackendSwitching.ObservePublication(呈现器._owner)
             D3D_RefreshDiagnostics.Record(开始时间, "CompositionPublished", 呈现器._owner)
             D3D_RenderDiagnostics.V5FrameSubmitted(呈现器._pendingRenderMilliseconds,
@@ -278,6 +283,11 @@ Friend NotInheritable Class D3D_HwndCompositionPresenter
             _surface IsNot Nothing AndAlso _generation = surface.DeviceGeneration AndAlso
             _handle = _owner.Handle AndAlso _size = _owner.ClientSize AndAlso
             (_presentedSurfaceRevision = surface.Revision OrElse _pendingSurfaceRevision = surface.Revision)
+    End Function
+
+    Friend Function HasCommitted(surface As D3D_ControlSurface) As Boolean
+        Return HasPresented(surface) AndAlso _presentedSurfaceRevision = surface.Revision AndAlso
+            ReferenceEquals(_updatedBitmap, surface.Bitmap)
     End Function
 
     Friend Sub DetachForSwitch()

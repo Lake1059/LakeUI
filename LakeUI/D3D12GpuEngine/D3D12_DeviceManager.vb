@@ -101,7 +101,9 @@ Friend NotInheritable Class D3D12_DeviceManager
                 _device = D3D12.D3D12CreateDevice(Of ID3D12Device)(_adapter, Vortice.Direct3D.FeatureLevel.Level_11_0)
                 Dim queueDescription As New CommandQueueDescription(CommandListType.Direct)
                 _directQueue = _device.CreateCommandQueue(Of ID3D12CommandQueue)(queueDescription)
+                lastCalibrationAttempt = 0
                 _fence = _device.CreateFence(Of ID3D12Fence)(0UL, FenceFlags.None)
+                lastSignaledFence = 0UL
                 _fenceEvent = New EventWaitHandle(False, EventResetMode.AutoReset)
                 _generation = RenderBackendStartup.NextGeneration()
             Catch ex As Exception
@@ -125,6 +127,32 @@ Friend NotInheritable Class D3D12_DeviceManager
     Private submissionUncertain As Boolean
     Private ReadOnly pendingLists As New List(Of ID3D12CommandList)(MaxInFlightCommandAllocators)
     Private pendingFence As Long
+    Private lastSignaledFence As ULong
+    Friend NotInheritable Class SubmissionStamp
+        Friend ExecuteQpc As Long
+    End Class
+
+    Private ReadOnly pendingStamps As New List(Of SubmissionStamp)()
+    Private lastCalibrationAttempt As Long
+    Private calibrationGpu As ULong
+    Private calibrationQpc As ULong
+
+    Friend Function TryReadClockCalibration(ByRef gpu As ULong, ByRef qpc As ULong) As Boolean
+        Dim now = Stopwatch.GetTimestamp()
+        If lastCalibrationAttempt = 0 OrElse now - lastCalibrationAttempt >= Stopwatch.Frequency \ 4 Then
+            lastCalibrationAttempt = now
+            calibrationGpu = 0
+            calibrationQpc = 0
+            Try
+                If Not _directQueue.GetClockCalibration(calibrationGpu, calibrationQpc).Success Then calibrationQpc = 0
+            Catch ex As SharpGen.Runtime.SharpGenException
+                calibrationQpc = 0
+            End Try
+        End If
+        gpu = calibrationGpu
+        qpc = calibrationQpc
+        Return qpc <> 0UL
+    End Function
     Friend Interface IFenceUpload
         ReadOnly Property UploadFence As Long
         ReadOnly Property LastUploadUse As Long
@@ -184,22 +212,26 @@ Friend NotInheritable Class D3D12_DeviceManager
         End SyncLock
     End Sub
 
-    Friend Function Submit(commands As ID3D12GraphicsCommandList, Optional defer As Boolean = False) As Long
+    Friend Function Submit(commands As ID3D12GraphicsCommandList, Optional defer As Boolean = False,
+                           Optional stamp As SubmissionStamp = Nothing) As Long
         CheckDevice()
         If defer Then
             If pendingFence = 0 Then pendingFence = Interlocked.Increment(_nextFenceValue)
             pendingLists.Add(commands)
+            If stamp IsNot Nothing Then pendingStamps.Add(stamp)
             Return pendingFence
         End If
         If pendingFence <> 0 Then
             Dim combinedFence = pendingFence
             pendingLists.Add(commands)
+            If stamp IsNot Nothing Then pendingStamps.Add(stamp)
             FlushSubmissions()
             Return combinedFence
         End If
         Dim value = Interlocked.Increment(_nextFenceValue)
         submittedLists(0) = commands
         Try
+            If stamp IsNot Nothing Then stamp.ExecuteQpc = Stopwatch.GetTimestamp()
             ExecuteAndSignal(submittedLists, value)
         Finally
             submittedLists(0) = Nothing
@@ -211,6 +243,23 @@ Friend NotInheritable Class D3D12_DeviceManager
         If pendingLists.Contains(list) Then FlushSubmissions()
     End Sub
 
+    Friend Function SubmitAtlasCopies(before As ID3D12CommandList(), copies As ID3D12CommandList(), after As ID3D12CommandList()) As Long
+        CheckDevice()
+        FlushSubmissions()
+        Dim value = Interlocked.Increment(_nextFenceValue)
+        Try
+            ' Separate executes delimit the atlas state transitions around the independent copies.
+            _directQueue.ExecuteCommandLists(before)
+            _directQueue.ExecuteCommandLists(copies)
+            _directQueue.ExecuteCommandLists(after)
+            SignalFence(value)
+            Return value
+        Catch
+            submissionUncertain = True
+            Throw
+        End Try
+    End Function
+
     Friend Sub FlushSubmissions()
         If pendingFence = 0 Then Return
         Dim count = pendingLists.Count
@@ -221,10 +270,17 @@ Friend NotInheritable Class D3D12_DeviceManager
         End If
         Try
             pendingLists.CopyTo(commands)
+            If pendingStamps.Count > 0 Then
+                Dim qpc = Stopwatch.GetTimestamp()
+                For Each stamp In pendingStamps
+                    stamp.ExecuteQpc = qpc
+                Next
+            End If
             ExecuteAndSignal(commands, pendingFence)
         Finally
             Array.Clear(commands)
             pendingLists.Clear()
+            pendingStamps.Clear()
             pendingFence = 0
         End Try
     End Sub
@@ -242,6 +298,7 @@ Friend NotInheritable Class D3D12_DeviceManager
 
     Private Sub SignalFence(value As Long)
         _directQueue.Signal(_fence, CULng(value)).CheckError()
+        lastSignaledFence = CULng(value)
     End Sub
 
     Friend Function Signal() As Long
@@ -280,7 +337,14 @@ Friend NotInheritable Class D3D12_DeviceManager
         Return WaitForFence(Signal(), timeout)
     End Function
 
-    Friend Function AcquireCommandAllocator() As ID3D12CommandAllocator
+    Friend Function IsFenceComplete(value As Long) As Boolean
+        CheckDevice()
+        If value <= 0 OrElse _fence.CompletedValue >= CULng(value) Then Return True
+        If value = pendingFence Then FlushSubmissions()
+        Return _fence.CompletedValue >= CULng(value)
+    End Function
+
+    Friend Function TryAcquireCommandAllocator(allowWait As Boolean) As ID3D12CommandAllocator
         EnsureCreated()
         Dim slot As CommandAllocatorSlot = Nothing
         SyncLock _allocatorPoolLock
@@ -308,7 +372,10 @@ Friend NotInheritable Class D3D12_DeviceManager
         End SyncLock
 
         Try
-            If Not WaitForFence(slot.LastFence, FrameWait) Then Throw New TimeoutException("A shared DX12 command allocator is still in flight.")
+            If Not If(allowWait, WaitForFence(slot.LastFence, FrameWait), IsFenceComplete(slot.LastFence)) Then
+                CancelCommandAllocator()
+                Return Nothing
+            End If
             slot.Allocator.Reset()
             slot.LastFence = 0
             Return slot.Allocator
@@ -335,8 +402,18 @@ Friend NotInheritable Class D3D12_DeviceManager
         End SyncLock
     End Sub
 
-    ' The queue and fence references also keep the retired generation alive after a backend switch.
+    Private resourceRetirements As D3D12_ResourceRetirements
+
+    ' Only use this for resources referenced exclusively by manager-submitted command lists.
+    Friend Sub RetireSubmittedResources(release As Action)
+        RetireAfterGpuCore(release, reuseSubmissionFence:=True)
+    End Sub
+
     Friend Sub RetireAfterGpu(release As Action)
+        RetireAfterGpuCore(release, reuseSubmissionFence:=False)
+    End Sub
+
+    Private Sub RetireAfterGpuCore(release As Action, reuseSubmissionFence As Boolean)
         If _device Is Nothing OrElse _directQueue Is Nothing OrElse _fence Is Nothing OrElse IsDeviceRemoved Then
             release()
             Return
@@ -346,17 +423,27 @@ Friend NotInheritable Class D3D12_DeviceManager
         Catch ex As Exception
             ' If submission became uncertain, the new fence below still protects the retirement.
             System.Diagnostics.Trace.TraceWarning("DX12 retirement submission: {0}", ex.Message)
+            reuseSubmissionFence = False
         End Try
+        If reuseSubmissionFence AndAlso Not submissionUncertain Then
+            RetireAtFence(lastSignaledFence, release)
+            Return
+        End If
         Dim value = CULng(Interlocked.Increment(_nextFenceValue))
         Dim signaled = _directQueue.Signal(_fence, value).Success
-        If (signaled AndAlso _fence.CompletedValue >= value) OrElse IsDeviceRemoved Then
+        If signaled Then
+            lastSignaledFence = value
+            RetireAtFence(value, release)
+            Return
+        End If
+        If IsDeviceRemoved Then
             release()
             Return
         End If
         Dim device = _device.QueryInterface(Of ID3D12Device)()
         Dim queue = _directQueue.QueryInterface(Of ID3D12CommandQueue)()
         ' If the normal signal failed, retry on an independent fence so a late signal cannot move the frame fence backwards.
-        Dim fence = If(signaled, _fence.QueryInterface(Of ID3D12Fence)(), device.CreateFence(Of ID3D12Fence)(0, FenceFlags.None))
+        Dim fence = device.CreateFence(Of ID3D12Fence)(0, FenceFlags.None)
         Dim retirement As Task = Task.Run(Async Function() As Task
                      Using heldDevice = device, heldQueue = queue, heldFence = fence
                          While Not heldDevice.DeviceRemovedReason.Failure
@@ -367,6 +454,15 @@ Friend NotInheritable Class D3D12_DeviceManager
                          release()
                      End Using
                  End Function)
+    End Sub
+
+    Private Sub RetireAtFence(value As ULong, release As Action)
+        If _fence.CompletedValue >= value OrElse IsDeviceRemoved Then
+            release()
+            Return
+        End If
+        If resourceRetirements Is Nothing Then resourceRetirements = New D3D12_ResourceRetirements(_device, _directQueue, _fence)
+        resourceRetirements.Enqueue(value, release)
     End Sub
 
     Private shapes As D3D12_RectanglePipeline
@@ -409,6 +505,8 @@ Friend NotInheritable Class D3D12_DeviceManager
                                resource.Dispose()
                            Next
                        End Sub)
+        resourceRetirements?.Close()
+        resourceRetirements = Nothing
         SyncLock _allocatorPoolLock
             _allocatorPool.Clear()
             _activeAllocator = Nothing

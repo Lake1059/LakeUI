@@ -1,8 +1,46 @@
 Imports System.Numerics
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports DW = Vortice.DirectWrite
 
 Partial Public Class Ultra2DChart
     Implements ID3D12Renderable
+
+    Friend NotInheritable Class Dx12LineMeshWork
+        Implements IDisposable
+
+        Private lifetime As CancellationTokenSource
+        Private ReadOnly result As Task(Of PointF())
+
+        Private Sub New(lifetime As CancellationTokenSource, result As Task(Of PointF()))
+            Me.lifetime = lifetime
+            Me.result = result
+        End Sub
+
+        Friend Shared Function TryStart(build As Func(Of CancellationToken, PointF())) As Dx12LineMeshWork
+            Dim lifetime As New CancellationTokenSource()
+            Dim token = lifetime.Token
+            Dim result = D3D_BackgroundWork.TryRun(Function() build(token), token)
+            If result IsNot Nothing Then Return New Dx12LineMeshWork(lifetime, result)
+            lifetime.Dispose()
+            Return Nothing
+        End Function
+
+        Friend Function TakeCompletedOrCancel() As PointF()
+            Try
+                Return If(result.IsCompletedSuccessfully, result.Result, Nothing)
+            Finally
+                Dispose()
+            End Try
+        End Function
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+            If lifetime Is Nothing Then Return
+            lifetime.Cancel()
+            lifetime.Dispose()
+            lifetime = Nothing
+        End Sub
+    End Class
 
     Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
         If Me.Width <= 0 OrElse Me.Height <= 0 Then Return
@@ -15,10 +53,21 @@ Partial Public Class Ultra2DChart
 
         Dim layout = 获取布局()
         If layout.ChartRect.Width > 0 AndAlso layout.ChartRect.Height > 0 Then
-            Using context.PushClip(layout.ChartRect)
-                绘制图形层_DX12(context, layout)
-                绘制文字层_DX12(context, layout)
-            End Using
+            Dim prepared As List(Of LineSegmentDrawInfo) = Nothing
+            Try
+                PrepareDx12LineMeshes(layout, prepared)
+                Using context.PushClip(layout.ChartRect)
+                    绘制图形层_DX12(context, layout)
+                    绘制文字层_DX12(context, layout)
+                End Using
+            Finally
+                If prepared IsNot Nothing Then
+                    For Each segment In prepared
+                        segment.Dx12Work?.Dispose()
+                        segment.Dx12Work = Nothing
+                    Next
+                End If
+            End Try
         End If
 
         If Not Enabled AndAlso 禁用时遮罩颜色.A > 0 Then
@@ -48,8 +97,18 @@ Partial Public Class Ultra2DChart
             If draw.Series.ChartType <> ChartSeriesTypeEnum.Line Then Continue For
             For Each segment In draw.LineSegments
                 If segment.Points.Count < 2 Then Continue For
-                Dim points = segment.Points.Select(Function(p) New Vector2(p.X, p.Y)).ToArray()
-                context.DrawHistory(points, points.Length, draw.Color, 0, draw.Series.LineThickness * s)
+                If draw.Color.A = 0 Then Continue For
+                Dim triangles = segment.Dx12Triangles
+                If triangles Is Nothing Then
+                    triangles = segment.Dx12Work?.TakeCompletedOrCancel()
+                    segment.Dx12Work = Nothing
+                    If triangles Is Nothing Then
+                        Dim points = CopyLinePoints(segment.Points)
+                        triangles = D3D12_PaintContext.BuildHistoryTriangles(points, points.Length, 0, draw.Series.LineThickness * s)
+                    End If
+                    If segment.Points.Count <= 16384 AndAlso GlobalOptions.CpuCacheBudgetBytes > 0 Then segment.Dx12Triangles = triangles
+                End If
+                context.DrawHistoryTriangles(triangles, draw.Color)
             Next
             For Each marker In draw.Markers
                 绘制标记_DX12(context, marker)
@@ -62,6 +121,44 @@ Partial Public Class Ultra2DChart
 
         绘制折线悬停十字线_DX12(context, layout, s)
     End Sub
+
+    Private Shared Sub PrepareDx12LineMeshes(layout As ChartLayoutInfo, ByRef prepared As List(Of LineSegmentDrawInfo))
+        If GlobalOptions.CpuCacheBudgetBytes = 0 OrElse layout.PlotRect.Width <= 0 OrElse layout.PlotRect.Height <= 0 Then Return
+        Dim firstUncached As Boolean = True
+        For Each draw In layout.SeriesDraws
+            If draw.Series.ChartType <> ChartSeriesTypeEnum.Line OrElse draw.Color.A = 0 Then Continue For
+            Dim width = draw.Series.LineThickness * layout.Scale
+            For Each segment In draw.LineSegments
+                If segment.Dx12Triangles IsNot Nothing OrElse segment.Points.Count < 2 Then Continue For
+                ' The first miss has no lead time; draw it inline while later segments prepare.
+                If firstUncached Then
+                    firstUncached = False
+                    Continue For
+                End If
+                ' Tiny segments are cheaper inline. Bound each speculative snapshot and never wait in a draw.
+                If segment.Points.Count < 512 OrElse segment.Points.Count > 16384 Then Continue For
+                Dim source = segment.Points ' Layout owns this list; the builder has already sealed it.
+                Dim work = Dx12LineMeshWork.TryStart(Function(token)
+                                                         Dim points = CopyLinePoints(source, token)
+                                                         Return D3D12_PaintContext.BuildHistoryTriangles(points, points.Length, 0, width, cancellation:=token)
+                                                     End Function)
+                If work Is Nothing Then Return
+                If prepared Is Nothing Then prepared = New List(Of LineSegmentDrawInfo)()
+                prepared.Add(segment)
+                segment.Dx12Work = work
+            Next
+        Next
+    End Sub
+
+    Private Shared Function CopyLinePoints(source As List(Of PointF), Optional cancellation As CancellationToken = Nothing) As Vector2()
+        cancellation.ThrowIfCancellationRequested()
+        Dim points(source.Count - 1) As Vector2
+        For i = 0 To points.Length - 1
+            If (i And 255) = 0 Then cancellation.ThrowIfCancellationRequested()
+            points(i) = New Vector2(source(i).X, source(i).Y)
+        Next
+        Return points
+    End Function
 
     Private Sub 绘制网格与坐标轴_DX12(context As D3D12_PaintContext, layout As ChartLayoutInfo, s As Single)
         Dim plot = layout.PlotRect

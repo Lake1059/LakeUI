@@ -134,20 +134,12 @@ Partial Public Class ModernComboBox
             Dim h As Integer = ClientSize.Height
             If w <= 0 OrElse h <= 0 Then Return
 
-            Dim s As Single = _owner.DpiScale()
-            Dim bw As Integer = CInt(_owner.下拉边框宽度 * s)
-
-            If _scrollBarVisible Then
-                _scrollBar.ComputeLayout(w, h, bw, 0,
-                    _owner.下拉内边距.Top, _owner.下拉内边距.Bottom,
-                    _owner.下拉滚动条宽度,
-                    _owner._items.Count, Math.Min(_owner._items.Count, _owner.最大下拉项数), _scrollOffset)
-            End If
-
+            UpdateScrollBarLayout(w, h)
+            Dim layout As New DropDownLayout(Me, w)
             Dim hasBackdrop = DrawDropDownBackdrop_DX12(context, w, h)
-            DrawDropDownBackground_DX12(context, DropDownFillColor(), bw, w, h, Not hasBackdrop)
-            DrawDropDownItems_DX12(context, w, h, New DropDownLayout(Me, w))
-            DrawDropDownScrollBar_DX12(context, w, h, bw)
+            DrawDropDownBackground_DX12(context, DropDownFillColor(), layout.Bw, w, h, Not hasBackdrop)
+            DrawDropDownItems_DX12(context, w, h, layout)
+            DrawDropDownScrollBar_DX12(context)
         End Sub
 
         Private Function DrawDropDownBackdrop_DX12(context As D3D12_PaintContext, w As Integer, h As Integer) As Boolean
@@ -180,6 +172,14 @@ Partial Public Class ModernComboBox
         End Sub
 
         Private Sub DrawDropDownItems_DX12(context As D3D12_PaintContext, w As Integer, h As Integer, layout As DropDownLayout)
+            If layout.PrefixH > 0 Then
+                Using context.PushClip(layout.ClipRect(w, h, includePrefix:=True))
+                    context.DrawText(_owner.前置文本, _owner.Font, _owner.前置文本颜色, layout.PrefixTextRect(w), _owner.DpiScale(),
+                                     Vortice.DirectWrite.TextAlignment.Leading,
+                                     Vortice.DirectWrite.ParagraphAlignment.Center)
+                End Using
+            End If
+
             Dim clipRect As RectangleF = layout.ClipRect(w, h)
             If clipRect.Width <= 0 OrElse clipRect.Height <= 0 Then Return
             Using context.PushClip(clipRect)
@@ -211,7 +211,7 @@ Partial Public Class ModernComboBox
             End Using
         End Sub
 
-        Private Sub DrawDropDownScrollBar_DX12(context As D3D12_PaintContext, w As Integer, h As Integer, bw As Integer)
+        Private Sub DrawDropDownScrollBar_DX12(context As D3D12_PaintContext)
             If Not _scrollBarVisible OrElse _scrollBar.TrackRect.IsEmpty Then Return
             Dim width As Single = Math.Max(1.0F, _owner.下拉滚动条宽度)
             Dim trackArea As New RectangleF(_scrollBar.VisualLeft, _scrollBar.TrackRect.Y, width, _scrollBar.TrackRect.Height)

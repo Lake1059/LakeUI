@@ -11,12 +11,14 @@ internal static class FirstFrameDisplayTests
     {
         var fallback = scenario == "fallback";
         var standardChrome = scenario == "native";
-        var requested = scenario is "DX12" or "fallback" ? RenderBackend.Direct3D12 : RenderBackend.Direct3D11;
+        var layerShadow = scenario == "DX12-layer";
+        var requested = scenario is "DX12" or "DX12-layer" or "fallback" ? RenderBackend.Direct3D12 : RenderBackend.Direct3D11;
         var expected = fallback ? RenderBackend.Direct3D11 : requested;
         GlobalOptions.SetRenderBackendAsync(requested).GetAwaiter().GetResult();
 
         using var form = RenderingRegression.Host();
         using var chrome = new ThisIsYourWindow { ShowAnimation = ThisIsYourWindow.WindowShowAnimationMode.None };
+        if (layerShadow) chrome.ShadowMode = ThisIsYourWindow.ShadowModeEnum.Layer;
         using var panel = new Panel { Dock = DockStyle.Fill };
         using var first = new FrameControl(form) { Bounds = new Rectangle(8, 8, 90, 40) };
         using var second = new FrameControl(form) { Bounds = new Rectangle(8, 60, 90, 40) };

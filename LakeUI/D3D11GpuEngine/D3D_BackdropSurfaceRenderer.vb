@@ -3,6 +3,7 @@ Imports System.Drawing.Imaging
 Imports System.Numerics
 Imports System.Runtime.InteropServices
 Imports System.Threading
+Imports System.Threading.Tasks
 Imports Vortice.Direct2D1
 
 ''' <summary>
@@ -12,7 +13,7 @@ Imports Vortice.Direct2D1
 ''' === 线程模型 ===
 ''' • UI 线程：构造、<see cref="ApplyParameters"/>、<see cref="SetSource"/>、<see cref="RequestFrame"/>、
 '''   <see cref="Dispose"/>。
-''' • ThreadPool 工作项：<see cref="DrainPendingFrames"/> + <see cref="ProcessFrame"/>；最终回 UI 线程靠 <c>_host.BeginInvoke</c>。
+''' • 后台预算工作项：每次处理一帧 <see cref="ProcessFrame"/>；最终回 UI 线程靠 <c>_host.BeginInvoke</c>。
 ''' • 双缓冲交换：UI 读 <c>_currentFrame</c> 源帧，worker 写 <c>_spareFrame</c>，<c>_frameLock</c> 内交换。
 ''' • Pending 请求：UI 线程在 <c>_pendingLock</c> 内一次性写齐 4 个坐标 + commit 标志；worker
 '''   在同一锁内做原子快照，避免坐标分量撕裂；commit 走 sticky 语义（已挂的 true 不会被 false 覆盖）。
@@ -82,7 +83,7 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
     Private ReadOnly _workerIdle As New ManualResetEventSlim(True)
     Private ReadOnly _workerLock As New Object()
     Private _disposed As Integer = 0
-    Private _workerScheduled As Integer = 0
+    Private _workerAdmission As CancellationTokenSource ' Owned under _workerLock.
 
     ' 0 = Auto 桌面采样；1 = Image 静态源图
     Private _sourceMode As Integer = 0
@@ -101,7 +102,7 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
     ' ── 待处理请求（最新覆盖最旧，永不堆积）──
     ' 全部字段写读均需在 _pendingLock 内：
     '   • UI 线程一次 RequestFrame 写 4 个坐标 + commit + has 标记。
-    '   • Worker 线程在 DrainPendingFrames 内一次性快照 + 清零。
+    '   • Worker 获得预算后一次性快照 + 清零。
     ' 否则可能出现 UI 写到一半 worker 就读 → 边界撕裂（X 是新值，Y 还是旧值）。
     Private ReadOnly _pendingLock As New Object()
     Private _pendingX As Integer
@@ -165,6 +166,7 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
     Private _transientExcludeOnCapture As Integer
     Private ReadOnly _transientExcludeLock As New Object()
     Private _additionalTransientExcludeHandle As IntPtr
+    Private _requireTransientExclusion As Boolean
     Private _persistentExcludedHandle As IntPtr
     Private _priorPersistentAffinity As Integer
 
@@ -407,10 +409,12 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
 
     ''' <summary>配置 Auto 背景采样期间是否临时将宿主窗口排除出桌面截图。</summary>
     Public Sub SetTransientExcludeOnCapture(value As Boolean,
-                                            Optional additionalWindowHandle As IntPtr = Nothing)
+                                            Optional additionalWindowHandle As IntPtr = Nothing,
+                                            Optional requireExclusion As Boolean = False)
         SyncLock _transientExcludeLock
             Volatile.Write(_transientExcludeOnCapture, If(value, 1, 0))
             _additionalTransientExcludeHandle = additionalWindowHandle
+            _requireTransientExclusion = requireExclusion
         End SyncLock
     End Sub
 
@@ -713,6 +717,10 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
                 If reference.TryGetTarget(renderer) Then snapshot.Add(renderer)
             Next
         End SyncLock
+        ' Do not drain behind unrelated work. Admitted frames finish; unstarted frames keep their pending request.
+        For Each renderer In snapshot
+            renderer.CancelWorkerAdmission()
+        Next
         Dim start = Stopwatch.GetTimestamp()
         For Each renderer In snapshot
             Dim remaining = Math.Max(0, 2000 - CInt(Stopwatch.GetElapsedTime(start).TotalMilliseconds))
@@ -730,40 +738,29 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
         If Volatile.Read(_disposed) <> 0 Then Return
         SyncLock _workerLock
             If Volatile.Read(_disposed) <> 0 OrElse Not CanProduceFrame() Then Return
-            If Interlocked.CompareExchange(_workerScheduled, 1, 0) <> 0 Then Return
+            If _workerAdmission IsNot Nothing Then Return
+            _workerAdmission = New CancellationTokenSource()
             _workerIdle.Reset()
-            ThreadPool.QueueUserWorkItem(AddressOf DrainPendingFrames)
+            Dim work = RunPendingFrameAsync(_workerAdmission.Token)
         End SyncLock
     End Sub
 
-    ''' <summary>
-    ''' Worker 主循环：原子快照 pending 状态后处理一帧；处理完循环检查是否又有新 pending。
-    ''' 关键不变量：bounds 的 4 个分量 + commitAverage + hasPending 必须在 _pendingLock 内
-    ''' 同时读出并清零，避免与 UI 线程的多字段写入交错产生坐标撕裂。
-    ''' </summary>
-    Private Sub DrainPendingFrames(state As Object)
+    Private Sub CancelWorkerAdmission()
+        SyncLock _workerLock
+            _workerAdmission?.Cancel()
+        End SyncLock
+    End Sub
+
+    Private Async Function RunPendingFrameAsync(cancellation As CancellationToken) As Task
         Try
-            Do While Volatile.Read(_disposed) = 0 AndAlso CanProduceFrame()
-                Dim bounds As Rectangle
-                Dim commitAvg As Boolean
-                Dim hwnd As IntPtr
-                SyncLock _pendingLock
-                    If _hasPending = 0 Then Exit Do
-                    bounds = New Rectangle(_pendingX, _pendingY, _pendingW, _pendingH)
-                    commitAvg = (_pendingCommitAverage <> 0)
-                    hwnd = _hostHandle
-                    _pendingCommitAverage = 0
-                    _hasPending = 0
-                End SyncLock
-                Try
-                    ProcessFrame(bounds, commitAvg, hwnd, RenderBackendStartup.RouteEpoch, Volatile.Read(_sourceRevision))
-                Catch
-                    ' 后台工作项绝不能抛出
-                End Try
-            Loop
+            Await D3D_BackgroundWork.RunAsync(Function() ProducePendingFrame(cancellation), cancellation).ConfigureAwait(False)
+        Catch ex As OperationCanceledException When cancellation.IsCancellationRequested
+        Catch ex As Exception
+            Trace.TraceWarning("Backdrop frame preparation: {0}", ex)
         Finally
             SyncLock _workerLock
-                Volatile.Write(_workerScheduled, 0)
+                _workerAdmission.Dispose()
+                _workerAdmission = Nothing
                 If Volatile.Read(_disposed) <> 0 Then
                     If _releaseCpuOnWorkerExit Then ReleaseCpuResources()
                     _workerIdle.Set()
@@ -778,7 +775,23 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
                 End If
             End SyncLock
         End Try
-    End Sub
+    End Function
+
+    Private Function ProducePendingFrame(cancellation As CancellationToken) As Boolean
+        Dim bounds As Rectangle
+        Dim commitAvg As Boolean
+        Dim hwnd As IntPtr
+        SyncLock _pendingLock
+            If _hasPending = 0 OrElse cancellation.IsCancellationRequested OrElse Volatile.Read(_disposed) <> 0 OrElse Not CanProduceFrame() Then Return False
+            bounds = New Rectangle(_pendingX, _pendingY, _pendingW, _pendingH)
+            commitAvg = (_pendingCommitAverage <> 0)
+            hwnd = _hostHandle
+            _pendingCommitAverage = 0
+            _hasPending = 0
+        End SyncLock
+        ProcessFrame(bounds, commitAvg, hwnd, RenderBackendStartup.RouteEpoch, Volatile.Read(_sourceRevision))
+        Return True
+    End Function
 
     Private Sub RequestCpuBudgetTrim()
         ' 背景 worker 每完成一帧都会到这里；预算未超限时不要向 UI 投递维护消息。
@@ -870,17 +883,24 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
                 If captured Is Nothing Then Return
 
                 Dim excludeSelf As Boolean
+                Dim requireExclusion As Boolean
                 Dim additionalHandle As IntPtr
                 SyncLock _transientExcludeLock
                     excludeSelf = Volatile.Read(_transientExcludeOnCapture) <> 0
                     additionalHandle = _additionalTransientExcludeHandle
+                    requireExclusion = _requireTransientExclusion
                 End SyncLock
 
                 Dim selfAffinity, additionalAffinity As Integer
                 Dim selfExcluded = excludeSelf AndAlso TryExcludeForCapture(hwnd, selfAffinity)
                 Dim additionalExcluded = excludeSelf AndAlso additionalHandle <> hwnd AndAlso TryExcludeForCapture(additionalHandle, additionalAffinity)
                 Try
-                    If selfExcluded OrElse additionalExcluded Then DwmFlush()
+                    If requireExclusion AndAlso (Not selfExcluded AndAlso selfAffinity <> WDA_EXCLUDEFROMCAPTURE OrElse
+                       additionalHandle <> IntPtr.Zero AndAlso additionalHandle <> hwnd AndAlso
+                       Not additionalExcluded AndAlso additionalAffinity <> WDA_EXCLUDEFROMCAPTURE) Then Return
+                    If requireExclusion OrElse selfExcluded OrElse additionalExcluded Then
+                        If DwmFlush() < 0 AndAlso requireExclusion Then Return
+                    End If
                     Using targetGraphics As Graphics = Graphics.FromImage(captured)
                         Dim screenDc As IntPtr = GetDC(IntPtr.Zero)
                         If screenDc = IntPtr.Zero Then Return
@@ -1424,8 +1444,9 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
         DisposeGpuResources()
         DisposeNoiseD2DResources()
         SyncLock _workerLock
-            If Volatile.Read(_workerScheduled) <> 0 Then
+            If _workerAdmission IsNot Nothing Then
                 _releaseCpuOnWorkerExit = True
+                _workerAdmission.Cancel()
             Else
                 ReleaseCpuResources()
             End If

@@ -30,10 +30,7 @@ Partial Public Class ModernContextMenu
 
             If 菜单.背景颜色.A > 0 Then context.FillRoundedRectangle(bounds, radius, 菜单.背景颜色)
 
-            If 菜单.边框宽度 > 0 Then
-                Dim bw As Single = Math.Max(1.0F, 菜单.边框宽度 * DpiScale())
-                MessageDialogRendering12.DrawRoundedRectangle(context, bounds, 菜单.边框颜色, bw, radius)
-            End If
+            MessageDialogRendering12.DrawRoundedRectangle(context, bounds, 菜单.边框颜色, GetMenuBorderWidth(DpiScale()), radius)
 
             DrawHoverHighlight_DX12(context)
 

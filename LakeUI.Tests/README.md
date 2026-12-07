@@ -1,38 +1,41 @@
 # LakeUI.Tests
 
-持久回归集运行 UltraDetailListView 复选框默认值、继承、布局、输入和事件测试，以及 GPU 局部呈现、跨窗多级背景失效、Panel 透明模式、标题文字/按钮局部更新、ThisIsYourWindow 配置合并、阴影样式去重和毛玻璃帧缓存复用测试。
-
-渲染测试使用真实 D3D11 / DirectComposition surface，并以 GPU readback 比较局部更新和完整帧像素；覆盖 1x/2x/4x SSAA、FP16、FP16 输出、局部覆盖回退、绘制失败恢复、窗口句柄/尺寸/设备恢复和跨窗多级背景映射。测试不截图、不进行视觉判断。
-
-附加回归验证图片流式快照、源 Image 在 GPU 纹理缓存保留时仍可回收、动画失效分配量与语义、稳定背景依赖零分配、Ponder 按钮局部像素等价、RamMonitor 历史工作区复用、折线几何缓存重建，以及 V5 批次顺序、缓冲复用、重入和控件引用清理。测试使用内部反射探针、CPU 分配计数与 GPU readback，不做截图或视觉判断。
-
-设计器回归使用真实 WinForms HWND 和 GPU 首帧提交，分别覆盖未配置、显式 DX11、显式 DX12 以及正常启动。各场景需要独立进程。
+需要 Windows、.NET 11 SDK 和可用的 D3D 后端。测试通过 WinForms 消息、原生状态及 GPU 回读验证行为，不截图、不判断实际显示节拍。每条命令启动独立进程。
 
 ```powershell
-dotnet build LakeUI.Tests
-foreach ($backend in 'default', 'DX11', 'DX12', 'runtime') {
-    dotnet run --project LakeUI.Tests --no-build -- --designer-preview $backend
-}
+dotnet build LakeUI.Tests -c Release
+dotnet run --project LakeUI.Tests -c Release --no-build
 ```
 
-切页和背景回归用实际渲染次数检查横向、纵向和嵌套标签页的缓存复用，并以 GPU 像素回读验证透明容器转发、跨窗采样、局部失效和窗口毛玻璃更新。两个后端需要各自启动进程。
+无参数执行基础回归：控件布局和输入、GPU 局部呈现与背景依赖、缓存及资源生命周期、跨 STA 刷新队列。其余按功能分组，完整参数见 `--help`：
+
+| 参数 | 覆盖 |
+| --- | --- |
+| `--designer-preview default\|DX11\|DX12\|runtime` | 设计器后端选择和首帧 |
+| `--first-display DX11\|DX12\|DX12-layer\|native\|fallback` | 首帧解除隐藏、后端切换与回退 |
+| `--tab-backdrop DX11\|DX12` | 标签页缓存、跨窗背景和脏区 |
+| `--frame-recovery DX11\|DX12` | 批次合并、句柄重建、GPU 帧恢复；DX12 同时验证移动文本缓存和串行／并行 Atlas 像素一致性 |
+| `--scroll-chrome DX11\|DX12` | 窗口边框、折行与预取、滚动输入、局部重绘、呈现背压；DX12 含小数滚动装饰和选区 |
+| `--render-workers DX11\|DX12` | 后台预算、撤销与过期结果、列表及控件准备、阴影；Markdown 在 DX11 组，图表在 DX12 组 |
+| `--scroll-fractional-selection` | 单独回读 DX12 多行选区：位移、总覆盖、共享像素行与一行脏区 |
+
+边框用离屏窗口验证应用描边与 DWM 请求。`UseSystemBorder` 仍默认关闭，测试不验证 DWM 最终裁切。
+
+## 实际滚动诊断
+
+一次性基准已退役，历史结果见 [渲染线程调研](RenderThreading.md)。需要排查实屏问题时，运行同机、同会话的普通 Demo，在实际负载下滚动并正常关闭。使用新的输出路径，避免将采集文件留在源码树内：
 
 ```powershell
-foreach ($backend in 'DX11', 'DX12') {
-    dotnet run --project LakeUI.Tests --no-build -- --tab-backdrop $backend
-}
+$trace = Join-Path $env:TEMP ('lakeui-scroll-' + [guid]::NewGuid() + '.csv')
+dotnet run --project LakeUI.Demo -c Release -- --render-backend=dx12 --scroll-probe "--frame-timeline=$trace"
+./LakeUI.Tests/Measure-FrameTimeline.ps1 -Path $trace
 ```
 
-项目需要 Windows 和 .NET 11 SDK。
+具备 ETW 权限时，可在启动 Demo 前另开终端采集：
 
 ```powershell
-dotnet run --project LakeUI.Tests
+PresentMon.exe --process_name LakeUI.Demo.exe --v1_metrics --qpc_time --output_file "$env:TEMP\lakeui-presentmon.csv" --terminate_on_proc_exit
+./LakeUI.Tests/Measure-FrameTimeline.ps1 -Path $trace -PresentMonPath "$env:TEMP\lakeui-presentmon.csv"
 ```
 
-帧恢复回归验证两个后端的批次合并、脏区像素和 HWND 重建。DX12 另外覆盖控件绘制中断、录制期间重建 HWND、混合 SDR / scRGB 的 Atlas 切换，以及标题栏背景图片与最小化恢复。
-
-```powershell
-foreach ($backend in 'DX11', 'DX12') {
-    dotnet run --project LakeUI.Tests --no-build -- --frame-recovery $backend
-}
-```
+保留原始 QPC 和 dropped 记录。脚本只匹配同一进程、唯一成功的 Present 调用及对应文本框 Atlas 提交；缺样和歧义计为未知。离屏回读及应用发布间隔均不能证明掉帧或撕裂。分析器自测：`./LakeUI.Tests/Test-Measure-FrameTimeline.ps1`。

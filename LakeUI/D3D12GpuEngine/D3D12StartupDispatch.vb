@@ -15,6 +15,7 @@ Friend Module D3D12StartupDispatch
     Private ReadOnly atlasRetries As New Dictionary(Of D3D12_WindowAtlas, RetryState)()
     Private ReadOnly ownerRetries As New Dictionary(Of Control, RetryState)()
     Private retryTimer As Timer
+    Private retryTimerDue As Long = Long.MaxValue
     Private flushingAtlases As Boolean
     Private renderingOwner As Control
     Private releaseRenderingOwner As Boolean
@@ -23,6 +24,9 @@ Friend Module D3D12StartupDispatch
         Public Attempts As Integer
         Public Errors As Integer
         Public Due As Long
+        Public Busy As Boolean
+        Public ScrollCoalesced As Boolean
+        Public Minimized As Boolean
     End Structure
 
     Friend ReadOnly Property IsBatchActive As Boolean
@@ -67,12 +71,49 @@ Friend Module D3D12StartupDispatch
         pendingAtlases.Add(atlas)
     End Sub
 
-    Private Sub FlushAtlases()
+    Friend Function ResumeMinimizedAtlas(atlas As D3D12_WindowAtlas) As Boolean
+        Dim state As RetryState
+        Dim resumePublication = atlasRetries.TryGetValue(atlas, state) AndAlso state.Minimized
+        If Not (resumePublication OrElse atlas.HasDeferredRecordings) OrElse atlas.IsHostMinimized Then Return False
+        ' Restore can be delivered inside layout. Queue recordings before retrying publication.
+        Dim owners = atlas.TakeDeferredRecordings()
+        For Each owner In owners
+            ResumeMinimizedOwner(owner)
+            D3D_V5Presentation.RequestRenderBatched(owner, markSurfaceDirty:=False)
+        Next
+        If resumePublication Then
+            state.Minimized = False
+            state.Due = Environment.TickCount64
+            atlasRetries(atlas) = state
+            ArmEarlierRetry(state.Due)
+        End If
+        Return owners.Length > 0
+    End Function
+
+    Private Sub FlushAtlases(Optional immediateAtlas As D3D12_WindowAtlas = Nothing)
         If flushingAtlases OrElse recovering OrElse pendingAtlases.Count = 0 OrElse RenderBackendStartup.Failure IsNot Nothing Then Return
         flushingAtlases = True
         Try
             For Each atlas In pendingAtlases.ToArray()
-                If IsWaiting(atlasRetries, atlas) Then Continue For
+                If Not RenderBackendSwitching.InTransition Then
+                    Dim status As RetryState
+                    atlasRetries.TryGetValue(atlas, status)
+                    If atlas.IsHostMinimized Then
+                        ' Preserve staged damage and any recovery history, but do not poll a minimized HWND.
+                        If Not status.Minimized Then
+                            status.Minimized = True
+                            status.Due = Long.MaxValue
+                            atlasRetries(atlas) = status
+                        End If
+                        Continue For
+                    End If
+                    ' The restore notification can arrive after this flush. Do not present old pixels ahead of the queued recordings.
+                    If (status.Minimized OrElse atlas.HasDeferredRecordings) AndAlso ResumeMinimizedAtlas(atlas) Then Continue For
+                End If
+                If IsWaiting(atlasRetries, atlas, allowBusy:=atlas Is immediateAtlas) Then
+                    D3D_RefreshDiagnostics.Record(D3D_RefreshDiagnostics.Start(), "Dx12AtlasRetryDeferred", atlas.Host)
+                    Continue For
+                End If
                 Try
                     Dim state As RetryState
                     If atlasRetries.TryGetValue(atlas, state) AndAlso state.Errors >= 3 Then
@@ -83,11 +124,12 @@ Friend Module D3D12StartupDispatch
                         state.Errors = 0
                         atlasRetries(atlas) = state
                     End If
-                    If atlas.Flush() Then
+                    Dim busy As Boolean
+                    If atlas.Flush(busy) Then
                         If Not atlas.HasPendingPublication Then pendingAtlases.Remove(atlas)
                         atlasRetries.Remove(atlas)
                     Else
-                        BackOff(atlasRetries, atlas, Nothing)
+                        BackOff(atlasRetries, atlas, Nothing, transientBusy:=busy)
                     End If
                 Catch ex As Exception
                     If ScheduleDeviceRecovery(ex) Then Exit For
@@ -100,33 +142,72 @@ Friend Module D3D12StartupDispatch
         End Try
     End Sub
 
-    Private Function IsWaiting(Of T)(retries As Dictionary(Of T, RetryState), item As T) As Boolean
+    Friend Sub FlushDuePublications()
+        If ownerThread <> Environment.CurrentManagedThreadId OrElse batchDepth <> 0 OrElse
+           D3D_V5Presentation.IsRendering OrElse D3D_RenderUpdate.IsActive OrElse RenderBackendSwitching.InTransition Then Return
+        If atlasRetries.Count > 0 Then FlushAtlases()
+    End Sub
+
+    Friend Sub QueueDueOwnerRetries()
+        If ownerThread <> Environment.CurrentManagedThreadId OrElse ownerRetries.Count = 0 OrElse recovering OrElse
+           batchDepth <> 0 OrElse flushingAtlases OrElse RenderBackendStartup.Requested <> RenderBackend.Direct3D12 OrElse
+           RenderBackendStartup.Failure IsNot Nothing OrElse RenderBackendSwitching.InTransition OrElse
+           D3D_RenderUpdate.IsActive OrElse D3D_V5Presentation.IsRendering Then Return
+        For Each owner In ownerRetries.Keys.ToArray()
+            If owner.IsDisposed OrElse Not owner.IsHandleCreated OrElse owner.ClientSize.Width <= 0 OrElse owner.ClientSize.Height <= 0 OrElse
+               Not (D3D_ControlTreeWalker.IsEffectivelyVisible(owner) OrElse D3D12_BackgroundDependencies.HasVisibleConsumers(owner)) Then
+                ownerRetries.Remove(owner)
+            ElseIf Not IsWaiting(ownerRetries, owner) Then
+                D3D_V5Presentation.RequestRenderBatched(owner, markSurfaceDirty:=False)
+            End If
+        Next
+    End Sub
+
+    Private Function IsWaiting(Of T)(retries As Dictionary(Of T, RetryState), item As T, Optional allowBusy As Boolean = False) As Boolean
         Dim state As RetryState
-        Return Not RenderBackendSwitching.InTransition AndAlso retries.TryGetValue(item, state) AndAlso state.Due > Environment.TickCount64
+        Return Not RenderBackendSwitching.InTransition AndAlso retries.TryGetValue(item, state) AndAlso
+            Not (allowBusy AndAlso state.Busy) AndAlso state.Due > Environment.TickCount64
     End Function
 
     Private Sub BackOff(Of T)(retries As Dictionary(Of T, RetryState), item As T, failure As Exception,
-                             Optional preserveErrors As Boolean = False)
+                             Optional preserveErrors As Boolean = False, Optional transientBusy As Boolean = False)
         Dim state As RetryState
         retries.TryGetValue(item, state)
-        If failure IsNot Nothing Then
+        state.Busy = transientBusy
+        state.ScrollCoalesced = False
+        state.Minimized = False
+        If failure IsNot Nothing AndAlso Not state.Busy Then
             If state.Errors = 0 Then Trace.TraceWarning("DX12 frame retry: {0}", failure)
             state.Errors = Math.Min(state.Errors + 1, 3)
         ElseIf Not preserveErrors Then
             state.Errors = 0
         End If
-        state.Due = Environment.TickCount64 + (16 << Math.Min(state.Attempts, 6))
-        state.Attempts = Math.Min(state.Attempts + 1, 7)
+        If state.Busy Then
+            state.Errors = 0
+            state.Attempts = 0
+        End If
+        state.Due = Environment.TickCount64 + If(state.Busy, 4, 16 << Math.Min(state.Attempts, 6))
+        If Not state.Busy Then state.Attempts = Math.Min(state.Attempts + 1, 7)
         retries(item) = state
-        ArmRetryTimer()
+        ArmEarlierRetry(state.Due)
     End Sub
 
-    Private Sub ArmRetryTimer()
+    Private Sub ArmEarlierRetry(due As Long)
+        ' A burst of busy controls must not rescan the retry tables or reset a timer that can wake sooner.
+        If due >= retryTimerDue Then Return
+        Dim started = D3D_RefreshDiagnostics.Start()
         If retryTimer Is Nothing Then
             retryTimer = New Timer()
             AddHandler retryTimer.Tick, AddressOf RetryTick
             AddHandler Application.ThreadExit, AddressOf RenderingThreadExit
         End If
+        retryTimer.Interval = CInt(Math.Clamp(due - Environment.TickCount64, 1L, 1024L))
+        retryTimer.Start()
+        retryTimerDue = due
+        D3D_RefreshDiagnostics.Record(started, "Dx12RetryTimerArmed")
+    End Sub
+
+    Private Sub ArmRemainingRetries()
         Dim nextDue = If(recovering, Environment.TickCount64 + 16, Long.MaxValue)
         For Each state In ownerRetries.Values
             nextDue = Math.Min(nextDue, state.Due)
@@ -136,36 +217,26 @@ Friend Module D3D12StartupDispatch
         Next
         If nextDue = Long.MaxValue Then
             retryTimer.Stop()
+            retryTimerDue = Long.MaxValue
         Else
-            retryTimer.Interval = CInt(Math.Clamp(nextDue - Environment.TickCount64, 16L, 1024L))
-            retryTimer.Start()
+            ArmEarlierRetry(nextDue)
         End If
     End Sub
 
     Private Sub RetryTick(sender As Object, e As EventArgs)
         retryTimer.Stop()
+        retryTimerDue = Long.MaxValue
         If RenderBackendStartup.Requested <> RenderBackend.Direct3D12 OrElse RenderBackendStartup.Failure IsNot Nothing Then Return
         If D3D_V5Presentation.IsRendering OrElse D3D_RenderUpdate.IsActive OrElse RenderBackendSwitching.InTransition Then
-            ArmRetryTimer()
+            ArmRemainingRetries()
             Return
         End If
         If recovering Then
             RecoverDevice()
             Return
         End If
-        Dim flushOwners As Boolean
-        For Each owner In ownerRetries.Keys.ToArray()
-            If owner.IsDisposed OrElse Not owner.IsHandleCreated OrElse owner.ClientSize.Width <= 0 OrElse owner.ClientSize.Height <= 0 OrElse
-               Not (D3D_ControlTreeWalker.IsEffectivelyVisible(owner) OrElse D3D12_BackgroundDependencies.HasVisibleConsumers(owner)) Then
-                ownerRetries.Remove(owner)
-            ElseIf Not IsWaiting(ownerRetries, owner) Then
-                D3D_V5Presentation.RequestRenderBatched(owner, markSurfaceDirty:=False)
-                flushOwners = True
-            End If
-        Next
-        If flushOwners Then D3D_V5Presentation.FlushPendingFrame()
-        FlushAtlases()
-        If retryTimer IsNot Nothing Then ArmRetryTimer()
+        D3D_V5Presentation.FlushPendingFrame(retryDx12Atlas:=True)
+        If retryTimer IsNot Nothing Then ArmRemainingRetries()
     End Sub
 
     Private Sub RenderingThreadExit(sender As Object, e As EventArgs)
@@ -219,11 +290,19 @@ Friend Module D3D12StartupDispatch
         End If
     End Sub
 
-    Friend Sub Render(owner As Control)
+    Friend Sub Render(owner As Control, Optional immediatePresentation As Boolean = False,
+                      Optional allowScrollDeferral As Boolean = True)
         Dim current = Environment.CurrentManagedThreadId
         Dim previous = Threading.Volatile.Read(ownerThread)
         If previous <> 0 AndAlso previous <> current Then Return ' DX12 state is owned by one UI thread.
-        If RenderBackendStartup.Failure IsNot Nothing OrElse recovering OrElse IsWaiting(ownerRetries, owner) Then Return
+        If RenderBackendStartup.Failure IsNot Nothing OrElse recovering Then Return
+        ' Visibility and Atlas deferrals are rechecked below: transactions and new consumers can bypass them.
+        Dim retry As RetryState
+        If ownerRetries.TryGetValue(owner, retry) AndAlso Not retry.ScrollCoalesced AndAlso Not retry.Minimized AndAlso
+           IsWaiting(ownerRetries, owner, allowBusy:=immediatePresentation) Then
+            D3D_RefreshDiagnostics.Record(D3D_RefreshDiagnostics.Start(), "Dx12OwnerRetryDeferred", owner)
+            Return
+        End If
         Dim designerPreview = RenderBackendStartup.IsDesignerPreview
         Dim source = TryCast(owner, ID3D12Renderable)
         If source Is Nothing Then
@@ -253,10 +332,29 @@ Friend Module D3D12StartupDispatch
                 ownerRetries.Remove(owner)
                 Return
             End If
-            chrome?.PrepareChrome12()
             If group Is Nothing Then group = New D3D12_DeviceManager()
             Dim presenter = presenters.GetValue(owner, AddressOf Attach)
-            presenter.Resize()
+            Dim canDefer = allowScrollDeferral AndAlso Not immediatePresentation AndAlso Not designerPreview AndAlso
+                           Not RenderBackendSwitching.InTransition AndAlso Not D3D_RenderUpdate.IsCommitting
+            Dim attachedAtlas = presenter.Atlas
+            If canDefer AndAlso presenter.HasPublishedFrame AndAlso presenter.RetainedContent IsNot Nothing AndAlso
+               attachedAtlas IsNot Nothing AndAlso attachedAtlas.IsHostMinimized AndAlso attachedAtlas.Host Is FindAtlasHost(owner) AndAlso
+               Not D3D12_BackgroundDependencies.HasVisibleConsumers(owner) Then
+                attachedAtlas.DeferRecording(owner)
+                If ownerRetries.TryGetValue(owner, retry) Then
+                    retry.Minimized = True
+                    retry.Due = Long.MaxValue
+                    ownerRetries(owner) = retry
+                End If
+                Return
+            End If
+            attachedAtlas?.ForgetDeferredRecording(owner)
+            ResumeMinimizedOwner(owner)
+            chrome?.PrepareChrome12()
+            If Not presenter.TryResize() Then
+                DeferBusyOwner(owner)
+                Return
+            End If
             Dim visible = D3D_ControlTreeWalker.IsEffectivelyVisible(owner)
             If visible Then
                 Dim host = FindAtlasHost(owner)
@@ -265,6 +363,9 @@ Friend Module D3D12StartupDispatch
             End If
             Dim chromeKey = chrome?.ChromeCacheKey()
             Dim damage = presenter.PendingDamage
+            If canDefer AndAlso Not damage.IsEmpty AndAlso owner.GetType() Is GetType(ModernTextBox) AndAlso
+               DirectCast(owner, ModernTextBox).HasSmoothScrollMotion AndAlso
+               DeferScrollForBusyAtlas(owner, presenter) Then Return
             presenter.PendingDamage = Rectangle.Empty
             If Not designerPreview AndAlso presenter.RetainedContent IsNot Nothing AndAlso
                (damage.IsEmpty OrElse (chromeKey IsNot Nothing AndAlso Equals(chromeKey, presenter.ChromeKey))) Then
@@ -275,7 +376,9 @@ Friend Module D3D12StartupDispatch
                 Try
                     Dim coverage = TryCast(owner, D3D_IGpuDirtyRegionCoverage)
                     If designerPreview OrElse coverage Is Nothing OrElse Not coverage.CoversDirtyRegion(damage) Then damage = Rectangle.Empty
-                    presenter.RenderFrame(Sub(context)
+                    ' WM_PAINT can render a lone Atlas slot outside a batch, but must still yield when the GPU is busy.
+                    Dim allowWait = RenderBackendSwitching.InTransition OrElse (immediatePresentation AndAlso batchDepth = 0)
+                    If Not presenter.TryRenderFrame(Sub(context)
                         Dim opacity = TryCast(owner, D3D_IBackgroundOpacitySource)
                         Dim provider = TryCast(owner, D3D_IBackgroundSourceProvider)
                         Dim explicitSource As Control = Nothing
@@ -285,7 +388,11 @@ Friend Module D3D12StartupDispatch
                         End If
                         source.RenderGpu12(context)
                         If designerPreview Then D3D_PaintBridge.绘制设计时选择装饰(context, owner)
-                    End Sub, damage)
+                    End Sub, damage, allowWait) Then
+                        MarkDirty(owner, damage)
+                        DeferBusyOwner(owner)
+                        Return
+                    End If
                 Catch
                     MarkDirty(owner, Rectangle.Empty)
                     Throw
@@ -298,11 +405,13 @@ Friend Module D3D12StartupDispatch
                 RetireFrameResources(retirements)
             End If
             ownerRetries.Remove(owner)
-            If batchDepth = 0 Then FlushAtlases()
+            If batchDepth = 0 Then FlushAtlases(If(immediatePresentation, presenter.Atlas, Nothing))
         Catch ex As Exception
             If ScheduleDeviceRecovery(ex) Then Return
             If releaseRenderingOwner OrElse owner.IsDisposed OrElse Not owner.IsHandleCreated Then Return
-            If Not ReportStartupFailure(ex) Then BackOff(ownerRetries, owner, ex)
+            If Not ReportStartupFailure(ex) Then
+                BackOff(ownerRetries, owner, ex)
+            End If
         Finally
             renderingOwner = Nothing
             If releaseRenderingOwner Then
@@ -311,6 +420,34 @@ Friend Module D3D12StartupDispatch
                 If Not owner.IsDisposed AndAlso owner.IsHandleCreated AndAlso D3D_V5Presentation.IsV5Control(owner) Then RequestPresentation(owner)
             End If
         End Try
+    End Sub
+
+    Private Sub ResumeMinimizedOwner(owner As Control)
+        Dim state As RetryState
+        If Not ownerRetries.TryGetValue(owner, state) OrElse Not state.Minimized Then Return
+        state.Minimized = False
+        state.Due = Environment.TickCount64
+        ownerRetries(owner) = state
+    End Sub
+
+    Private Function DeferScrollForBusyAtlas(owner As Control, presenter As D3D12_CompositionPresenter) As Boolean
+        Dim atlas = presenter.Atlas
+        If atlas Is Nothing OrElse Not presenter.HasPublishedFrame OrElse Not atlas.HasPublicationFor(presenter) Then Return False
+        Dim retry As RetryState
+        If Not atlasRetries.TryGetValue(atlas, retry) OrElse Not retry.Busy OrElse retry.Due <= Environment.TickCount64 OrElse
+           D3D12_BackgroundDependencies.HasVisibleConsumers(owner) Then Return False
+        ' Keep the recorded surface and merge newer damage until the current Atlas retry is eligible.
+        ownerRetries(owner) = New RetryState With {.Busy = True, .ScrollCoalesced = True, .Due = retry.Due}
+        ArmEarlierRetry(retry.Due)
+        D3D_RefreshDiagnostics.Record(D3D_RefreshDiagnostics.Start(), "Dx12ScrollAtlasDeferred", owner)
+        Return True
+    End Function
+
+    Private Sub DeferBusyOwner(owner As Control)
+        If releaseRenderingOwner OrElse owner.IsDisposed OrElse Not owner.IsHandleCreated Then Return
+        If D3D_FrameTimeline.Log.IsEnabled() Then D3D_FrameTimeline.Log.GpuBusy(owner.Handle.ToInt64(), 1, Stopwatch.GetTimestamp())
+        D3D_RefreshDiagnostics.Record(D3D_RefreshDiagnostics.Start(), "Dx12OwnerFenceBusy", owner)
+        BackOff(ownerRetries, owner, Nothing, transientBusy:=True)
     End Sub
 
     Friend ReadOnly Property CurrentGroup As D3D12_DeviceManager
@@ -332,7 +469,7 @@ Friend Module D3D12StartupDispatch
         End If
         recovering = True
         Trace.TraceWarning("DX12 device recovery: {0}", failure)
-        ArmRetryTimer()
+        ArmEarlierRetry(Environment.TickCount64 + 16)
         Return True
     End Function
 
@@ -376,6 +513,7 @@ Friend Module D3D12StartupDispatch
         ownerRetries.Clear()
         atlasRetries.Clear()
         pendingAtlases.Clear()
+        retryTimerDue = Long.MaxValue
         If retryTimer IsNot Nothing Then
             RemoveHandler Application.ThreadExit, AddressOf RenderingThreadExit
             retryTimer.Dispose()
@@ -427,6 +565,8 @@ Friend Module D3D12StartupDispatch
     Private Sub DetachAtlas(presenter As D3D12_CompositionPresenter)
         Dim atlas = presenter.Atlas
         If atlas Is Nothing Then Return
+        Dim retry As RetryState
+        If ownerRetries.TryGetValue(presenter.OwnerControl, retry) AndAlso retry.Minimized Then ownerRetries.Remove(presenter.OwnerControl)
         presenter.Atlas = Nothing
         atlas.Detach(presenter)
         presenter.InvalidatePublication()
@@ -479,7 +619,7 @@ Friend Module D3D12StartupDispatch
 
     Private Sub RetireFrameResources(retirements As List(Of Action))
         If retirements.Count = 0 Then Return
-        group.RetireAfterGpu(Sub()
+        group.RetireSubmittedResources(Sub()
                                  For Each release In retirements
                                      release()
                                  Next
