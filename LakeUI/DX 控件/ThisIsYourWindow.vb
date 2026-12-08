@@ -400,6 +400,28 @@ Public Class ThisIsYourWindow
         End SyncLock
     End Function
 
+    ' 返回圆角自绘边框在底部额外预留的高度，不包含常规边框和窗体原有内边距。
+    Public Function GetRoundedBottomExtraInset(targetForm As Form) As Integer
+        Dim state = 查找状态(targetForm)
+        If state Is Nothing OrElse state.IsFullScreen OrElse Not 当前使用圆角模式(state) Then Return 0
+
+        Dim border = 取缩放边框厚度(state.HostForm)
+        If border <= 0 Then Return 0
+        Return Math.Max(0, state.HostForm.Padding.Bottom - state.OriginalPadding.Bottom - border)
+    End Function
+
+    Public Function GetRoundedBottomCornerRadius(targetForm As Form) As Integer
+        Dim state = 查找状态(targetForm)
+        If state Is Nothing OrElse state.IsFullScreen OrElse Not 当前使用圆角模式(state) Then Return 0
+
+        Dim size = 获取真实客户区尺寸(state.HostForm)
+        If size.Width <= 0 OrElse size.Height <= 0 Then Return 0
+        Dim border = 取缩放边框厚度(state.HostForm)
+        If border <= 0 Then Return 0
+        Dim 外圆角半径 = 获取窗口外圆角(state.HostForm, size.Width, size.Height)
+        Return Math.Max(0, CInt(Math.Floor(外圆角半径 - border)))
+    End Function
+
     Friend Shared Function TryRenderAttachedChrome(context As D3D_PaintContext, targetForm As Form) As Boolean
         If context Is Nothing OrElse targetForm Is Nothing OrElse targetForm.IsDisposed Then Return False
         Dim owner As ThisIsYourWindow = Nothing

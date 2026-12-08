@@ -214,6 +214,12 @@ Public Class ModernTabListControl
         Public 起始时刻 As Long = 0
     End Class
 
+    Private Class BoundPageRoundedRegionState
+        Public HadOriginalRegion As Boolean
+        Public OriginalRegion As Region
+        Public AppliedRegion As Region
+    End Class
+
     Private Class BoundPageState
         Public HasBeenShown As Boolean
         Public LastShownSize As Size = Size.Empty
@@ -362,6 +368,9 @@ Public Class ModernTabListControl
     Private _hover动画激活 As Boolean = False
     Private _帧驱动激活 As Boolean = False
     Private ReadOnly _内容面板 As New 透明内容面板()
+    Private _底部圆角半径 As Integer
+    Private _选项卡圆角区域 As Region
+    Private _内容圆角区域 As Region
     Private ReadOnly 项目列表 As New List(Of ModernTabPage)
     Private _滚动偏移 As Single = 0
     Private _滚动目标 As Single = 0
@@ -436,6 +445,7 @@ Public Class ModernTabListControl
         同步切页背景源订阅()
         同步宿主窗体关闭订阅()
         If Me.Parent Is Nothing Then
+            还原所有绑定页圆角区域()
             解除背景穿透消费者()
             Try : D3D_BackgroundPenetration.UnregisterConsumer(_内容面板) : Catch : End Try
             清除所有切页刷新抑制()
@@ -457,6 +467,7 @@ Public Class ModernTabListControl
     Private _搜索框原始父级 As Control = Nothing
     Private _搜索框原始边界 As Rectangle
     Private ReadOnly _绑定页状态 As New Dictionary(Of Control, BoundPageState)()
+    Private ReadOnly _绑定页圆角区域状态 As New Dictionary(Of Control, BoundPageRoundedRegionState)()
     Private _背景刷新版本 As Integer = 0
     Private _背景源已订阅 As Control = Nothing
     Private _切换页抑制刷新 As Boolean = True
@@ -486,6 +497,19 @@ Public Class ModernTabListControl
         _动画助手.FPS = 动画帧率值
         同步内容面板布局()
     End Sub
+
+    <Category("LakeUI"), Description("控件底部左右圆角的内侧半径，0 表示不裁剪"), DefaultValue(0), Browsable(True)>
+    Public Property BottomCornerRadius As Integer
+        Get
+            Return _底部圆角半径
+        End Get
+        Set(value As Integer)
+            value = Math.Max(0, value)
+            If _底部圆角半径 = value Then Return
+            _底部圆角半径 = value
+            更新底部圆角裁剪()
+        End Set
+    End Property
 
     <Category("LakeUI"), Description("选项卡项集合"), Browsable(True)>
     <DesignerSerializationVisibility(DesignerSerializationVisibility.Content)>
@@ -858,6 +882,7 @@ Public Class ModernTabListControl
 
     Private Sub 移除绑定控件(ctrl As Control)
         If ctrl Is Nothing Then Return
+        还原绑定页圆角区域(ctrl)
         解除绑定页背景穿透消费者(ctrl)
         Try
             ctrl.Visible = False
@@ -973,6 +998,7 @@ Public Class ModernTabListControl
         Using D3D_V5Presentation.BeginBoundPageVisibilityChange(ctrl, _切换页抑制刷新)
             ctrl.Visible = True
             If Not _内容面板.Visible Then _内容面板.Visible = True
+            更新绑定页圆角区域(ctrl)
             If _transitionCover Is Nothing AndAlso _内容面板.Controls.GetChildIndex(ctrl) <> 0 Then ctrl.BringToFront()
         End Using
         Dim currentDpi As Integer = D3D_DpiContext.FromControl(Me).Dpi
@@ -1683,12 +1709,110 @@ Public Class ModernTabListControl
 
 
 
+    Private Sub 更新底部圆角裁剪()
+        If _底部圆角半径 <= 0 OrElse ClientSize.Width <= 0 OrElse ClientSize.Height <= 0 Then
+            还原所有绑定页圆角区域()
+            Me.Region = Nothing
+            _内容面板.Region = Nothing
+            _选项卡圆角区域?.Dispose()
+            _内容圆角区域?.Dispose()
+            _选项卡圆角区域 = Nothing
+            _内容圆角区域 = Nothing
+            Return
+        End If
+
+        Using 路径 = 创建底部圆角路径(ClientSize, _底部圆角半径)
+            Using 原始区域 As New Region(路径)
+                更新控件圆角区域(Me, 原始区域, _选项卡圆角区域)
+                Using 内容区域 As Region = 原始区域.Clone()
+                    内容区域.Translate(-_内容面板.Left, -_内容面板.Top)
+                    内容区域.Intersect(New Rectangle(Point.Empty, _内容面板.ClientSize))
+                    更新控件圆角区域(_内容面板, 内容区域, _内容圆角区域)
+                End Using
+                If _当前绑定控件 IsNot Nothing Then 更新绑定页圆角区域(_当前绑定控件)
+            End Using
+        End Using
+    End Sub
+
+    Private Sub 更新绑定页圆角区域(控件 As Control)
+        If 控件 Is Nothing OrElse 控件.IsDisposed Then Return
+        Dim 状态 As BoundPageRoundedRegionState = Nothing
+        If Not _绑定页圆角区域状态.TryGetValue(控件, 状态) Then
+            状态 = New BoundPageRoundedRegionState With {
+                .HadOriginalRegion = 控件.Region IsNot Nothing,
+                .OriginalRegion = If(控件.Region Is Nothing, Nothing, DirectCast(控件.Region.Clone(), Region))
+            }
+            _绑定页圆角区域状态(控件) = 状态
+        End If
+
+        If _内容圆角区域 Is Nothing Then
+            还原绑定页圆角区域(控件)
+            Return
+        End If
+
+        Using 页区域 As Region = _内容圆角区域.Clone()
+            页区域.Translate(-控件.Left, -控件.Top)
+            页区域.Intersect(New Rectangle(Point.Empty, 控件.ClientSize))
+            If 状态.HadOriginalRegion AndAlso 状态.OriginalRegion IsNot Nothing Then
+                页区域.Intersect(状态.OriginalRegion)
+            End If
+            Dim 区域副本 = 页区域.Clone()
+            Dim 旧区域 = 状态.AppliedRegion
+            控件.Region = 区域副本
+            状态.AppliedRegion = 区域副本
+            旧区域?.Dispose()
+        End Using
+    End Sub
+
+    Private Sub 还原绑定页圆角区域(控件 As Control)
+        If 控件 Is Nothing Then Return
+        Dim 状态 As BoundPageRoundedRegionState = Nothing
+        If Not _绑定页圆角区域状态.TryGetValue(控件, 状态) Then Return
+        If Not 控件.IsDisposed Then
+            控件.Region = If(状态.HadOriginalRegion AndAlso 状态.OriginalRegion IsNot Nothing,
+                             DirectCast(状态.OriginalRegion.Clone(), Region), Nothing)
+        End If
+        状态.AppliedRegion?.Dispose()
+        状态.OriginalRegion?.Dispose()
+        _绑定页圆角区域状态.Remove(控件)
+    End Sub
+
+    Private Sub 还原所有绑定页圆角区域()
+        For Each 控件 In _绑定页圆角区域状态.Keys.ToArray()
+            还原绑定页圆角区域(控件)
+        Next
+    End Sub
+
+    Private Shared Sub 更新控件圆角区域(控件 As Control, 新区域 As Region, ByRef 当前区域 As Region)
+        Dim 区域副本 = 新区域.Clone()
+        Dim 旧区域 = 当前区域
+        控件.Region = 区域副本
+        当前区域 = 区域副本
+        旧区域?.Dispose()
+    End Sub
+
+    Private Shared Function 创建底部圆角路径(尺寸 As Size, 半径 As Integer) As Drawing2D.GraphicsPath
+        Dim 路径 As New Drawing2D.GraphicsPath()
+        Dim r = Math.Clamp(半径, 1, Math.Min(尺寸.Width, 尺寸.Height) \ 2)
+        Dim d = r * 2
+        Dim 右侧 = 尺寸.Width - d
+        Dim 底部 = 尺寸.Height - d
+        路径.AddLine(0, 0, 尺寸.Width, 0)
+        路径.AddLine(尺寸.Width, 0, 尺寸.Width, 底部)
+        路径.AddArc(右侧, 底部, d, d, 0.0F, 90.0F)
+        路径.AddLine(r, 尺寸.Height, 右侧, 尺寸.Height)
+        路径.AddArc(0, 底部, d, d, 90.0F, 90.0F)
+        路径.CloseFigure()
+        Return 路径
+    End Function
+
     Private Sub 同步内容面板布局()
         Dim oldBounds As Rectangle = _内容面板.Bounds
         Dim oldBackColor As Color = _内容面板.BackColor
 
         Dim contentRect = 获取内容区域矩形()
         _内容面板.Bounds = contentRect
+        更新底部圆角裁剪()
         _内容面板.BackColor = 获取内容面板有效背景色()
         同步搜索框布局()
 
