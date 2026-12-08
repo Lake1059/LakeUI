@@ -17,6 +17,7 @@ internal static partial class Program
                 case ["--tab-backdrop", "DX11" or "DX12"]: TabBackdropRegressionTests.Run(args[1]); break;
                 case ["--frame-recovery", "DX11" or "DX12"]: RunFrameRecovery(args[1]); break;
                 case ["--scroll-chrome", "DX11" or "DX12"]: ScrollChromeTests.Run(args[1]); break;
+                case ["--textbox-prefix", "DX11" or "DX12"]: ScrollChromeTests.RunTextBoxPrefix(args[1]); break;
                 case ["--render-workers", "DX11" or "DX12"]: RunRenderWorkers(args[1]); break;
                 case ["--scroll-fractional-selection"]: ScrollChromeTests.RunFractionalSelection(); break;
                 case ["--help"]: PrintUsage(); return 0;
@@ -41,6 +42,7 @@ internal static partial class Program
               --tab-backdrop DX11|DX12
               --frame-recovery DX11|DX12
               --scroll-chrome DX11|DX12
+              --textbox-prefix DX11|DX12
               --render-workers DX11|DX12
               --scroll-fractional-selection
             """);
@@ -48,6 +50,7 @@ internal static partial class Program
 
     private static void RunCore()
     {
+        WindowInitializationTests.RunBackdropBeforeBackendSelection();
         GlobalOptions.SetRenderBackendAsync(RenderBackend.Direct3D11).GetAwaiter().GetResult();
         UltraDetailListViewTests.Run();
         CheckModernPanelTransparentMode();

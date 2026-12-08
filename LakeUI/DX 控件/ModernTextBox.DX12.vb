@@ -88,17 +88,25 @@ Partial Public Class ModernTextBox
         Dim textBottom As Integer = Math.Max(pad.Bottom, bi)
         Dim gutterW As Integer = LineNumberGutterWidth()
         Dim gutterLeft As Integer = bi
-        Dim textLeft As Integer
-        If gutterW > 0 Then
-            textLeft = bi + gutterW + pad.Left
-        Else
-            textLeft = Math.Max(pad.Left, bi)
-        End If
-
-        Dim textWidth As Integer = Math.Max(0, TextAreaRight() - textLeft)
+        Dim contentLeft As Integer = UnshiftedTextAreaLeft(bi, pad.Left, gutterW)
+        Dim textRight As Integer = TextAreaRight()
+        Dim prefixWidth As Integer = PrefixOffset(textRight - contentLeft)
+        Dim textLeft As Integer = contentLeft + prefixWidth
+        Dim textWidth As Integer = Math.Max(0, textRight - textLeft)
         Dim textHeight As Integer = Math.Max(0, h - textTop - textBottom)
         Dim isSingleLine As Boolean = Not 启用多行
         Dim singleLineY As Single = textTop + (textHeight - _scaledLineHeight) / 2.0F
+
+        If prefixWidth > 0 AndAlso textHeight > 0 AndAlso 前置文本颜色.A > 0 Then
+            Dim prefixClip As New Rectangle(contentLeft, textTop, prefixWidth, textHeight)
+            If Not TextPaintDamage(context.DirtyRectangle, prefixClip).IsEmpty Then
+                Using context.PushClip(prefixClip)
+                    DrawTextSegment_DX12(context, 前置文本, Font, 前置文本颜色, contentLeft, singleLineY,
+                                         prefixWidth, _scaledLineHeight, False, measureAdvance:=False)
+                End Using
+            End If
+        End If
+
         Dim scrollY As Single = If(isSingleLine, 0.0F, _scrollPixelOffset)
         Dim startVi As Integer = If(isSingleLine OrElse _scaledLineHeight <= 0, 0, CInt(Math.Floor(scrollY / _scaledLineHeight)))
         Dim scrollRemainder As Single = If(isSingleLine, 0.0F, scrollY - startVi * _scaledLineHeight)

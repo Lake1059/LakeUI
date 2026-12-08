@@ -1015,7 +1015,7 @@ Public Class ThisIsYourWindow
 
     Private Function 毛玻璃当前启用(s As PerFormState) As Boolean
         Return 毛玻璃允许用于窗体(s) AndAlso (s.Renderer IsNot Nothing OrElse
-            (RenderBackendStartup.Requested = RenderBackend.Direct3D12 AndAlso _毛玻璃模式 = BackdropModeEnum.Image AndAlso _毛玻璃图片 IsNot Nothing))
+            (RenderBackendStartup.IsDx12Requested AndAlso _毛玻璃模式 = BackdropModeEnum.Image AndAlso _毛玻璃图片 IsNot Nothing))
     End Function
 
     Private Sub 请求毛玻璃帧(s As PerFormState,
@@ -2655,7 +2655,7 @@ Public Class ThisIsYourWindow
         Set(value As Boolean)
             If _分层阴影自动颜色 = value Then Return
             _分层阴影自动颜色 = value
-            Dim updateImageWorker = RenderBackendStartup.Requested = RenderBackend.Direct3D12 AndAlso _毛玻璃模式 = BackdropModeEnum.Image
+            Dim updateImageWorker = RenderBackendStartup.IsDx12Requested AndAlso _毛玻璃模式 = BackdropModeEnum.Image
             If 延迟配置更新(If(updateImageWorker, 配置变更.阴影 Or 配置变更.背景, 配置变更.阴影)) Then Return
             For Each s In _forms.Values
                 If updateImageWorker Then 应用毛玻璃状态(s)
@@ -2678,9 +2678,9 @@ Public Class ThisIsYourWindow
         If s Is Nothing OrElse s.HostForm Is Nothing OrElse Not s.HostForm.IsHandleCreated Then Return
         Dim mode As BackdropModeEnum = _毛玻璃模式
         ' V5 backdrop 只接受显式图片源；桌面截图模式已移除。
-        Dim dx12Live = RenderBackendStartup.Requested = RenderBackend.Direct3D12 AndAlso
-            (mode = BackdropModeEnum.Auto OrElse mode = BackdropModeEnum.CaptionOnly)
-        Dim dx12Image = RenderBackendStartup.Requested = RenderBackend.Direct3D12 AndAlso mode = BackdropModeEnum.Image
+        Dim dx12 = RenderBackendStartup.IsDx12Requested
+        Dim dx12Live = dx12 AndAlso (mode = BackdropModeEnum.Auto OrElse mode = BackdropModeEnum.CaptionOnly)
+        Dim dx12Image = dx12 AndAlso mode = BackdropModeEnum.Image
         ' DX12 draws static images on its own queue. Only the shadow average needs the CPU worker.
         Dim shouldEnable As Boolean = 毛玻璃允许用于窗体(s) AndAlso
             (dx12Live OrElse (mode = BackdropModeEnum.Image AndAlso (Not dx12Image OrElse _分层阴影自动颜色)))
@@ -2740,7 +2740,7 @@ Public Class ThisIsYourWindow
         '     而 SetWindowDisplayAffinity 的状态恢复需要数个 DWM 合成帧才能完成；高频翻转会
         '     让 DWM 长时间处于 EXCLUDE 状态，导致系统截图整体失效，违背开关初衷 ⇒ 强制纯事件驱动。
         '   - Auto + 长期 WDA + 帧率=0：用户显式选择纯事件驱动。
-        Dim needTick As Boolean = RenderBackendStartup.Requested = RenderBackend.Direct3D12 AndAlso 毛玻璃当前启用(s) AndAlso
+        Dim needTick As Boolean = RenderBackendStartup.IsDx12Requested AndAlso 毛玻璃当前启用(s) AndAlso
             (_毛玻璃模式 = BackdropModeEnum.Auto OrElse _毛玻璃模式 = BackdropModeEnum.CaptionOnly) AndAlso
             s.BackdropCaptureExcluded AndAlso _毛玻璃帧率 > 0 AndAlso s.HostForm.Visible
 

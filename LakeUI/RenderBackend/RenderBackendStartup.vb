@@ -129,6 +129,12 @@ Friend Module RenderBackendStartup
         End Get
     End Property
 
+    Friend ReadOnly Property IsDx12Requested As Boolean
+        Get
+            Return Volatile.Read(selected) = CInt(RenderBackend.Direct3D12)
+        End Get
+    End Property
+
     Friend ReadOnly Property Active As RenderBackend?
         Get
             Dim value = Volatile.Read(published)

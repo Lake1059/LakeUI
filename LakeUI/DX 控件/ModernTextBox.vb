@@ -410,6 +410,48 @@ Public Class ModernTextBox
         End Set
     End Property
 
+    Private 前置文本 As String = String.Empty
+    Private 前置文本颜色 As Color = Color.Silver
+    Private 前置文本间距 As Integer = 0
+
+    <Category("LakeUI"), Description("绘制在 Text 之前的独立前置文本，仅单行模式生效"), DefaultValue(GetType(String), ""), Browsable(True)>
+    Public Property PrefixText As String
+        Get
+            Return 前置文本
+        End Get
+        Set(value As String)
+            Dim v As String = If(value, String.Empty)
+            If 前置文本 = v Then Return
+            前置文本 = v
+            RefreshPrefixLayout()
+        End Set
+    End Property
+
+    <Category("LakeUI"), Description("前置文本颜色，仅单行模式生效"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    Public Property PrefixForeColor As Color
+        Get
+            Return 前置文本颜色
+        End Get
+        Set(value As Color)
+            If 前置文本颜色 = value Then Return
+            前置文本颜色 = value
+            If HasPrefix() Then 请求GPU渲染()
+        End Set
+    End Property
+
+    <Category("LakeUI"), Description("前置文本与 Text 之间的距离（96 DPI 像素，随 DPI 缩放），仅单行模式生效"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    Public Property PrefixGap As Integer
+        Get
+            Return 前置文本间距
+        End Get
+        Set(value As Integer)
+            Dim v As Integer = Math.Max(0, value)
+            If 前置文本间距 = v Then Return
+            前置文本间距 = v
+            If HasPrefix() Then RefreshPrefixLayout()
+        End Set
+    End Property
+
     Private 滚动条宽度 As Integer = 10
     <Category("LakeUI"), Description("滚动条宽度"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
     Public Property ScrollBarWidth As Integer
@@ -1217,17 +1259,25 @@ Public Class ModernTextBox
         Dim textBottom As Integer = Math.Max(pad.Bottom, bi)
         Dim gutterW As Integer = LineNumberGutterWidth()
         Dim gutterLeft As Integer = bi
-        Dim textLeft As Integer
-        If gutterW > 0 Then
-            textLeft = bi + gutterW + pad.Left
-        Else
-            textLeft = Math.Max(pad.Left, bi)
-        End If
-
-        Dim textWidth As Integer = Math.Max(0, TextAreaRight() - textLeft)
+        Dim contentLeft As Integer = UnshiftedTextAreaLeft(bi, pad.Left, gutterW)
+        Dim textRight As Integer = TextAreaRight()
+        Dim prefixWidth As Integer = PrefixOffset(textRight - contentLeft)
+        Dim textLeft As Integer = contentLeft + prefixWidth
+        Dim textWidth As Integer = Math.Max(0, textRight - textLeft)
         Dim textHeight As Integer = Math.Max(0, h - textTop - textBottom)
         Dim isSingleLine As Boolean = Not 启用多行
         Dim singleLineY As Single = textTop + (textHeight - _scaledLineHeight) / 2.0F
+
+        If prefixWidth > 0 AndAlso textHeight > 0 AndAlso 前置文本颜色.A > 0 Then
+            Dim prefixClip As New Rectangle(contentLeft, textTop, prefixWidth, textHeight)
+            If Not TextPaintDamage(context.DirtyRectangle, prefixClip).IsEmpty Then
+                Using context.PushClip(prefixClip)
+                    DrawTextSegment_GPU(context, 前置文本, Font, 前置文本颜色, contentLeft, singleLineY,
+                                        prefixWidth, _scaledLineHeight, False, measureAdvance:=False)
+                End Using
+            End If
+        End If
+
         Dim scrollY As Single = If(isSingleLine, 0.0F, _scrollPixelOffset)
         Dim startVi As Integer = If(isSingleLine OrElse _scaledLineHeight <= 0, 0, CInt(Math.Floor(scrollY / _scaledLineHeight)))
         Dim scrollRemainder As Single = If(isSingleLine, 0.0F, scrollY - startVi * _scaledLineHeight)
@@ -1403,9 +1453,7 @@ Public Class ModernTextBox
     Private Function CaretDamage() As Rectangle
         Dim bi = ScaledBorderWidth()
         Dim pad = EffectivePadding()
-        Dim gutter = LineNumberGutterWidth()
-        Dim left = If(gutter > 0, bi + gutter + pad.Left, Math.Max(pad.Left, bi))
-        Dim bounds = GetCaretBounds(left, Math.Max(pad.Top, bi))
+        Dim bounds = GetCaretBounds(TextAreaLeft(TextAreaRight()), Math.Max(pad.Top, bi))
         If bounds.IsEmpty Then Return Rectangle.Empty
         Dim dirty = Rectangle.FromLTRB(CInt(Math.Floor(bounds.Left)), CInt(Math.Floor(bounds.Top)),
                                         CInt(Math.Ceiling(bounds.Right)), CInt(Math.Ceiling(bounds.Bottom)))
@@ -1817,12 +1865,14 @@ Public Class ModernTextBox
             End If
             _mouseDownSelecting = True
             Dim pos As Point = HitTest(e.X, e.Y)
+            Dim inPrefix As Boolean = IsInPrefix(e.X)
             _caretLine = pos.Y
             _caretCol = pos.X
-            _mouseDownLinkText = FindLinkAtPosition(pos.Y, pos.X)
+            _mouseDownLinkText = If(inPrefix, Nothing, FindLinkAtPosition(pos.Y, pos.X))
             _selAnchorLine = _caretLine
             _selAnchorCol = _caretCol
             _hasSelection = False
+            If inPrefix Then EnsureCaretVisible()
             ResetCaretBlink()
             请求GPU渲染()
         End If
@@ -1866,7 +1916,7 @@ Public Class ModernTextBox
             EndThumbDrag()
             Return
         End If
-        If e.Button = MouseButtons.Left AndAlso Not _hasSelection AndAlso _mouseDownLinkText IsNot Nothing Then
+        If e.Button = MouseButtons.Left AndAlso Not _hasSelection AndAlso _mouseDownLinkText IsNot Nothing AndAlso Not IsInPrefix(e.X) Then
             Dim upPos As Point = HitTest(e.X, e.Y)
             Dim upLink As String = FindLinkAtPosition(upPos.Y, upPos.X)
             If upLink = _mouseDownLinkText Then
@@ -1960,10 +2010,11 @@ Public Class ModernTextBox
     End Sub
     Private Function HitTest(x As Integer, y As Integer) As Point
         EnsureDpiCacheCurrent()
+        If IsInPrefix(x) Then Return Point.Empty
         Dim bi As Integer = ScaledBorderWidth()
         Dim pad As Padding = EffectivePadding()
-        Dim gutterW As Integer = LineNumberGutterWidth()
-        Dim textLeft As Integer = If(gutterW > 0, bi + gutterW + pad.Left, Math.Max(pad.Left, bi))
+        Dim textRight As Integer = TextAreaRight()
+        Dim textLeft As Integer = TextAreaLeft(textRight)
         Dim vi As Integer
         If 启用多行 Then
             Dim textTop As Integer = Math.Max(pad.Top, bi)
@@ -1974,7 +2025,7 @@ Public Class ModernTextBox
         vi = Math.Max(0, Math.Min(_visualLines.Count - 1, vi))
         Dim vl = _visualLines(vi)
         Dim wrapActive As Boolean = IsWordWrapActive()
-        Dim alignOff As Integer = If(wrapActive, 0, GetAlignOffsetXForLine(vl.LogicalLine, TextAreaWidth()))
+        Dim alignOff As Integer = If(wrapActive, 0, GetAlignOffsetXForLine(vl.LogicalLine, Math.Max(0, textRight - textLeft)))
         Dim scrollX As Integer = If(wrapActive, 0, _scrollXOffset)
         Dim col As Integer = FindColFromXForLine(vl.LogicalLine, vl.StartCol, vl.Length, x - textLeft - alignOff + scrollX)
         Return New Point(col, vl.LogicalLine)
@@ -1983,7 +2034,7 @@ Public Class ModernTextBox
         Return D3D_TextMeasureHelper.FindColFromX_D2D(GetDisplayText(lineStr), x, Font, DpiScale(), GetTextFormatCacheForMeasure())
     End Function
     Private Sub UpdateCursorForLink(x As Integer, y As Integer)
-        If Not 启用链接识别 Then
+        If Not 启用链接识别 OrElse IsInPrefix(x) Then
             If Cursor IsNot Cursors.IBeam Then Cursor = Cursors.IBeam
             Return
         End If
@@ -2666,10 +2717,10 @@ Public Class ModernTextBox
         Dim wrapActive As Boolean = IsWordWrapActive()
         Dim bi As Integer = ScaledBorderWidth()
         Dim pad As Padding = EffectivePadding()
-        Dim gutterW As Integer = LineNumberGutterWidth()
-        Dim imeLeft As Integer = If(gutterW > 0, bi + gutterW + pad.Left, Math.Max(pad.Left, bi))
+        Dim textRight As Integer = TextAreaRight()
+        Dim imeLeft As Integer = TextAreaLeft(textRight)
         Dim imeTop As Integer = Math.Max(pad.Top, bi)
-        Dim alignOff As Integer = If(wrapActive, 0, GetAlignOffsetXForLine(_caretLine, TextAreaWidth()))
+        Dim alignOff As Integer = If(wrapActive, 0, GetAlignOffsetXForLine(_caretLine, Math.Max(0, textRight - imeLeft)))
         Dim scrollX As Integer = If(wrapActive, 0, _scrollXOffset)
         Dim cx As Integer = imeLeft + alignOff + MeasureLineWidth(_caretLine, vl.StartCol, _caretCol - vl.StartCol) - scrollX
         Dim cy As Integer
@@ -2827,12 +2878,37 @@ Public Class ModernTextBox
         Return Math.Max(0, rightEdge)
     End Function
     Private Function TextAreaWidth() As Integer
-        Dim bi As Integer = ScaledBorderWidth()
-        Dim pad As Padding = EffectivePadding()
-        Dim gutterW As Integer = LineNumberGutterWidth()
-        Dim leftUsed As Integer = If(gutterW > 0, bi + gutterW + pad.Left, Math.Max(pad.Left, bi))
-        Return Math.Max(0, TextAreaRight() - leftUsed)
+        Dim right As Integer = TextAreaRight()
+        Return Math.Max(0, right - TextAreaLeft(right))
     End Function
+    Private Function TextAreaLeft(right As Integer) As Integer
+        Dim left As Integer = UnshiftedTextAreaLeft(ScaledBorderWidth(), EffectivePadding().Left, LineNumberGutterWidth())
+        Return left + PrefixOffset(right - left)
+    End Function
+    Private Shared Function UnshiftedTextAreaLeft(border As Integer, paddingLeft As Integer, gutterWidth As Integer) As Integer
+        Return If(gutterWidth > 0, border + gutterWidth + paddingLeft, Math.Max(paddingLeft, border))
+    End Function
+    Private Function HasPrefix() As Boolean
+        Return Not 启用多行 AndAlso 前置文本.Length > 0
+    End Function
+    Private Function PrefixOffset(availableWidth As Integer) As Integer
+        If availableWidth <= 0 OrElse Not HasPrefix() Then Return 0
+        Dim width As Double = Math.Ceiling(MeasureSegmentWidth(前置文本, Font))
+        Dim gap As Double = Math.Round(前置文本间距 * CDbl(DpiScale()))
+        Return CInt(Math.Min(availableWidth, width + gap))
+    End Function
+    Private Function IsInPrefix(x As Integer) As Boolean
+        If Not HasPrefix() Then Return False
+        Dim left As Integer = Math.Max(EffectivePadding().Left, ScaledBorderWidth())
+        Return x >= left AndAlso x < TextAreaLeft(TextAreaRight())
+    End Function
+    Private Sub RefreshPrefixLayout()
+        If 启用多行 Then Return
+        _scrollXOffset = 0
+        EnsureCaretVisible()
+        If _imeComposing Then UpdateImeWindow()
+        请求GPU渲染()
+    End Sub
     Private Function EffectivePadding() As Padding
         ' WinForms scales Control.Padding when AutoScaleMode is Dpi. It is already
         ' in device pixels here, so multiplying it by DpiScale again would shrink

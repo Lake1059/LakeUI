@@ -120,6 +120,7 @@ internal static class ScrollChromeTests
         RunResidentScrollPrefetch(name);
         RunPrefetchReversal(name);
         RunDirtyRows(name);
+        RunTextBoxPrefix(name);
         if (backend == RenderBackend.Direct3D12)
         {
             RunFractionalCaret();
@@ -143,6 +144,106 @@ internal static class ScrollChromeTests
         {
             RunScrollCommit();
             RunPaintExposure();
+        }
+    }
+
+    internal static void RunTextBoxPrefix(string name)
+    {
+        var backend = ParseBackend(name);
+        GlobalOptions.SetRenderBackendAsync(backend).GetAwaiter().GetResult();
+        using var host = RenderingRegression.Host();
+        using var box = new ModernTextBox
+        {
+            Size = new Size(240, 48), Padding = new Padding(8, 0, 8, 0),
+            BackColor = Color.Black, ForeColor = Color.White, BorderSize = 0,
+            WaterText = "hint", WaterTextForeColor = Color.Lime, CaretColor = Color.Transparent
+        };
+        host.Controls.Add(box);
+        host.Show();
+        Pump(() => Published(box, backend), "text box prefix first frame");
+
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        object? Call(string method, params object[] args) => typeof(ModernTextBox).GetMethod(method, flags)!.Invoke(box, args);
+        int BodyLeft() => (int)Call("TextAreaLeft", Call("TextAreaRight")!)!;
+        int plainLeft = BodyLeft();
+        Require(box.PrefixText == "" && box.PrefixForeColor == Color.Silver && box.PrefixGap == 0,
+            "Text box prefix defaults differ from the combo box defaults.");
+        box.PrefixGap = -1;
+        Require(box.PrefixGap == 0, "Negative prefix gap must be clamped to zero.");
+        box.PrefixText = "USD";
+        box.PrefixForeColor = Color.Red;
+        int noGapLeft = BodyLeft();
+        box.PrefixGap = 10;
+        int bodyLeft = BodyLeft();
+        var dpi = D3D_DpiContext.FromControl(box).Scale;
+        Require(noGapLeft > plainLeft && bodyLeft - noGapLeft == (int)Math.Round(10 * dpi),
+            "The edit viewport must reserve the prefix width and the DPI-scaled gap.");
+
+        var hint = Frame();
+        Require(HasInk(hint, 2, plainLeft, noGapLeft) && !HasInk(hint, 1, plainLeft, bodyLeft) &&
+            HasInk(hint, 1, bodyLeft, box.Width), "Prefix and placeholder must use separate viewports and colors.");
+        Require(box.Text == "", "The prefix must not become the text value.");
+
+        box.Text = "Start " + new string('W', 100);
+        box.SelectionStart = box.Text.Length;
+        var scrolled = Frame();
+        Require((int)typeof(ModernTextBox).GetField("_scrollXOffset", flags)!.GetValue(box)! > 0,
+            "The probe must scroll the editable text horizontally.");
+        for (int y = 0; y < box.Height; y++)
+        {
+            int row = y * box.Width * 4;
+            Require(scrolled.AsSpan(row, bodyLeft * 4).SequenceEqual(hint.AsSpan(row, bodyLeft * 4)),
+                "Scrolling the text moved or painted over the prefix.");
+        }
+        var click = new MouseEventArgs(MouseButtons.Left, 1, plainLeft + 1, box.Height / 2, 0);
+        Call("OnMouseMove", new MouseEventArgs(MouseButtons.None, 0, click.X, click.Y, 0));
+        Require(box.Cursor == Cursors.IBeam, "The prefix must show the text selection cursor.");
+        Call("OnMouseDown", click);
+        Call("OnMouseUp", click);
+        Require(box.SelectionStart == 0 && box.SelectionLength == 0,
+            "Clicking the prefix must move the caret to the start of the scrolled text.");
+        box.SelectionStart = box.Text.Length;
+        int startWidth = (int)Call("MeasureLineWidth", 0, 0, "Start".Length)!;
+        var drag = new MouseEventArgs(MouseButtons.Left, 0, bodyLeft + startWidth, click.Y, 0);
+        Call("OnMouseDown", click);
+        Call("OnMouseMove", drag);
+        Call("OnMouseUp", drag);
+        Require(box.SelectedText == "Start", "Dragging from the prefix must select from the first editable character.");
+        box.SelectAll();
+        Require(box.SelectedText == box.Text, "Selecting all must not include the prefix.");
+
+        box.Text = "";
+        box.MultiLine = true;
+        var multiline = Frame();
+        Require(BodyLeft() == plainLeft && !HasInk(multiline, 2, plainLeft, bodyLeft) &&
+            HasInk(multiline, 1, plainLeft, bodyLeft), "Multiline mode must ignore the prefix and its gap.");
+        box.MultiLine = false;
+        Require(BodyLeft() == bodyLeft && HasInk(Frame(), 2, plainLeft, noGapLeft),
+            "Returning to single-line mode must restore the configured prefix.");
+        box.PrefixText = null!;
+        Require(box.PrefixText == "" && BodyLeft() == plainLeft && !HasInk(Frame(), 2, plainLeft, bodyLeft),
+            "Clearing the prefix must also remove the reserved space.");
+        Console.WriteLine($"{name}: text box prefix rendering, layout, and interaction passed.");
+
+        byte[] Frame()
+        {
+            var presenter = D3D12StartupDispatch.FindPresenter(box);
+            long revision = presenter?.RenderCount ?? 0;
+            D3D_V5Presentation.RequestRender(box);
+            if (presenter is not null)
+                Pump(() => presenter.RenderCount > revision && Published(box, backend), "text box prefix publication");
+            return Read(box, box.ClientRectangle, backend);
+        }
+
+        bool HasInk(byte[] pixels, int channel, int left, int right)
+        {
+            for (int y = 0; y < box.Height; y++)
+            for (int x = left; x < right; x++)
+            {
+                int i = (y * box.Width + x) * 4;
+                if (pixels[i + channel] > 96 && pixels[i + (3 - channel)] < 48 && pixels[i] < 48) return true;
+            }
+            return false;
         }
     }
 

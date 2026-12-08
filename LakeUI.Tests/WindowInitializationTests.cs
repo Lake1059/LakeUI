@@ -12,6 +12,25 @@ internal static class WindowInitializationTests
     private static object? Invoke(object target, string name, params object?[] args) =>
         target.GetType().GetMethod(name, Private)!.Invoke(target, args);
 
+    internal static void RunBackdropBeforeBackendSelection()
+    {
+        using var form = RenderingRegression.Host();
+        using var image = new Bitmap(16, 16);
+        using var chrome = new ThisIsYourWindow
+        {
+            BackdropImage = image,
+            BackdropMode = ThisIsYourWindow.BackdropModeEnum.Image
+        };
+        _ = form.Handle;
+        RenderingRegression.Require(GlobalOptions.RequestedBackend is null, "The test must start without a selected backend.");
+
+        chrome.Attach(form);
+
+        var state = Field<Dictionary<IntPtr, ThisIsYourWindow.PerFormState>>(chrome, "_forms")[form.Handle];
+        RenderingRegression.Require(GlobalOptions.RequestedBackend is null && state.Renderer is { IsImageSource: true, HasFrame: false },
+            "Attach must prepare the image backdrop without selecting a backend or producing a frame early.");
+    }
+
     internal static void Run()
     {
         CheckShadowStyle();
