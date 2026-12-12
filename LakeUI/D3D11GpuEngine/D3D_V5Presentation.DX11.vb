@@ -221,17 +221,8 @@ Partial Friend NotInheritable Class D3D_V5Presentation
 
     Private Shared Sub RenderDx11(控件 As Control, 可渲染对象 As D3D_IGpuRenderable, requestedDirty As Rectangle,
                                    prepareOnly As Boolean, 准备耗时 As Dictionary(Of Control, Double))
-        Dim designerPreview = RenderBackendStartup.IsDesignerPreview
-        Dim retryDirty = True
         _renderDepth += 1
         Try
-            Dim 绘制后处理 As Action(Of D3D_PaintContext) = Nothing
-            If designerPreview Then
-                ' 选择装饰可能在 WM_PAINT 的脏区之外改变，设计时重绘整面。
-                requestedDirty = 控件.ClientRectangle
-                D3D_ControlSurfaceRegistry.MarkDirty(控件, requestedDirty, requestConsumers:=False)
-                绘制后处理 = Sub(context) D3D_PaintBridge.绘制设计时选择装饰(context, 控件)
-            End If
             ' 当前调用已经占用一个外层渲染槽。RenderGpu 内部不得同步驱动子控件，
             ' 以免打破外到内顺序或形成父子互相触发的递归。
             Dim 渲染开始时间 = Stopwatch.GetTimestamp()
@@ -243,8 +234,7 @@ Partial Friend NotInheritable Class D3D_V5Presentation
                 控件表面 = D3D_ControlSurfaceRegistry.RenderControl(控件, 可渲染对象,
                                                                      If(requestedDirty.Width > 0 AndAlso requestedDirty.Height > 0,
                                                                         requestedDirty,
-                                                                        New Rectangle(Point.Empty, 控件.Size)),
-                                                                     绘制后处理)
+                                                                        New Rectangle(Point.Empty, 控件.Size)))
             Finally
                 If traceFrame Then D3D_FrameTimeline.Log.RenderFinished(traceHandle, 0, Stopwatch.GetTimestamp())
             End Try
@@ -285,17 +275,12 @@ Partial Friend NotInheritable Class D3D_V5Presentation
                 排队重试(控件)
                 Return
             End If
-            If designerPreview Then
-                retryDirty = False
-                Debug.WriteLine(异常)
-                Return
-            End If
             Throw
         Finally
             _renderDepth -= 1
             ' 保留 RenderGpu 内部产生的失效请求，例如布局或字体重新计算。
             ' 这些请求不能重入提交，因此在当前帧完成后再排队补交一帧。
-            If retryDirty AndAlso _renderDepth = 0 AndAlso D3D_ControlSurfaceRegistry.IsDirty(控件) AndAlso Not _retryTimers.ContainsKey(控件) Then
+            If _renderDepth = 0 AndAlso D3D_ControlSurfaceRegistry.IsDirty(控件) AndAlso Not _retryTimers.ContainsKey(控件) Then
                 RequestRenderBatched(控件)
             End If
         End Try

@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports Vortice.Direct2D1
 
 ''' <summary>
@@ -48,7 +48,7 @@ Public Class BreadcrumbNavigationBar
             _owner?.OnItemLayoutChanged()
         End Sub
 
-        <Category("LakeUI"), Description("节点文本"), DefaultValue(GetType(String), "")>
+        <Category("文本"), Description("节点文本"), DefaultValue(GetType(String), "")>
         Public Property Text As String
             Get
                 Return _text
@@ -61,7 +61,7 @@ Public Class BreadcrumbNavigationBar
             End Set
         End Property
 
-        <Category("LakeUI"), Description("节点工具提示"), DefaultValue(GetType(String), "")>
+        <Category("交互"), Description("节点工具提示"), DefaultValue(GetType(String), "")>
         Public Property ToolTip As String
             Get
                 Return _toolTip
@@ -71,7 +71,7 @@ Public Class BreadcrumbNavigationBar
             End Set
         End Property
 
-        <Category("LakeUI"), Description("是否显示下拉箭头。未显式设置时根据 DropDownMenu 是否为空自动推断。")>
+        <Category("交互"), Description("是否显示下拉箭头。未显式设置时根据 DropDownMenu 是否为空自动推断。")>
         Public Property HasDropDown As Boolean
             Get
                 If _hasDropDownExplicit.HasValue Then Return _hasDropDownExplicit.Value
@@ -91,7 +91,7 @@ Public Class BreadcrumbNavigationBar
             InvalidateOwner()
         End Sub
 
-        <Category("LakeUI"), Description("节点显示在文本前的图标（可选）。"), DefaultValue(GetType(Image), Nothing)>
+        <Category("外观"), Description("节点显示在文本前的图标（可选）。"), DefaultValue(GetType(Image), Nothing)>
         Public Property Image As Image
             Get
                 Return _image
@@ -103,7 +103,7 @@ Public Class BreadcrumbNavigationBar
             End Set
         End Property
 
-        <Category("LakeUI"), Description("点击该节点箭头区域时显示的上下文菜单。"), DefaultValue(GetType(ModernContextMenu), Nothing)>
+        <Category("交互"), Description("点击该节点箭头区域时显示的上下文菜单。"), DefaultValue(GetType(ModernContextMenu), Nothing)>
         Public Property DropDownMenu As ModernContextMenu
             Get
                 Return _dropDownMenu
@@ -325,7 +325,7 @@ Public Class BreadcrumbNavigationBar
 #Region "属性"
     <DesignerSerializationVisibility(DesignerSerializationVisibility.Content),
      Editor("System.ComponentModel.Design.CollectionEditor, System.Design", "System.Drawing.Design.UITypeEditor, System.Drawing"),
-     Category("LakeUI"), Description("面包屑节点集合"), Browsable(True)>
+     Category("数据"), Description("面包屑节点集合"), Browsable(True)>
     Public ReadOnly Property Items As BreadcrumbItemCollection
         Get
             Return _items
@@ -359,7 +359,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 选中节点背景 As Color = Color.FromArgb(70, 70, 70)
-    <Category("LakeUI"), Description("当前选中节点的高亮背景颜色"), DefaultValue(GetType(Color), "70,70,70"), Browsable(True)>
+    <Category("选择"), Description("当前选中节点的高亮背景颜色"), DefaultValue(GetType(Color), "70,70,70"), Browsable(True)>
     Public Property SelectedNodeBackColor As Color
         Get
             Return 选中节点背景
@@ -370,7 +370,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 选中节点文本颜色 As Color = Color.White
-    <Category("LakeUI"), Description("当前选中节点的文本颜色"), DefaultValue(GetType(Color), "White"), Browsable(True)>
+    <Category("选择"), Description("当前选中节点的文本颜色"), DefaultValue(GetType(Color), "White"), Browsable(True)>
     Public Property SelectedNodeForeColor As Color
         Get
             Return 选中节点文本颜色
@@ -381,7 +381,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 启用溢出折叠 As Boolean = True
-    <Category("LakeUI"), Description("总宽度超出控件时是否将左侧节点折叠为省略号根（点击展开为下拉）。"), DefaultValue(True), Browsable(True)>
+    <Category("布局"), Description("总宽度超出控件时是否将左侧节点折叠为省略号根（点击展开为下拉）。"), DefaultValue(True), Browsable(True)>
     Public Property AutoCollapseOverflow As Boolean
         Get
             Return 启用溢出折叠
@@ -392,7 +392,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 溢出根文本 As String = "…"
-    <Category("LakeUI"), Description("溢出折叠根显示的文本"), DefaultValue("…"), Browsable(True)>
+    <Category("文本"), Description("溢出折叠根显示的文本"), DefaultValue("…"), Browsable(True)>
     Public Property OverflowRootText As String
         Get
             Return 溢出根文本
@@ -408,7 +408,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 图标大小 As Integer = 16
-    <Category("LakeUI"), Description("节点图标尺寸（DIP，会乘 DPI）"), DefaultValue(16), Browsable(True)>
+    <Category("布局"), Description("节点图标尺寸（DIP，会乘 DPI）"), DefaultValue(16), Browsable(True)>
     Public Property NodeIconSize As Integer
         Get
             Return 图标大小
@@ -419,7 +419,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 图标与文本间距 As Integer = 4
-    <Category("LakeUI"), Description("节点图标与文本之间的间距"), DefaultValue(4), Browsable(True)>
+    <Category("文本"), Description("节点图标与文本之间的间距"), DefaultValue(4), Browsable(True)>
     Public Property NodeIconTextSpacing As Integer
         Get
             Return 图标与文本间距
@@ -430,7 +430,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 焦点框颜色 As Color = Color.FromArgb(120, 170, 255)
-    <Category("LakeUI"), Description("焦点框颜色"), DefaultValue(GetType(Color), "120,170,255"), Browsable(True)>
+    <Category("外观"), Description("焦点框颜色"), DefaultValue(GetType(Color), "120,170,255"), Browsable(True)>
     Public Property FocusCueColor As Color
         Get
             Return 焦点框颜色
@@ -446,7 +446,7 @@ Public Class BreadcrumbNavigationBar
     ' • A=0 → 完全透明，仅依赖 BackgroundSource 或父级。
 
     Private 文本颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("节点文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("节点文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Overrides Property ForeColor As Color
         Get
             Return 文本颜色
@@ -457,7 +457,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 节点悬停背景 As Color = Color.FromArgb(60, 60, 60)
-    <Category("LakeUI"), Description("节点鼠标悬停背景颜色"), DefaultValue(GetType(Color), "60,60,60"), Browsable(True)>
+    <Category("外观"), Description("节点鼠标悬停背景颜色"), DefaultValue(GetType(Color), "60,60,60"), Browsable(True)>
     Public Property NodeHoverBackColor As Color
         Get
             Return 节点悬停背景
@@ -468,7 +468,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 节点按下背景 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI"), Description("节点鼠标按下背景颜色"), DefaultValue(GetType(Color), "80,80,80"), Browsable(True)>
+    <Category("外观"), Description("节点鼠标按下背景颜色"), DefaultValue(GetType(Color), "80,80,80"), Browsable(True)>
     Public Property NodePressedBackColor As Color
         Get
             Return 节点按下背景
@@ -479,7 +479,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 节点圆角半径 As Integer = 4
-    <Category("LakeUI"), Description("节点高亮区域圆角半径"), DefaultValue(4), Browsable(True)>
+    <Category("布局"), Description("节点高亮区域圆角半径"), DefaultValue(4), Browsable(True)>
     Public Property NodeCornerRadius As Integer
         Get
             Return 节点圆角半径
@@ -490,7 +490,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 节点文本左右内边距 As Integer = 8
-    <Category("LakeUI"), Description("节点文本左右内边距"), DefaultValue(8), Browsable(True)>
+    <Category("文本"), Description("节点文本左右内边距"), DefaultValue(8), Browsable(True)>
     Public Property NodeTextPadding As Integer
         Get
             Return 节点文本左右内边距
@@ -501,7 +501,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 节点垂直内边距 As Integer = 4
-    <Category("LakeUI"), Description("节点上下内边距"), DefaultValue(4), Browsable(True)>
+    <Category("布局"), Description("节点上下内边距"), DefaultValue(4), Browsable(True)>
     Public Property NodeVerticalPadding As Integer
         Get
             Return 节点垂直内边距
@@ -512,7 +512,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 箭头区域宽度 As Integer = 22
-    <Category("LakeUI"), Description("分隔/展开箭头区域宽度"), DefaultValue(22), Browsable(True)>
+    <Category("布局"), Description("分隔/展开箭头区域宽度"), DefaultValue(22), Browsable(True)>
     Public Property ArrowAreaWidth As Integer
         Get
             Return 箭头区域宽度
@@ -523,7 +523,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 箭头大小 As Integer = 8
-    <Category("LakeUI"), Description("箭头图形大小"), DefaultValue(8), Browsable(True)>
+    <Category("布局"), Description("箭头图形大小"), DefaultValue(8), Browsable(True)>
     Public Property ArrowSize As Integer
         Get
             Return 箭头大小
@@ -534,7 +534,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 箭头线宽 As Single = 1.4F
-    <Category("LakeUI"), Description("箭头线条宽度"), DefaultValue(1.4F), Browsable(True)>
+    <Category("布局"), Description("箭头线条宽度"), DefaultValue(1.4F), Browsable(True)>
     Public Property ArrowStrokeWidth As Single
         Get
             Return 箭头线宽
@@ -545,7 +545,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 箭头颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("箭头颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("箭头颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property ArrowColor As Color
         Get
             Return 箭头颜色
@@ -556,7 +556,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 箭头悬停颜色 As Color = Color.White
-    <Category("LakeUI"), Description("箭头鼠标悬停颜色"), DefaultValue(GetType(Color), "White"), Browsable(True)>
+    <Category("外观"), Description("箭头鼠标悬停颜色"), DefaultValue(GetType(Color), "White"), Browsable(True)>
     Public Property ArrowHoverColor As Color
         Get
             Return 箭头悬停颜色
@@ -567,7 +567,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 禁用时遮罩颜色 As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property DisabledOverlayColor As Color
         Get
             Return 禁用时遮罩颜色
@@ -578,7 +578,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private 超采样倍率 As GlobalOptions.SuperSamplingScaleEnum = GlobalOptions.SuperSamplingScaleEnum.OFF
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率
@@ -589,7 +589,7 @@ Public Class BreadcrumbNavigationBar
     End Property
 
     Private _backgroundSource As Control = Nothing
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源。设置后记录关联源控件；GPU 渲染由窗口合成器统一调度。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control

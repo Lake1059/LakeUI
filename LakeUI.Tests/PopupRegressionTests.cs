@@ -185,7 +185,7 @@ internal static class PopupRegressionTests
         var manager = D3D_RenderCore.DeviceManager;
         using var surface = new D3D_ControlSurface(popup, manager);
         using var context = manager.CreateDeviceContext();
-        Require(surface.Render((D3D_IGpuRenderable)popup, popup.ClientRectangle, null), "Popup render failed.");
+        Require(surface.Render((D3D_IGpuRenderable)popup, popup.ClientRectangle), "Popup render failed.");
         return Read(context, surface.Bitmap, popup.ClientRectangle);
     }
 }

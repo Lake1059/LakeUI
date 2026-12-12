@@ -1,4 +1,4 @@
-Imports System.Collections.ObjectModel
+﻿Imports System.Collections.ObjectModel
 Imports System.ComponentModel
 Imports System.Globalization
 Imports System.Numerics
@@ -865,7 +865,7 @@ Public Class Ultra2DChart
 #End Region
 
 #Region "公共数据 API"
-    <Category("LakeUI"), Description("分类横轴标签集合。"),
+    <Category("数据"), Description("分类横轴标签集合。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Content),
      Editor("System.Windows.Forms.Design.StringCollectionEditor, System.Design", "System.Drawing.Design.UITypeEditor, System.Drawing")>
     Public ReadOnly Property Categories As ChartCategoryCollection
@@ -874,7 +874,7 @@ Public Class Ultra2DChart
         End Get
     End Property
 
-    <Category("LakeUI"), Description("图表系列集合。"),
+    <Category("数据"), Description("图表系列集合。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Content),
      Editor("System.ComponentModel.Design.CollectionEditor, System.Design", "System.Drawing.Design.UITypeEditor, System.Drawing")>
     Public ReadOnly Property Series As ChartSeriesCollection
@@ -883,7 +883,7 @@ Public Class Ultra2DChart
         End Get
     End Property
 
-    <Category("LakeUI"), Description("默认系列调色板。"),
+    <Category("行为"), Description("默认系列调色板。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Content),
      Editor("System.ComponentModel.Design.CollectionEditor, System.Design", "System.Drawing.Design.UITypeEditor, System.Drawing")>
     Public ReadOnly Property Palette As ChartColorCollection
@@ -2319,7 +2319,7 @@ Public Class Ultra2DChart
 
 #Region "属性 - 常规"
     Private _autoRefresh As Boolean = True
-    <Category("LakeUI"), Description("数据或样式变化时是否自动刷新。关闭后可调用 RefreshChart 手动刷新。"), DefaultValue(True), Browsable(True)>
+    <Category("行为"), Description("数据或样式变化时是否自动刷新。关闭后可调用 RefreshChart 手动刷新。"), DefaultValue(True), Browsable(True)>
     Public Property AutoRefresh As Boolean
         Get
             Return _autoRefresh
@@ -2332,7 +2332,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return CType(超采样倍率, GlobalOptions.SuperSamplingScaleEnum)
@@ -2343,7 +2343,7 @@ Public Class Ultra2DChart
     End Property
 
     Private _backgroundSource As Control = Nothing
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源（超容器背景映射）。设置后将跨越任意层级直接采样此控件的绘制内容作为透明背景；为空时不进行背景采样。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -2363,7 +2363,7 @@ Public Class Ultra2DChart
     End Function
 
     Private 禁用时遮罩颜色 As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI"), Description("禁用时覆盖在图表上的遮罩颜色。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("禁用时覆盖在图表上的遮罩颜色。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property DisabledOverlayColor As Color
         Get
             Return 禁用时遮罩颜色
@@ -2376,7 +2376,7 @@ Public Class Ultra2DChart
 
 #Region "属性 - 标题与文字"
     Private 显示标题 As Boolean = True
-    <Category("LakeUI"), Description("是否显示标题。"), DefaultValue(True), Browsable(True)>
+    <Category("行为"), Description("是否显示标题。"), DefaultValue(True), Browsable(True)>
     Public Property ShowTitle As Boolean
         Get
             Return 显示标题
@@ -2387,7 +2387,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 标题文本 As String = ""
-    <Category("LakeUI"), Description("图表标题。"), DefaultValue(""), Browsable(True)>
+    <Category("行为"), Description("图表标题。"), DefaultValue(""), Browsable(True)>
     Public Property Title As String
         Get
             Return 标题文本
@@ -2398,7 +2398,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 标题颜色 As Color = Color.Gainsboro
-    <Category("LakeUI"), Description("标题颜色。"), DefaultValue(GetType(Color), "Gainsboro"), Browsable(True)>
+    <Category("外观"), Description("标题颜色。"), DefaultValue(GetType(Color), "Gainsboro"), Browsable(True)>
     Public Property TitleColor As Color
         Get
             Return 标题颜色
@@ -2409,7 +2409,7 @@ Public Class Ultra2DChart
     End Property
 
     Private _titleFont As Font = Nothing
-    <Category("LakeUI"), Description("标题字体；为空时使用控件 Font。"), Browsable(True)>
+    <Category("文本"), Description("标题字体；为空时使用控件 Font。"), Browsable(True)>
     Public Property TitleFont As Font
         Get
             Return _titleFont
@@ -2430,7 +2430,7 @@ Public Class Ultra2DChart
     End Sub
 
     Private 标题下间距 As Single = 10.0F
-    <Category("LakeUI"), Description("标题与图表主体的间距。"), DefaultValue(10.0F), Browsable(True)>
+    <Category("布局"), Description("标题与图表主体的间距。"), DefaultValue(10.0F), Browsable(True)>
     Public Property TitleSpacing As Single
         Get
             Return 标题下间距
@@ -2441,7 +2441,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 显示值标签 As Boolean = False
-    <Category("LakeUI"), Description("是否默认显示数据值标签。各系列可单独覆盖。"), DefaultValue(False), Browsable(True)>
+    <Category("文本"), Description("是否默认显示数据值标签。各系列可单独覆盖。"), DefaultValue(False), Browsable(True)>
     Public Property ShowValueLabels As Boolean
         Get
             Return 显示值标签
@@ -2452,7 +2452,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 值标签格式 As String = ""
-    <Category("LakeUI"), Description("值标签格式；支持数值格式或 String.Format 形式，例如 {0:P1}。"), DefaultValue(""), Browsable(True)>
+    <Category("文本"), Description("值标签格式；支持数值格式或 String.Format 形式，例如 {0:P1}。"), DefaultValue(""), Browsable(True)>
     Public Property ValueLabelFormat As String
         Get
             Return 值标签格式
@@ -2463,7 +2463,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 值标签颜色 As Color = Color.Gainsboro
-    <Category("LakeUI"), Description("值标签颜色。"), DefaultValue(GetType(Color), "Gainsboro"), Browsable(True)>
+    <Category("文本"), Description("值标签颜色。"), DefaultValue(GetType(Color), "Gainsboro"), Browsable(True)>
     Public Property ValueLabelColor As Color
         Get
             Return 值标签颜色
@@ -2474,7 +2474,7 @@ Public Class Ultra2DChart
     End Property
 
     Private _valueLabelFont As Font = Nothing
-    <Category("LakeUI"), Description("值标签字体；为空时使用控件 Font。"), Browsable(True)>
+    <Category("文本"), Description("值标签字体；为空时使用控件 Font。"), Browsable(True)>
     Public Property ValueLabelFont As Font
         Get
             Return _valueLabelFont
@@ -2495,7 +2495,7 @@ Public Class Ultra2DChart
     End Sub
 
     Private 值标签偏移 As Single = 4.0F
-    <Category("LakeUI"), Description("值标签距离数据点/柱顶的偏移。"), DefaultValue(4.0F), Browsable(True)>
+    <Category("文本"), Description("值标签距离数据点/柱顶的偏移。"), DefaultValue(4.0F), Browsable(True)>
     Public Property ValueLabelOffset As Single
         Get
             Return 值标签偏移
@@ -2508,7 +2508,7 @@ Public Class Ultra2DChart
 
 #Region "属性 - 坐标轴"
     Private X轴标题文本 As String = ""
-    <Category("LakeUI"), Description("X 轴标题。"), DefaultValue(""), Browsable(True)>
+    <Category("行为"), Description("X 轴标题。"), DefaultValue(""), Browsable(True)>
     Public Property XAxisTitle As String
         Get
             Return X轴标题文本
@@ -2519,7 +2519,7 @@ Public Class Ultra2DChart
     End Property
 
     Private Y轴标题文本 As String = ""
-    <Category("LakeUI"), Description("Y 轴标题。"), DefaultValue(""), Browsable(True)>
+    <Category("行为"), Description("Y 轴标题。"), DefaultValue(""), Browsable(True)>
     Public Property YAxisTitle As String
         Get
             Return Y轴标题文本
@@ -2530,7 +2530,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 坐标轴标题颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("坐标轴标题颜色。"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("坐标轴标题颜色。"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property AxisTitleColor As Color
         Get
             Return 坐标轴标题颜色
@@ -2541,7 +2541,7 @@ Public Class Ultra2DChart
     End Property
 
     Private _axisTitleFont As Font = Nothing
-    <Category("LakeUI"), Description("坐标轴标题字体；为空时使用控件 Font。"), Browsable(True)>
+    <Category("文本"), Description("坐标轴标题字体；为空时使用控件 Font。"), Browsable(True)>
     Public Property AxisTitleFont As Font
         Get
             Return _axisTitleFont
@@ -2562,7 +2562,7 @@ Public Class Ultra2DChart
     End Sub
 
     Private 坐标轴标签颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("坐标轴标签颜色。"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("文本"), Description("坐标轴标签颜色。"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property AxisLabelColor As Color
         Get
             Return 坐标轴标签颜色
@@ -2573,7 +2573,7 @@ Public Class Ultra2DChart
     End Property
 
     Private _axisLabelFont As Font = Nothing
-    <Category("LakeUI"), Description("坐标轴标签字体；为空时使用控件 Font。"), Browsable(True)>
+    <Category("文本"), Description("坐标轴标签字体；为空时使用控件 Font。"), Browsable(True)>
     Public Property AxisLabelFont As Font
         Get
             Return _axisLabelFont
@@ -2594,7 +2594,7 @@ Public Class Ultra2DChart
     End Sub
 
     Private 坐标轴线颜色 As Color = Color.FromArgb(110, 110, 110)
-    <Category("LakeUI"), Description("坐标轴线颜色。"), DefaultValue(GetType(Color), "110, 110, 110"), Browsable(True)>
+    <Category("外观"), Description("坐标轴线颜色。"), DefaultValue(GetType(Color), "110, 110, 110"), Browsable(True)>
     Public Property AxisLineColor As Color
         Get
             Return 坐标轴线颜色
@@ -2605,7 +2605,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 坐标轴线粗细 As Single = 1.0F
-    <Category("LakeUI"), Description("坐标轴线粗细。"), DefaultValue(1.0F), Browsable(True)>
+    <Category("布局"), Description("坐标轴线粗细。"), DefaultValue(1.0F), Browsable(True)>
     Public Property AxisLineThickness As Single
         Get
             Return 坐标轴线粗细
@@ -2616,7 +2616,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 坐标轴刻度线颜色 As Color = Color.FromArgb(130, 130, 130)
-    <Category("LakeUI"), Description("坐标轴刻度线颜色。"), DefaultValue(GetType(Color), "130, 130, 130"), Browsable(True)>
+    <Category("外观"), Description("坐标轴刻度线颜色。"), DefaultValue(GetType(Color), "130, 130, 130"), Browsable(True)>
     Public Property TickLineColor As Color
         Get
             Return 坐标轴刻度线颜色
@@ -2627,7 +2627,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 坐标轴刻度线粗细 As Single = 1.0F
-    <Category("LakeUI"), Description("坐标轴刻度线粗细。"), DefaultValue(1.0F), Browsable(True)>
+    <Category("布局"), Description("坐标轴刻度线粗细。"), DefaultValue(1.0F), Browsable(True)>
     Public Property TickLineThickness As Single
         Get
             Return 坐标轴刻度线粗细
@@ -2638,7 +2638,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 主要刻度长度 As Single = 4.0F
-    <Category("LakeUI"), Description("坐标轴主刻度线长度。"), DefaultValue(4.0F), Browsable(True)>
+    <Category("行为"), Description("坐标轴主刻度线长度。"), DefaultValue(4.0F), Browsable(True)>
     Public Property MajorTickLength As Single
         Get
             Return 主要刻度长度
@@ -2649,7 +2649,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 显示X轴标签 As Boolean = True
-    <Category("LakeUI"), Description("是否显示 X 轴标签。"), DefaultValue(True), Browsable(True)>
+    <Category("文本"), Description("是否显示 X 轴标签。"), DefaultValue(True), Browsable(True)>
     Public Property ShowXAxisLabels As Boolean
         Get
             Return 显示X轴标签
@@ -2660,7 +2660,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 显示Y轴标签 As Boolean = True
-    <Category("LakeUI"), Description("是否显示 Y 轴标签。"), DefaultValue(True), Browsable(True)>
+    <Category("文本"), Description("是否显示 Y 轴标签。"), DefaultValue(True), Browsable(True)>
     Public Property ShowYAxisLabels As Boolean
         Get
             Return 显示Y轴标签
@@ -2671,7 +2671,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 显示X轴刻度线 As Boolean = True
-    <Category("LakeUI"), Description("是否显示 X 轴刻度线。"), DefaultValue(True), Browsable(True)>
+    <Category("行为"), Description("是否显示 X 轴刻度线。"), DefaultValue(True), Browsable(True)>
     Public Property ShowXAxisTicks As Boolean
         Get
             Return 显示X轴刻度线
@@ -2682,7 +2682,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 显示Y轴刻度线 As Boolean = True
-    <Category("LakeUI"), Description("是否显示 Y 轴刻度线。"), DefaultValue(True), Browsable(True)>
+    <Category("行为"), Description("是否显示 Y 轴刻度线。"), DefaultValue(True), Browsable(True)>
     Public Property ShowYAxisTicks As Boolean
         Get
             Return 显示Y轴刻度线
@@ -2693,7 +2693,7 @@ Public Class Ultra2DChart
     End Property
 
     Private X轴标签间隔 As Integer = 1
-    <Category("LakeUI"), Description("X 轴标签显示间隔。1 表示每个分类都显示。"), DefaultValue(1), Browsable(True)>
+    <Category("文本"), Description("X 轴标签显示间隔。1 表示每个分类都显示。"), DefaultValue(1), Browsable(True)>
     Public Property XAxisLabelInterval As Integer
         Get
             Return X轴标签间隔
@@ -2704,7 +2704,7 @@ Public Class Ultra2DChart
     End Property
 
     Private X轴标签旋转角度 As Single = 0.0F
-    <Category("LakeUI"), Description("X 轴标签旋转角度，范围 -90 到 90。"), DefaultValue(0.0F), Browsable(True)>
+    <Category("文本"), Description("X 轴标签旋转角度，范围 -90 到 90。"), DefaultValue(0.0F), Browsable(True)>
     Public Property XAxisLabelRotation As Single
         Get
             Return X轴标签旋转角度
@@ -2715,7 +2715,7 @@ Public Class Ultra2DChart
     End Property
 
     Private X轴最大标签高度 As Single = 72.0F
-    <Category("LakeUI"), Description("X 轴标签旋转时最多预留的标签高度。"), DefaultValue(72.0F), Browsable(True)>
+    <Category("文本"), Description("X 轴标签旋转时最多预留的标签高度。"), DefaultValue(72.0F), Browsable(True)>
     Public Property XAxisMaxLabelHeight As Single
         Get
             Return X轴最大标签高度
@@ -2726,7 +2726,7 @@ Public Class Ultra2DChart
     End Property
 
     Private X轴视图起始索引 As Integer = 0
-    <Category("LakeUI"), Description("X 轴当前视图起始分类索引。"), DefaultValue(0), Browsable(True)>
+    <Category("行为"), Description("X 轴当前视图起始分类索引。"), DefaultValue(0), Browsable(True)>
     Public Property XAxisViewStartIndex As Integer
         Get
             Return X轴视图起始索引
@@ -2737,7 +2737,7 @@ Public Class Ultra2DChart
     End Property
 
     Private X轴视图分类数量 As Integer = 0
-    <Category("LakeUI"), Description("X 轴当前视图显示的分类数量。0 表示显示全部。"), DefaultValue(0), Browsable(True)>
+    <Category("行为"), Description("X 轴当前视图显示的分类数量。0 表示显示全部。"), DefaultValue(0), Browsable(True)>
     Public Property XAxisViewCategoryCount As Integer
         Get
             Return X轴视图分类数量
@@ -2748,7 +2748,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 允许X轴缩放 As Boolean = True
-    <Category("LakeUI"), Description("是否允许鼠标滚轮缩放 X 轴视图。"), DefaultValue(True), Browsable(True)>
+    <Category("滚动"), Description("是否允许鼠标滚轮缩放 X 轴视图。"), DefaultValue(True), Browsable(True)>
     Public Property EnableXAxisZoom As Boolean
         Get
             Return 允许X轴缩放
@@ -2759,7 +2759,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 允许X轴拖动 As Boolean = True
-    <Category("LakeUI"), Description("是否允许按住鼠标左键拖动 X 轴视图。"), DefaultValue(True), Browsable(True)>
+    <Category("交互"), Description("是否允许按住鼠标左键拖动 X 轴视图。"), DefaultValue(True), Browsable(True)>
     Public Property EnableXAxisPan As Boolean
         Get
             Return 允许X轴拖动
@@ -2770,7 +2770,7 @@ Public Class Ultra2DChart
     End Property
 
     Private X轴最少可见分类数 As Integer = 2
-    <Category("LakeUI"), Description("X 轴缩放时最少保留的可见分类数量。"), DefaultValue(2), Browsable(True)>
+    <Category("行为"), Description("X 轴缩放时最少保留的可见分类数量。"), DefaultValue(2), Browsable(True)>
     Public Property XAxisMinimumViewCategoryCount As Integer
         Get
             Return X轴最少可见分类数
@@ -2781,7 +2781,7 @@ Public Class Ultra2DChart
     End Property
 
     Private X轴滚轮缩放比例 As Double = 1.25
-    <Category("LakeUI"), Description("每次滚轮缩放 X 轴视图的比例。"), DefaultValue(1.25), Browsable(True)>
+    <Category("滚动"), Description("每次滚轮缩放 X 轴视图的比例。"), DefaultValue(1.25), Browsable(True)>
     Public Property XAxisWheelZoomRatio As Double
         Get
             Return X轴滚轮缩放比例
@@ -2792,7 +2792,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 自动跳过过密标签 As Boolean = True
-    <Category("LakeUI"), Description("密集数据下是否自动跳过部分 X 轴标签、值标签和过密绘制点。"), DefaultValue(True), Browsable(True)>
+    <Category("数据"), Description("密集数据下是否自动跳过部分 X 轴标签、值标签和过密绘制点。"), DefaultValue(True), Browsable(True)>
     Public Property AutoSkipDenseData As Boolean
         Get
             Return 自动跳过过密标签
@@ -2803,7 +2803,7 @@ Public Class Ultra2DChart
     End Property
 
     Private X轴标签最小间距 As Single = 48.0F
-    <Category("LakeUI"), Description("自动跳过时 X 轴标签之间的最小像素间距。"), DefaultValue(48.0F), Browsable(True)>
+    <Category("文本"), Description("自动跳过时 X 轴标签之间的最小像素间距。"), DefaultValue(48.0F), Browsable(True)>
     Public Property XAxisLabelMinimumSpacing As Single
         Get
             Return X轴标签最小间距
@@ -2814,7 +2814,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 值标签最小间距 As Single = 56.0F
-    <Category("LakeUI"), Description("自动跳过时数据值标签之间的最小像素间距。"), DefaultValue(56.0F), Browsable(True)>
+    <Category("文本"), Description("自动跳过时数据值标签之间的最小像素间距。"), DefaultValue(56.0F), Browsable(True)>
     Public Property ValueLabelMinimumSpacing As Single
         Get
             Return 值标签最小间距
@@ -2825,7 +2825,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 数据点最小间距 As Single = 0.75F
-    <Category("LakeUI"), Description("自动跳过时折线/柱状绘制点之间的最小像素间距。0 表示不因密度跳过绘制点。"), DefaultValue(0.75F), Browsable(True)>
+    <Category("布局"), Description("自动跳过时折线/柱状绘制点之间的最小像素间距。0 表示不因密度跳过绘制点。"), DefaultValue(0.75F), Browsable(True)>
     Public Property DataPointMinimumSpacing As Single
         Get
             Return 数据点最小间距
@@ -2836,7 +2836,7 @@ Public Class Ultra2DChart
     End Property
 
     Private Y轴范围模式 As AxisRangeModeEnum = AxisRangeModeEnum.Auto
-    <Category("LakeUI"), Description("Y 轴范围模式；AutoClamped 会自动缩放，并用固定最小值和最大值裁剪范围。"), DefaultValue(GetType(AxisRangeModeEnum), "Auto"), Browsable(True)>
+    <Category("行为"), Description("Y 轴范围模式；AutoClamped 会自动缩放，并用固定最小值和最大值裁剪范围。"), DefaultValue(GetType(AxisRangeModeEnum), "Auto"), Browsable(True)>
     Public Property YAxisRangeMode As AxisRangeModeEnum
         Get
             Return Y轴范围模式
@@ -2847,7 +2847,7 @@ Public Class Ultra2DChart
     End Property
 
     Private Y轴最小值 As Double = 0
-    <Category("LakeUI"), Description("Y 轴固定最小值，或 AutoClamped 模式的最小边界。"), DefaultValue(0.0), Browsable(True)>
+    <Category("行为"), Description("Y 轴固定最小值，或 AutoClamped 模式的最小边界。"), DefaultValue(0.0), Browsable(True)>
     Public Property YAxisMinimum As Double
         Get
             Return Y轴最小值
@@ -2858,7 +2858,7 @@ Public Class Ultra2DChart
     End Property
 
     Private Y轴最大值 As Double = 100
-    <Category("LakeUI"), Description("Y 轴固定最大值，或 AutoClamped 模式的最大边界。"), DefaultValue(100.0), Browsable(True)>
+    <Category("行为"), Description("Y 轴固定最大值，或 AutoClamped 模式的最大边界。"), DefaultValue(100.0), Browsable(True)>
     Public Property YAxisMaximum As Double
         Get
             Return Y轴最大值
@@ -2869,7 +2869,7 @@ Public Class Ultra2DChart
     End Property
 
     Private Y轴主刻度间隔 As Double = 0
-    <Category("LakeUI"), Description("Y 轴主刻度间隔。0 表示自动。"), DefaultValue(0.0), Browsable(True)>
+    <Category("行为"), Description("Y 轴主刻度间隔。0 表示自动。"), DefaultValue(0.0), Browsable(True)>
     Public Property YAxisMajorInterval As Double
         Get
             Return Y轴主刻度间隔
@@ -2880,7 +2880,7 @@ Public Class Ultra2DChart
     End Property
 
     Private Y轴目标刻度数 As Integer = 6
-    <Category("LakeUI"), Description("Y 轴自动刻度的目标数量。"), DefaultValue(6), Browsable(True)>
+    <Category("行为"), Description("Y 轴自动刻度的目标数量。"), DefaultValue(6), Browsable(True)>
     Public Property YAxisTargetTickCount As Integer
         Get
             Return Y轴目标刻度数
@@ -2891,7 +2891,7 @@ Public Class Ultra2DChart
     End Property
 
     Private Y轴包含零 As Boolean = False
-    <Category("LakeUI"), Description("Y 轴自动范围是否强制包含 0。"), DefaultValue(False), Browsable(True)>
+    <Category("行为"), Description("Y 轴自动范围是否强制包含 0。"), DefaultValue(False), Browsable(True)>
     Public Property YAxisIncludeZero As Boolean
         Get
             Return Y轴包含零
@@ -2902,7 +2902,7 @@ Public Class Ultra2DChart
     End Property
 
     Private Y轴自动余量比例 As Double = 0.08
-    <Category("LakeUI"), Description("Y 轴自动范围在数据最小值和最大值外侧追加的余量比例。"), DefaultValue(0.08), Browsable(True)>
+    <Category("布局"), Description("Y 轴自动范围在数据最小值和最大值外侧追加的余量比例。"), DefaultValue(0.08), Browsable(True)>
     Public Property YAxisAutoPaddingRatio As Double
         Get
             Return Y轴自动余量比例
@@ -2913,7 +2913,7 @@ Public Class Ultra2DChart
     End Property
 
     Private Y轴标签格式 As String = ""
-    <Category("LakeUI"), Description("Y 轴标签格式；支持数值格式或 String.Format 形式。"), DefaultValue(""), Browsable(True)>
+    <Category("文本"), Description("Y 轴标签格式；支持数值格式或 String.Format 形式。"), DefaultValue(""), Browsable(True)>
     Public Property YAxisLabelFormat As String
         Get
             Return Y轴标签格式
@@ -2924,7 +2924,7 @@ Public Class Ultra2DChart
     End Property
 
     Private Y轴自动小数精度 As Boolean = True
-    <Category("LakeUI"), Description("Y 轴自动范围较小时，是否自动提高刻度标签的小数精度。"), DefaultValue(True), Browsable(True)>
+    <Category("行为"), Description("Y 轴自动范围较小时，是否自动提高刻度标签的小数精度。"), DefaultValue(True), Browsable(True)>
     Public Property YAxisAutoDecimalPrecision As Boolean
         Get
             Return Y轴自动小数精度
@@ -2935,7 +2935,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 坐标轴标签间距 As Single = 6.0F
-    <Category("LakeUI"), Description("坐标轴标签与坐标轴之间的间距。"), DefaultValue(6.0F), Browsable(True)>
+    <Category("文本"), Description("坐标轴标签与坐标轴之间的间距。"), DefaultValue(6.0F), Browsable(True)>
     Public Property AxisLabelSpacing As Single
         Get
             Return 坐标轴标签间距
@@ -2946,7 +2946,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 坐标轴标题间距 As Single = 8.0F
-    <Category("LakeUI"), Description("坐标轴标题与坐标轴标签之间的间距。"), DefaultValue(8.0F), Browsable(True)>
+    <Category("布局"), Description("坐标轴标题与坐标轴标签之间的间距。"), DefaultValue(8.0F), Browsable(True)>
     Public Property AxisTitleSpacing As Single
         Get
             Return 坐标轴标题间距
@@ -2959,7 +2959,7 @@ Public Class Ultra2DChart
 
 #Region "属性 - 网格与绘图区"
     Private 显示水平网格线 As Boolean = True
-    <Category("LakeUI"), Description("是否显示水平网格线。"), DefaultValue(True), Browsable(True)>
+    <Category("行为"), Description("是否显示水平网格线。"), DefaultValue(True), Browsable(True)>
     Public Property ShowHorizontalGridLines As Boolean
         Get
             Return 显示水平网格线
@@ -2970,7 +2970,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 显示垂直网格线 As Boolean = False
-    <Category("LakeUI"), Description("是否显示垂直网格线。"), DefaultValue(False), Browsable(True)>
+    <Category("行为"), Description("是否显示垂直网格线。"), DefaultValue(False), Browsable(True)>
     Public Property ShowVerticalGridLines As Boolean
         Get
             Return 显示垂直网格线
@@ -2981,7 +2981,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 网格线颜色 As Color = Color.FromArgb(48, 48, 48)
-    <Category("LakeUI"), Description("网格线颜色。"), DefaultValue(GetType(Color), "48, 48, 48"), Browsable(True)>
+    <Category("外观"), Description("网格线颜色。"), DefaultValue(GetType(Color), "48, 48, 48"), Browsable(True)>
     Public Property GridLineColor As Color
         Get
             Return 网格线颜色
@@ -2992,7 +2992,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 网格线粗细 As Single = 1.0F
-    <Category("LakeUI"), Description("网格线粗细。"), DefaultValue(1.0F), Browsable(True)>
+    <Category("布局"), Description("网格线粗细。"), DefaultValue(1.0F), Browsable(True)>
     Public Property GridLineThickness As Single
         Get
             Return 网格线粗细
@@ -3003,7 +3003,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 绘图区背景颜色 As Color = Color.FromArgb(18, 18, 18)
-    <Category("LakeUI"), Description("绘图区背景颜色。"), DefaultValue(GetType(Color), "18, 18, 18"), Browsable(True)>
+    <Category("外观"), Description("绘图区背景颜色。"), DefaultValue(GetType(Color), "18, 18, 18"), Browsable(True)>
     Public Property PlotBackColor As Color
         Get
             Return 绘图区背景颜色
@@ -3014,7 +3014,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 绘图区边框颜色 As Color = Color.FromArgb(60, 60, 60)
-    <Category("LakeUI"), Description("绘图区边框颜色。"), DefaultValue(GetType(Color), "60, 60, 60"), Browsable(True)>
+    <Category("外观"), Description("绘图区边框颜色。"), DefaultValue(GetType(Color), "60, 60, 60"), Browsable(True)>
     Public Property PlotBorderColor As Color
         Get
             Return 绘图区边框颜色
@@ -3025,7 +3025,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 绘图区边框粗细 As Single = 1.0F
-    <Category("LakeUI"), Description("绘图区边框粗细。"), DefaultValue(1.0F), Browsable(True)>
+    <Category("布局"), Description("绘图区边框粗细。"), DefaultValue(1.0F), Browsable(True)>
     Public Property PlotBorderThickness As Single
         Get
             Return 绘图区边框粗细
@@ -3036,7 +3036,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 绘图区内上边距 As Single = 4.0F
-    <Category("LakeUI"), Description("绘图区顶部额外预留空间。"), DefaultValue(4.0F), Browsable(True)>
+    <Category("布局"), Description("绘图区顶部额外预留空间。"), DefaultValue(4.0F), Browsable(True)>
     Public Property PlotTopPadding As Single
         Get
             Return 绘图区内上边距
@@ -3049,7 +3049,7 @@ Public Class Ultra2DChart
 
 #Region "属性 - 图例"
     Private 图例位置 As LegendPositionEnum = LegendPositionEnum.Bottom
-    <Category("LakeUI"), Description("图例位置。"), DefaultValue(GetType(LegendPositionEnum), "Bottom"), Browsable(True)>
+    <Category("布局"), Description("图例位置。"), DefaultValue(GetType(LegendPositionEnum), "Bottom"), Browsable(True)>
     Public Property LegendPosition As LegendPositionEnum
         Get
             Return 图例位置
@@ -3060,7 +3060,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 图例文字颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("图例文字颜色。"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("图例文字颜色。"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property LegendForeColor As Color
         Get
             Return 图例文字颜色
@@ -3071,7 +3071,7 @@ Public Class Ultra2DChart
     End Property
 
     Private _legendFont As Font = Nothing
-    <Category("LakeUI"), Description("图例字体；为空时使用控件 Font。"), Browsable(True)>
+    <Category("文本"), Description("图例字体；为空时使用控件 Font。"), Browsable(True)>
     Public Property LegendFont As Font
         Get
             Return _legendFont
@@ -3092,7 +3092,7 @@ Public Class Ultra2DChart
     End Sub
 
     Private 图例间距 As Single = 10.0F
-    <Category("LakeUI"), Description("图例与图表主体之间的间距。"), DefaultValue(10.0F), Browsable(True)>
+    <Category("布局"), Description("图例与图表主体之间的间距。"), DefaultValue(10.0F), Browsable(True)>
     Public Property LegendSpacing As Single
         Get
             Return 图例间距
@@ -3105,7 +3105,7 @@ Public Class Ultra2DChart
 
 #Region "属性 - 柱状图与折线"
     Private 柱组宽度比例 As Single = 0.72F
-    <Category("LakeUI"), Description("每个分类内柱组占用宽度比例，范围 0.05 到 1。"), DefaultValue(0.72F), Browsable(True)>
+    <Category("布局"), Description("每个分类内柱组占用宽度比例，范围 0.05 到 1。"), DefaultValue(0.72F), Browsable(True)>
     Public Property ColumnGroupWidthRatio As Single
         Get
             Return 柱组宽度比例
@@ -3116,7 +3116,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 柱系列间距 As Single = 3.0F
-    <Category("LakeUI"), Description("同一分类内多组柱之间的间距。"), DefaultValue(3.0F), Browsable(True)>
+    <Category("布局"), Description("同一分类内多组柱之间的间距。"), DefaultValue(3.0F), Browsable(True)>
     Public Property ColumnSeriesSpacing As Single
         Get
             Return 柱系列间距
@@ -3129,7 +3129,7 @@ Public Class Ultra2DChart
 
 #Region "属性 - 折线悬停"
     Private 显示折线悬停十字线 As Boolean = False
-    <Category("LakeUI"), Description("是否在鼠标悬停折线点附近时显示十字线和值提示。"), DefaultValue(False), Browsable(True)>
+    <Category("交互"), Description("是否在鼠标悬停折线点附近时显示十字线和值提示。"), DefaultValue(False), Browsable(True)>
     Public Property ShowLineHoverCrosshair As Boolean
         Get
             Return 显示折线悬停十字线
@@ -3143,7 +3143,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 折线悬停吸附半径 As Single = 18.0F
-    <Category("LakeUI"), Description("折线悬停吸附半径，单位为像素。"), DefaultValue(18.0F), Browsable(True)>
+    <Category("布局"), Description("折线悬停吸附半径，单位为像素。"), DefaultValue(18.0F), Browsable(True)>
     Public Property LineHoverSnapRadius As Single
         Get
             Return 折线悬停吸附半径
@@ -3154,7 +3154,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 折线悬停十字线颜色 As Color = Color.FromArgb(150, 220, 220, 220)
-    <Category("LakeUI"), Description("折线悬停十字线颜色。"), DefaultValue(GetType(Color), "150, 220, 220, 220"), Browsable(True)>
+    <Category("外观"), Description("折线悬停十字线颜色。"), DefaultValue(GetType(Color), "150, 220, 220, 220"), Browsable(True)>
     Public Property LineHoverCrosshairColor As Color
         Get
             Return 折线悬停十字线颜色
@@ -3165,7 +3165,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 折线悬停十字线粗细 As Single = 1.0F
-    <Category("LakeUI"), Description("折线悬停十字线粗细。"), DefaultValue(1.0F), Browsable(True)>
+    <Category("布局"), Description("折线悬停十字线粗细。"), DefaultValue(1.0F), Browsable(True)>
     Public Property LineHoverCrosshairThickness As Single
         Get
             Return 折线悬停十字线粗细
@@ -3176,7 +3176,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 折线悬停吸附点半径 As Single = 4.5F
-    <Category("LakeUI"), Description("折线悬停吸附点半径。"), DefaultValue(4.5F), Browsable(True)>
+    <Category("布局"), Description("折线悬停吸附点半径。"), DefaultValue(4.5F), Browsable(True)>
     Public Property LineHoverPointRadius As Single
         Get
             Return 折线悬停吸附点半径
@@ -3187,7 +3187,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 折线悬停吸附点边框颜色 As Color = Color.FromArgb(240, 255, 255, 255)
-    <Category("LakeUI"), Description("折线悬停吸附点边框颜色。"), DefaultValue(GetType(Color), "240, 255, 255, 255"), Browsable(True)>
+    <Category("外观"), Description("折线悬停吸附点边框颜色。"), DefaultValue(GetType(Color), "240, 255, 255, 255"), Browsable(True)>
     Public Property LineHoverPointBorderColor As Color
         Get
             Return 折线悬停吸附点边框颜色
@@ -3198,7 +3198,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 折线悬停吸附点边框粗细 As Single = 1.5F
-    <Category("LakeUI"), Description("折线悬停吸附点边框粗细。"), DefaultValue(1.5F), Browsable(True)>
+    <Category("布局"), Description("折线悬停吸附点边框粗细。"), DefaultValue(1.5F), Browsable(True)>
     Public Property LineHoverPointBorderThickness As Single
         Get
             Return 折线悬停吸附点边框粗细
@@ -3209,7 +3209,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 折线悬停提示背景颜色 As Color = Color.FromArgb(230, 24, 24, 24)
-    <Category("LakeUI"), Description("折线悬停提示背景颜色。"), DefaultValue(GetType(Color), "230, 24, 24, 24"), Browsable(True)>
+    <Category("外观"), Description("折线悬停提示背景颜色。"), DefaultValue(GetType(Color), "230, 24, 24, 24"), Browsable(True)>
     Public Property LineHoverTooltipBackColor As Color
         Get
             Return 折线悬停提示背景颜色
@@ -3220,7 +3220,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 折线悬停提示边框颜色 As Color = Color.FromArgb(90, 255, 255, 255)
-    <Category("LakeUI"), Description("折线悬停提示边框颜色。"), DefaultValue(GetType(Color), "90, 255, 255, 255"), Browsable(True)>
+    <Category("外观"), Description("折线悬停提示边框颜色。"), DefaultValue(GetType(Color), "90, 255, 255, 255"), Browsable(True)>
     Public Property LineHoverTooltipBorderColor As Color
         Get
             Return 折线悬停提示边框颜色
@@ -3231,7 +3231,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 折线悬停提示边框粗细 As Single = 1.0F
-    <Category("LakeUI"), Description("折线悬停提示边框粗细。"), DefaultValue(1.0F), Browsable(True)>
+    <Category("布局"), Description("折线悬停提示边框粗细。"), DefaultValue(1.0F), Browsable(True)>
     Public Property LineHoverTooltipBorderThickness As Single
         Get
             Return 折线悬停提示边框粗细
@@ -3242,7 +3242,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 折线悬停提示文字颜色 As Color = Color.White
-    <Category("LakeUI"), Description("折线悬停提示文字颜色。"), DefaultValue(GetType(Color), "White"), Browsable(True)>
+    <Category("外观"), Description("折线悬停提示文字颜色。"), DefaultValue(GetType(Color), "White"), Browsable(True)>
     Public Property LineHoverTooltipForeColor As Color
         Get
             Return 折线悬停提示文字颜色
@@ -3253,7 +3253,7 @@ Public Class Ultra2DChart
     End Property
 
     Private _lineHoverTooltipFont As Font = Nothing
-    <Category("LakeUI"), Description("折线悬停提示字体；为空时使用控件 Font。"), Browsable(True)>
+    <Category("文本"), Description("折线悬停提示字体；为空时使用控件 Font。"), Browsable(True)>
     Public Property LineHoverTooltipFont As Font
         Get
             Return _lineHoverTooltipFont
@@ -3274,7 +3274,7 @@ Public Class Ultra2DChart
     End Sub
 
     Private 折线悬停提示内边距 As Single = 7.0F
-    <Category("LakeUI"), Description("折线悬停提示内部边距。"), DefaultValue(7.0F), Browsable(True)>
+    <Category("布局"), Description("折线悬停提示内部边距。"), DefaultValue(7.0F), Browsable(True)>
     Public Property LineHoverTooltipPadding As Single
         Get
             Return 折线悬停提示内边距
@@ -3285,7 +3285,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 折线悬停提示间距 As Single = 10.0F
-    <Category("LakeUI"), Description("折线悬停提示与目标点之间的间距。"), DefaultValue(10.0F), Browsable(True)>
+    <Category("布局"), Description("折线悬停提示与目标点之间的间距。"), DefaultValue(10.0F), Browsable(True)>
     Public Property LineHoverTooltipSpacing As Single
         Get
             Return 折线悬停提示间距
@@ -3296,7 +3296,7 @@ Public Class Ultra2DChart
     End Property
 
     Private 折线悬停值格式 As String = ""
-    <Category("LakeUI"), Description("折线悬停值格式；为空时使用系列或控件的值标签格式。"), DefaultValue(""), Browsable(True)>
+    <Category("文本"), Description("折线悬停值格式；为空时使用系列或控件的值标签格式。"), DefaultValue(""), Browsable(True)>
     Public Property LineHoverValueFormat As String
         Get
             Return 折线悬停值格式
@@ -3310,7 +3310,7 @@ Public Class Ultra2DChart
     Public Property LineHoverTooltipFormatter As Func(Of ChartSeries, Integer, Double, String)
 
     Private 折线悬停提示格式 As String = ""
-    <Category("LakeUI"), Description("折线悬停提示格式。可用 {0}=系列名，{1}=分类标签，{2}=原始值，{3}=格式化值。"), DefaultValue(""), Browsable(True)>
+    <Category("文本"), Description("折线悬停提示格式。可用 {0}=系列名，{1}=分类标签，{2}=原始值，{3}=格式化值。"), DefaultValue(""), Browsable(True)>
     Public Property LineHoverTooltipFormat As String
         Get
             Return 折线悬停提示格式

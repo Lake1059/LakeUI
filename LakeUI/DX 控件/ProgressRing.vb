@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Numerics
 Imports Vortice.Direct2D1
 
@@ -15,7 +15,7 @@ Public Class ProgressRing
     ''' <summary>
     ''' 背景采样源。GPU 渲染保留该关系，具体背景图由窗口级合成器统一调度。
     ''' </summary>
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源。设置后记录关联源控件；GPU 渲染由窗口合成器统一调度。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -267,7 +267,7 @@ Public Class ProgressRing
     End Enum
 
     Private 动画样式 As StyleEnum = StyleEnum.Win11
-    <Category("LakeUI"), Description("加载动画样式"), DefaultValue(GetType(StyleEnum), "Win11"), Browsable(True)>
+    <Category("动画"), Description("加载动画样式"), DefaultValue(GetType(StyleEnum), "Win11"), Browsable(True)>
     Public Property AnimationStyle As StyleEnum
         Get
             Return 动画样式
@@ -281,7 +281,7 @@ Public Class ProgressRing
     End Property
 
     Private 圆弧颜色 As Color = Color.FromArgb(0, 120, 215)
-    <Category("LakeUI"), Description("圆弧/圆点颜色"), DefaultValue(GetType(Color), "0, 120, 215"), Browsable(True)>
+    <Category("外观"), Description("圆弧/圆点颜色"), DefaultValue(GetType(Color), "0, 120, 215"), Browsable(True)>
     Public Property RingColor As Color
         Get
             Return 圆弧颜色
@@ -295,7 +295,7 @@ Public Class ProgressRing
     End Property
 
     Private 禁用时遮罩颜色 As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property DisabledOverlayColor As Color
         Get
             Return 禁用时遮罩颜色
@@ -306,7 +306,7 @@ Public Class ProgressRing
     End Property
 
     Private 圆弧厚度值 As Single = 3.0F
-    <Category("LakeUI"), Description("圆弧厚度（Win11 样式为弧线宽度，Win10 样式为圆点直径）"), DefaultValue(3.0F), Browsable(True)>
+    <Category("布局"), Description("圆弧厚度（Win11 样式为弧线宽度，Win10 样式为圆点直径）"), DefaultValue(3.0F), Browsable(True)>
     Public Property RingThickness As Single
         Get
             Return 圆弧厚度值
@@ -320,7 +320,7 @@ Public Class ProgressRing
     End Property
 
     Private 动画周期时长 As Integer = 1500
-    <Category("LakeUI"), Description("动画正好转一圈的时长 (毫秒)"), DefaultValue(1500), Browsable(True)>
+    <Category("动画"), Description("动画正好转一圈的时长 (毫秒)"), DefaultValue(1500), Browsable(True)>
     Public Property AnimationDuration As Integer
         Get
             Return 动画周期时长
@@ -334,7 +334,7 @@ Public Class ProgressRing
     End Property
 
     Private 动画帧率值 As Integer = 60
-    <Category("LakeUI"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
     Public Property AnimationFPS As Integer
         Get
             Return 动画帧率值
@@ -350,7 +350,7 @@ Public Class ProgressRing
     End Property
 
     Private 自动启动 As Boolean = True
-    <Category("LakeUI"), Description("控件创建后是否自动开始动画"), DefaultValue(True), Browsable(True)>
+    <Category("动画"), Description("控件创建后是否自动开始动画"), DefaultValue(True), Browsable(True)>
     Public Property AutoStart As Boolean
         Get
             Return 自动启动
@@ -361,7 +361,7 @@ Public Class ProgressRing
     End Property
 
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率

@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Numerics
 Imports Vortice.Direct2D1
 Imports Vortice.DirectWrite
@@ -18,7 +18,7 @@ Public Class RoundDashBoard
     ''' <summary>
     ''' 背景采样源。GPU 渲染保留该关系，具体背景图由窗口级合成器统一调度。
     ''' </summary>
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源。设置后记录关联源控件；GPU 渲染由窗口合成器统一调度。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -320,7 +320,7 @@ Public Class RoundDashBoard
     End Enum
 
     Private 最小值 As Integer = 0
-    <Category("LakeUI"), Description("最小值"), DefaultValue(0), Browsable(True)>
+    <Category("行为"), Description("最小值"), DefaultValue(0), Browsable(True)>
     Public Property Minimum As Integer
         Get
             Return 最小值
@@ -336,7 +336,7 @@ Public Class RoundDashBoard
     End Property
 
     Private 最大值 As Integer = 100
-    <Category("LakeUI"), Description("最大值"), DefaultValue(100), Browsable(True)>
+    <Category("行为"), Description("最大值"), DefaultValue(100), Browsable(True)>
     Public Property Maximum As Integer
         Get
             Return 最大值
@@ -352,7 +352,7 @@ Public Class RoundDashBoard
     End Property
 
     Private 当前值 As Integer = 0
-    <Category("LakeUI"), Description("当前值"), DefaultValue(0), Browsable(True)>
+    <Category("数据"), Description("当前值"), DefaultValue(0), Browsable(True)>
     Public Property Value As Integer
         Get
             Return 当前值
@@ -368,7 +368,7 @@ Public Class RoundDashBoard
     End Property
 
     Private 外圈半径 As Single = 90
-    <Category("LakeUI"), Description("外圈半径"), DefaultValue(90.0F), Browsable(True)>
+    <Category("布局"), Description("外圈半径"), DefaultValue(90.0F), Browsable(True)>
     Public Property Radius As Single
         Get
             Return 外圈半径
@@ -379,7 +379,7 @@ Public Class RoundDashBoard
     End Property
 
     Private 圆弧厚度 As Single = 12
-    <Category("LakeUI"), Description("圆弧向内的厚度"), DefaultValue(12.0F), Browsable(True)>
+    <Category("布局"), Description("圆弧向内的厚度"), DefaultValue(12.0F), Browsable(True)>
     Public Property Thickness As Single
         Get
             Return 圆弧厚度
@@ -390,7 +390,7 @@ Public Class RoundDashBoard
     End Property
 
     Private 起始角度 As Single = 225
-    <Category("LakeUI"), Description("表盘起始角度（0 = 12 点钟方向，顺时针增加）"), DefaultValue(225.0F), Browsable(True)>
+    <Category("行为"), Description("表盘起始角度（0 = 12 点钟方向，顺时针增加）"), DefaultValue(225.0F), Browsable(True)>
     Public Property StartAngle As Single
         Get
             Return 起始角度
@@ -401,7 +401,7 @@ Public Class RoundDashBoard
     End Property
 
     Private 表盘角度 As Single = 270
-    <Category("LakeUI"), Description("表盘扫过的角度范围"), DefaultValue(270.0F), Browsable(True)>
+    <Category("行为"), Description("表盘扫过的角度范围"), DefaultValue(270.0F), Browsable(True)>
     Public Property SweepAngle As Single
         Get
             Return 表盘角度
@@ -412,7 +412,7 @@ Public Class RoundDashBoard
     End Property
 
     Private 轨道背景颜色 As Color = Color.FromArgb(50, 50, 50)
-    <Category("LakeUI"), Description("轨道背景颜色"), DefaultValue(GetType(Color), "50, 50, 50"), Browsable(True)>
+    <Category("外观"), Description("轨道背景颜色"), DefaultValue(GetType(Color), "50, 50, 50"), Browsable(True)>
     Public Property TrackColor As Color
         Get
             Return 轨道背景颜色
@@ -423,7 +423,7 @@ Public Class RoundDashBoard
     End Property
 
     Private 禁用时遮罩颜色 As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property DisabledOverlayColor As Color
         Get
             Return 禁用时遮罩颜色
@@ -434,7 +434,7 @@ Public Class RoundDashBoard
     End Property
 
     Private 填充基础颜色 As Color = Color.FromArgb(0, 120, 215)
-    <Category("LakeUI"), Description("填充颜色"), DefaultValue(GetType(Color), "0, 120, 215"), Browsable(True)>
+    <Category("外观"), Description("填充颜色"), DefaultValue(GetType(Color), "0, 120, 215"), Browsable(True)>
     Public Property FillColor As Color
         Get
             Return 填充基础颜色
@@ -445,7 +445,7 @@ Public Class RoundDashBoard
     End Property
 
     Private 填充渐变颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("填充渐变颜色，Empty 为纯色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("填充渐变颜色，Empty 为纯色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property FillGradientColor As Color
         Get
             Return 填充渐变颜色
@@ -463,7 +463,7 @@ Public Class RoundDashBoard
     End Enum
 
     Private 渐变模式 As FillGradientModeEnum = FillGradientModeEnum.FixedPosition
-    <Category("LakeUI"), Description("渐变模式：FixedPosition = 颜色按表盘绝对位置分布；WithinProgress = 颜色始终铺满已填充区域"), DefaultValue(GetType(FillGradientModeEnum), "FixedPosition"), Browsable(True)>
+    <Category("布局"), Description("渐变模式：FixedPosition = 颜色按表盘绝对位置分布；WithinProgress = 颜色始终铺满已填充区域"), DefaultValue(GetType(FillGradientModeEnum), "FixedPosition"), Browsable(True)>
     Public Property FillGradientMode As FillGradientModeEnum
         Get
             Return 渐变模式
@@ -474,7 +474,7 @@ Public Class RoundDashBoard
     End Property
 
     Private 中心文字模式 As CenterTextModeEnum = CenterTextModeEnum.Percentage
-    <Category("LakeUI"), Description("中心文字显示模式"), DefaultValue(GetType(CenterTextModeEnum), "Percentage"), Browsable(True)>
+    <Category("文本"), Description("中心文字显示模式"), DefaultValue(GetType(CenterTextModeEnum), "Percentage"), Browsable(True)>
     Public Property CenterTextMode As CenterTextModeEnum
         Get
             Return 中心文字模式
@@ -485,7 +485,7 @@ Public Class RoundDashBoard
     End Property
 
     Private 自定义文字 As String = ""
-    <Category("LakeUI"), Description("CenterTextMode 为 Custom 时显示的文字"), DefaultValue(""), Browsable(True)>
+    <Category("文本"), Description("CenterTextMode 为 Custom 时显示的文字"), DefaultValue(""), Browsable(True)>
     Public Property CenterText As String
         Get
             Return 自定义文字
@@ -497,7 +497,7 @@ Public Class RoundDashBoard
 
 
     Private 显示指针 As Boolean = False
-    <Category("LakeUI"), Description("是否绘制指针"), DefaultValue(False), Browsable(True)>
+    <Category("行为"), Description("是否绘制指针"), DefaultValue(False), Browsable(True)>
     Public Property ShowPointer As Boolean
         Get
             Return 显示指针
@@ -508,7 +508,7 @@ Public Class RoundDashBoard
     End Property
 
     Private 指针颜色值 As Color = Color.White
-    <Category("LakeUI"), Description("指针颜色"), DefaultValue(GetType(Color), "White"), Browsable(True)>
+    <Category("外观"), Description("指针颜色"), DefaultValue(GetType(Color), "White"), Browsable(True)>
     Public Property PointerColor As Color
         Get
             Return 指针颜色值
@@ -519,7 +519,7 @@ Public Class RoundDashBoard
     End Property
 
     Private 指针宽度值 As Single = 2
-    <Category("LakeUI"), Description("指针宽度"), DefaultValue(2.0F), Browsable(True)>
+    <Category("布局"), Description("指针宽度"), DefaultValue(2.0F), Browsable(True)>
     Public Property PointerWidth As Single
         Get
             Return 指针宽度值
@@ -530,7 +530,7 @@ Public Class RoundDashBoard
     End Property
 
     Private 指针长度值 As Single = 20
-    <Category("LakeUI"), Description("指针长度"), DefaultValue(20.0F), Browsable(True)>
+    <Category("行为"), Description("指针长度"), DefaultValue(20.0F), Browsable(True)>
     Public Property PointerLength As Single
         Get
             Return 指针长度值
@@ -540,7 +540,7 @@ Public Class RoundDashBoard
         End Set
     End Property
 
-    <Category("LakeUI"), Description(GlobalOptions.动画时长描述词), DefaultValue(300), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画时长描述词), DefaultValue(300), Browsable(True)>
     Public Property AnimationDuration As Integer
         Get
             Return 动画助手.Duration
@@ -550,7 +550,7 @@ Public Class RoundDashBoard
         End Set
     End Property
 
-    <Category("LakeUI"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
     Public Property AnimationFPS As Integer
         Get
             Return 动画助手.FPS
@@ -561,7 +561,7 @@ Public Class RoundDashBoard
     End Property
 
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率

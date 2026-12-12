@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.ComponentModel.Design
 Imports System.Numerics
 Imports Vortice.Direct2D1
@@ -19,7 +19,7 @@ Public Class ModernContextMenu
 
     Private ReadOnly 项目列表 As New List(Of ModernMenuItem)
 
-    <Category("LakeUI"), Description("菜单项集合"), Browsable(True)>
+    <Category("数据"), Description("菜单项集合"), Browsable(True)>
     <DesignerSerializationVisibility(DesignerSerializationVisibility.Content)>
     Public ReadOnly Property Items As List(Of ModernMenuItem)
         Get
@@ -36,7 +36,7 @@ Public Class ModernContextMenu
 #Region "属性"
 
     Private 背景底色 As Color = Color.FromArgb(36, 36, 36)
-    <Category("LakeUI"), Description("背景底色。非不透明时会先取样菜单下方的画面，再按 Alpha 叠加此颜色。"), DefaultValue(GetType(Color), "36, 36, 36"), Browsable(True)>
+    <Category("外观"), Description("背景底色。非不透明时会先取样菜单下方的画面，再按 Alpha 叠加此颜色。"), DefaultValue(GetType(Color), "36, 36, 36"), Browsable(True)>
     Public Property BackColor As Color
         Get
             Return 背景底色
@@ -47,7 +47,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 背景颜色 As Color = Color.Transparent
-    <Category("LakeUI"), Description("背景覆盖颜色，绘制在 BackColor 或 Backdrop 之上。"), DefaultValue(GetType(Color), "Transparent"), Browsable(True)>
+    <Category("外观"), Description("背景覆盖颜色，绘制在 BackColor 或 Backdrop 之上。"), DefaultValue(GetType(Color), "Transparent"), Browsable(True)>
     Public Property BackColor1 As Color
         Get
             Return 背景颜色
@@ -58,7 +58,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 边框颜色 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI"), Description("边框颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
+    <Category("外观"), Description("边框颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
     Public Property BorderColor As Color
         Get
             Return 边框颜色
@@ -69,7 +69,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 边框宽度 As Integer = 1
-    <Category("LakeUI"), Description("边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
+    <Category("布局"), Description("边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
     Public Property BorderSize As Integer
         Get
             Return 边框宽度
@@ -81,7 +81,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 项目高度 As Integer = 30
-    <Category("LakeUI"), Description("项目高度"), DefaultValue(GetType(Integer), "30"), Browsable(True)>
+    <Category("布局"), Description("项目高度"), DefaultValue(GetType(Integer), "30"), Browsable(True)>
     Public Property ItemHeight As Integer
         Get
             Return 项目高度
@@ -93,7 +93,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 说明项高度 As Integer = 22
-    <Category("LakeUI"), Description("小字说明项高度"), DefaultValue(GetType(Integer), "22"), Browsable(True)>
+    <Category("布局"), Description("小字说明项高度"), DefaultValue(GetType(Integer), "22"), Browsable(True)>
     Public Property DescriptionItemHeight As Integer
         Get
             Return 说明项高度
@@ -106,7 +106,7 @@ Public Class ModernContextMenu
 
     Private Shared ReadOnly 默认字体 As New Font("Microsoft YaHei UI", 9)
     Private 菜单字体 As New Font("Microsoft YaHei UI", 9)
-    <Category("LakeUI"), Description("菜单字体"), Browsable(True)>
+    <Category("文本"), Description("菜单字体"), Browsable(True)>
     Public Property MenuFont As Font
         Get
             Return 菜单字体
@@ -125,7 +125,7 @@ Public Class ModernContextMenu
     End Sub
 
     Private 文本颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property MenuForeColor As Color
         Get
             Return 文本颜色
@@ -137,7 +137,7 @@ Public Class ModernContextMenu
 
     Private Shared ReadOnly 默认说明字体 As New Font("Microsoft YaHei UI", 8)
     Private 说明字体 As New Font("Microsoft YaHei UI", 8)
-    <Category("LakeUI"), Description("小字说明项的字体"), Browsable(True)>
+    <Category("文本"), Description("小字说明项的字体"), Browsable(True)>
     Public Property DescriptionFont As Font
         Get
             Return 说明字体
@@ -156,7 +156,7 @@ Public Class ModernContextMenu
     End Sub
 
     Private 说明文本颜色 As Color = Color.CornflowerBlue
-    <Category("LakeUI"), Description("小字说明项的文本颜色"), DefaultValue(GetType(Color), "CornflowerBlue"), Browsable(True)>
+    <Category("外观"), Description("小字说明项的文本颜色"), DefaultValue(GetType(Color), "CornflowerBlue"), Browsable(True)>
     Public Property DescriptionForeColor As Color
         Get
             Return 说明文本颜色
@@ -167,7 +167,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 悬停背景颜色 As Color = Color.FromArgb(64, 64, 64)
-    <Category("LakeUI"), Description("悬停背景颜色"), DefaultValue(GetType(Color), "64, 64, 64"), Browsable(True)>
+    <Category("外观"), Description("悬停背景颜色"), DefaultValue(GetType(Color), "64, 64, 64"), Browsable(True)>
     Public Property HoverBackColor As Color
         Get
             Return 悬停背景颜色
@@ -178,7 +178,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 按下背景颜色 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI"), Description("鼠标按下背景颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
+    <Category("外观"), Description("鼠标按下背景颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
     Public Property PressedBackColor As Color
         Get
             Return 按下背景颜色
@@ -189,7 +189,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 分割线颜色 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI"), Description("分割线颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
+    <Category("外观"), Description("分割线颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
     Public Property SeparatorColor As Color
         Get
             Return 分割线颜色
@@ -200,7 +200,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 分割线高度 As Integer = 2
-    <Category("LakeUI"), Description("分割线高度"), DefaultValue(GetType(Integer), "2"), Browsable(True)>
+    <Category("布局"), Description("分割线高度"), DefaultValue(GetType(Integer), "2"), Browsable(True)>
     Public Property SeparatorHeight As Integer
         Get
             Return 分割线高度
@@ -212,7 +212,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 勾选颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("勾选标记颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("勾选标记颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property CheckMarkColor As Color
         Get
             Return 勾选颜色
@@ -223,7 +223,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 勾选大小 As Integer = 10
-    <Category("LakeUI"), Description("勾选标记大小"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
+    <Category("布局"), Description("勾选标记大小"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
     Public Property CheckMarkSize As Integer
         Get
             Return 勾选大小
@@ -235,7 +235,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 箭头颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("子菜单箭头颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("子菜单箭头颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property ArrowColor As Color
         Get
             Return 箭头颜色
@@ -246,7 +246,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 箭头大小 As Integer = 10
-    <Category("LakeUI"), Description("子菜单箭头大小"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
+    <Category("布局"), Description("子菜单箭头大小"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
     Public Property ArrowSize As Integer
         Get
             Return 箭头大小
@@ -258,7 +258,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 子菜单水平偏移 As Integer = 0
-    <Category("LakeUI"), Description("子菜单相对父级菜单边缘的水平修正距离；正数远离，负数靠近。"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("子菜单相对父级菜单边缘的水平修正距离；正数远离，负数靠近。"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property SubMenuHorizontalOffset As Integer
         Get
             Return 子菜单水平偏移
@@ -269,7 +269,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 图标大小 As Integer = 24
-    <Category("LakeUI"), Description("图标绘制大小，同时决定图标列宽度；0 = 不保留图标列"), DefaultValue(GetType(Integer), "24"), Browsable(True)>
+    <Category("布局"), Description("图标绘制大小，同时决定图标列宽度；0 = 不保留图标列"), DefaultValue(GetType(Integer), "24"), Browsable(True)>
     Public Property IconSize As Integer
         Get
             Return 图标大小
@@ -281,7 +281,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 图标文字间距 As Integer = 10
-    <Category("LakeUI"), Description("图标与文字之间的间距"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
+    <Category("文本"), Description("图标与文字之间的间距"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
     Public Property IconTextSpacing As Integer
         Get
             Return 图标文字间距
@@ -306,7 +306,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 内边距 As New Padding(1)
-    <Category("LakeUI"), Description("菜单内边距"), DefaultValue(GetType(Padding), "1, 1, 1, 1"), Browsable(True)>
+    <Category("布局"), Description("菜单内边距"), DefaultValue(GetType(Padding), "1, 1, 1, 1"), Browsable(True)>
     Public Property MenuPadding As Padding
         Get
             Return 内边距
@@ -317,7 +317,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 菜单圆角半径 As Integer = 0
-    <Category("LakeUI"), Description("菜单弹出界面圆角半径，0 = 直角矩形"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("菜单弹出界面圆角半径，0 = 直角矩形"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property CornerRadius As Integer
         Get
             Return 菜单圆角半径
@@ -331,7 +331,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 菜单阴影启用 As Boolean = False
-    <Category("LakeUI - Shadow"), Description("是否显示菜单弹出界面阴影"), DefaultValue(False), Browsable(True)>
+    <Category("外观"), Description("是否显示菜单弹出界面阴影"), DefaultValue(False), Browsable(True)>
     Public Property ShadowEnabled As Boolean
         Get
             Return 菜单阴影启用
@@ -344,7 +344,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 菜单阴影颜色 As Color = Color.Black
-    <Category("LakeUI - Shadow"), Description("菜单弹出界面阴影颜色"), DefaultValue(GetType(Color), "Black"), Browsable(True)>
+    <Category("外观"), Description("菜单弹出界面阴影颜色"), DefaultValue(GetType(Color), "Black"), Browsable(True)>
     Public Property ShadowColor As Color
         Get
             Return 菜单阴影颜色
@@ -357,7 +357,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 菜单阴影深度 As Integer = 12
-    <Category("LakeUI - Shadow"), Description("菜单弹出界面阴影扩展深度（逻辑像素）"), DefaultValue(12), Browsable(True)>
+    <Category("布局"), Description("菜单弹出界面阴影扩展深度（逻辑像素）"), DefaultValue(12), Browsable(True)>
     Public Property ShadowDepth As Integer
         Get
             Return 菜单阴影深度
@@ -371,7 +371,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 菜单阴影不透明度 As Byte = 80
-    <Category("LakeUI - Shadow"), Description("菜单弹出界面阴影不透明度（0-255）"), DefaultValue(CByte(80)), Browsable(True)>
+    <Category("外观"), Description("菜单弹出界面阴影不透明度（0-255）"), DefaultValue(CByte(80)), Browsable(True)>
     Public Property ShadowOpacity As Byte
         Get
             Return 菜单阴影不透明度
@@ -384,7 +384,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率
@@ -395,7 +395,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 悬停圆角半径 As Integer = 0
-    <Category("LakeUI"), Description("悬停高亮圆角半径，0 = 直角矩形"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("悬停高亮圆角半径，0 = 直角矩形"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property HoverRadius As Integer
         Get
             Return 悬停圆角半径
@@ -407,7 +407,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 项目内边距 As New Padding(5, 0, 0, 0)
-    <Category("LakeUI"), Description("菜单项内边距"), DefaultValue(GetType(Padding), "5, 0, 0, 0"), Browsable(True)>
+    <Category("布局"), Description("菜单项内边距"), DefaultValue(GetType(Padding), "5, 0, 0, 0"), Browsable(True)>
     Public Property ItemPadding As Padding
         Get
             Return 项目内边距
@@ -418,7 +418,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 动画时长 As Integer = 300
-    <Category("LakeUI"), Description("菜单悬停、展开和关闭动画时长（毫秒），0 = 无动画"), DefaultValue(GetType(Integer), "300"), Browsable(True)>
+    <Category("动画"), Description("菜单悬停、展开和关闭动画时长（毫秒），0 = 无动画"), DefaultValue(GetType(Integer), "300"), Browsable(True)>
     Public Property AnimationDuration As Integer
         Get
             Return 动画时长
@@ -429,7 +429,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 动画帧率 As Integer = 60
-    <Category("LakeUI"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
     Public Property AnimationFPS As Integer
         Get
             Return 动画帧率
@@ -440,7 +440,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 毛玻璃模式 As BackdropModeEnum = BackdropModeEnum.None
-    <Category("LakeUI - Backdrop"), Description("毛玻璃 / 亚克力背景模式。Auto = Show 时截取菜单所在屏幕区域；Image = 使用 BackdropImage。"), DefaultValue(GetType(BackdropModeEnum), "None"), Browsable(True)>
+    <Category("外观"), Description("毛玻璃 / 亚克力背景模式。Auto = Show 时截取菜单所在屏幕区域；Image = 使用 BackdropImage。"), DefaultValue(GetType(BackdropModeEnum), "None"), Browsable(True)>
     Public Property BackdropMode As BackdropModeEnum
         Get
             Return 毛玻璃模式
@@ -451,7 +451,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 毛玻璃图片 As Image = Nothing
-    <Category("LakeUI - Backdrop"), Description("Image 模式下作为模糊源的图片（cover 撑满菜单）。"), DefaultValue(GetType(Image), Nothing), Browsable(True)>
+    <Category("外观"), Description("Image 模式下作为模糊源的图片（cover 撑满菜单）。"), DefaultValue(GetType(Image), Nothing), Browsable(True)>
     Public Property BackdropImage As Image
         Get
             Return 毛玻璃图片
@@ -462,7 +462,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 毛玻璃Tint颜色 As Color = Color.FromArgb(120, 32, 32, 32)
-    <Category("LakeUI - Backdrop"), Description("毛玻璃背景 tint 叠加颜色（含 Alpha）。"), DefaultValue(GetType(Color), "120, 32, 32, 32"), Browsable(True)>
+    <Category("外观"), Description("毛玻璃背景 tint 叠加颜色（含 Alpha）。"), DefaultValue(GetType(Color), "120, 32, 32, 32"), Browsable(True)>
     Public Property BackdropTintColor As Color
         Get
             Return 毛玻璃Tint颜色
@@ -473,7 +473,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 毛玻璃模糊半径 As Integer = 24
-    <Category("LakeUI - Backdrop"), Description("毛玻璃模糊半径（逻辑像素）。1 - 96。"), DefaultValue(24), Browsable(True)>
+    <Category("布局"), Description("毛玻璃模糊半径（逻辑像素）。1 - 96。"), DefaultValue(24), Browsable(True)>
     Public Property BackdropBlurRadius As Integer
         Get
             Return 毛玻璃模糊半径
@@ -485,7 +485,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 毛玻璃模糊次数 As Integer = 3
-    <Category("LakeUI - Backdrop"), Description("box blur 通过次数（1=方框, 3≈高斯）。"), DefaultValue(3), Browsable(True)>
+    <Category("交互"), Description("box blur 通过次数（1=方框, 3≈高斯）。"), DefaultValue(3), Browsable(True)>
     Public Property BackdropBlurPasses As Integer
         Get
             Return 毛玻璃模糊次数
@@ -497,7 +497,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 毛玻璃下采样 As Integer = 4
-    <Category("LakeUI - Backdrop"), Description("下采样倍率（建议 1/2/4/6/8，越大越快越糊）。"), DefaultValue(4), Browsable(True)>
+    <Category("交互"), Description("下采样倍率（建议 1/2/4/6/8，越大越快越糊）。"), DefaultValue(4), Browsable(True)>
     Public Property BackdropDownsampleFactor As Integer
         Get
             Return 毛玻璃下采样
@@ -509,7 +509,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 毛玻璃噪点不透明度 As Byte = 18
-    <Category("LakeUI - Backdrop"), Description("噪点叠加层不透明度 (0-255)。0 = 关闭噪点。"), DefaultValue(GetType(Byte), "18"), Browsable(True)>
+    <Category("外观"), Description("噪点叠加层不透明度 (0-255)。0 = 关闭噪点。"), DefaultValue(GetType(Byte), "18"), Browsable(True)>
     Public Property BackdropNoiseOpacity As Byte
         Get
             Return 毛玻璃噪点不透明度
@@ -520,7 +520,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 毛玻璃噪点缩放 As Single = 1.0F
-    <Category("LakeUI - Backdrop"), Description("噪点 tile 缩放（>1 颗粒变粗）。"), DefaultValue(1.0F), Browsable(True)>
+    <Category("交互"), Description("噪点 tile 缩放（>1 颗粒变粗）。"), DefaultValue(1.0F), Browsable(True)>
     Public Property BackdropNoiseScale As Single
         Get
             Return 毛玻璃噪点缩放
@@ -541,7 +541,7 @@ Public Class ModernContextMenu
         Return TypeOf extendee Is Control
     End Function
 
-    <Category("LakeUI"), Description("启用后右键该控件将自动弹出此 ModernContextMenu")>
+    <Category("行为"), Description("启用后右键该控件将自动弹出此 ModernContextMenu")>
     <DefaultValue(False)>
     Public Function GetEnableMenu(control As Control) As Boolean
         Dim result As Boolean = False
@@ -1664,19 +1664,19 @@ Public Class ModernContextMenu
 
     Public Class ModernMenuItem
 
-        <Category("LakeUI"), Description("是否是分割线"), DefaultValue(False), Browsable(True)>
+        <Category("行为"), Description("是否是分割线"), DefaultValue(False), Browsable(True)>
         Public Property IsSeparator As Boolean = False
 
-        <Category("LakeUI"), Description("是否是描述文本"), DefaultValue(False), Browsable(True)>
+        <Category("行为"), Description("是否是描述文本"), DefaultValue(False), Browsable(True)>
         Public Property IsDescription As Boolean = False
 
-        <Category("LakeUI"), Description("文本"), DefaultValue(GetType(String), ""), Browsable(True)>
+        <Category("文本"), Description("文本"), DefaultValue(GetType(String), ""), Browsable(True)>
         Public Property Text As String = ""
 
         Friend Property Owner As ModernContextMenu
 
         Private _font As Font = Nothing
-        <Category("LakeUI"), Description("字体"), Browsable(True)>
+        <Category("文本"), Description("字体"), Browsable(True)>
         Public Property Font As Font
             Get
                 Return _font
@@ -1687,22 +1687,22 @@ Public Class ModernContextMenu
             End Set
         End Property
 
-        <Category("LakeUI"), Description("文本颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+        <Category("外观"), Description("文本颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
         Public Property ForeColor As Color = Color.Empty
 
-        <Category("LakeUI"), Description("图标"), DefaultValue(GetType(Image), Nothing), Browsable(True)>
+        <Category("外观"), Description("图标"), DefaultValue(GetType(Image), Nothing), Browsable(True)>
         Public Property Icon As Image = Nothing
 
-        <Category("LakeUI"), Description("是否选中"), DefaultValue(False), Browsable(True)>
+        <Category("选择"), Description("是否选中"), DefaultValue(False), Browsable(True)>
         Public Property Checked As Boolean = False
 
-        <Category("LakeUI"), Description("点击后自动切换勾选状态"), DefaultValue(False), Browsable(True)>
+        <Category("交互"), Description("点击后自动切换勾选状态"), DefaultValue(False), Browsable(True)>
         Public Property ToggleCheckOnClick As Boolean = False
 
-        <Category("LakeUI"), Description("点击后关闭所在菜单"), DefaultValue(True), Browsable(True)>
+        <Category("交互"), Description("点击后关闭所在菜单"), DefaultValue(True), Browsable(True)>
         Public Property CloseOnClick As Boolean = True
 
-        <Category("LakeUI"), Description("绑定的子菜单"), DefaultValue(GetType(ModernContextMenu), Nothing), Browsable(True)>
+        <Category("行为"), Description("绑定的子菜单"), DefaultValue(GetType(ModernContextMenu), Nothing), Browsable(True)>
         Public Property SubMenu As ModernContextMenu = Nothing
 
         Public Event Click As EventHandler

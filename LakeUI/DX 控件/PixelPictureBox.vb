@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Diagnostics
 Imports System.Drawing
 Imports D2D = Vortice.Direct2D1
@@ -95,7 +95,7 @@ Public Class PixelPictureBox
 
     Private _backColor1 As Color = Color.FromArgb(36, 36, 36)
     ''' <summary>获取或设置控件底色，可带透明度；未指定 BackgroundSource 时覆盖在父级 GPU 背景上，图片留白区使用此颜色。</summary>
-    <Category("LakeUI"), Description("控件底色，支持透明度；未指定 BackgroundSource 时覆盖在父级 GPU 背景上。"), DefaultValue(GetType(Color), "36, 36, 36")>
+    <Category("外观"), Description("控件底色，支持透明度；未指定 BackgroundSource 时覆盖在父级 GPU 背景上。"), DefaultValue(GetType(Color), "36, 36, 36")>
     Public Property BackColor1 As Color
         Get
             Return _backColor1
@@ -109,7 +109,7 @@ Public Class PixelPictureBox
 
     Private _borderColor As Color = Color.Gray
     ''' <summary>获取或设置控件外边框颜色。</summary>
-    <Category("LakeUI"), Description("控件外边框颜色。"), DefaultValue(GetType(Color), "Gray")>
+    <Category("外观"), Description("控件外边框颜色。"), DefaultValue(GetType(Color), "Gray")>
     Public Property BorderColor As Color
         Get
             Return _borderColor
@@ -123,7 +123,7 @@ Public Class PixelPictureBox
 
     Private _borderSize As Integer = 1
     ''' <summary>获取或设置控件外边框宽度；单位为逻辑像素，0 表示不绘制。</summary>
-    <Category("LakeUI"), Description("控件外边框宽度，单位为逻辑像素；0 表示不绘制。"), DefaultValue(1)>
+    <Category("布局"), Description("控件外边框宽度，单位为逻辑像素；0 表示不绘制。"), DefaultValue(1)>
     Public Property BorderSize As Integer
         Get
             Return _borderSize
@@ -137,7 +137,7 @@ Public Class PixelPictureBox
 
     Private _scrollBarWidth As Integer = 10
     ''' <summary>获取或设置滚动条宽度；单位为逻辑像素，绘制时按控件 DPI 缩放。</summary>
-    <Category("LakeUI"), Description("滚动条宽度，单位为逻辑像素，绘制时按控件 DPI 缩放；最小为 1。"), DefaultValue(10)>
+    <Category("滚动"), Description("滚动条宽度，单位为逻辑像素，绘制时按控件 DPI 缩放；最小为 1。"), DefaultValue(10)>
     Public Property ScrollBarWidth As Integer
         Get
             Return _scrollBarWidth
@@ -151,7 +151,7 @@ Public Class PixelPictureBox
 
     Private _scrollBarTrackColor As Color = Color.FromArgb(20, 20, 20)
     ''' <summary>获取或设置滚动条轨道颜色，支持透明度。</summary>
-    <Category("LakeUI"), Description("滚动条轨道颜色，支持透明度。"), DefaultValue(GetType(Color), "20, 20, 20")>
+    <Category("滚动"), Description("滚动条轨道颜色，支持透明度。"), DefaultValue(GetType(Color), "20, 20, 20")>
     Public Property ScrollBarTrackColor As Color
         Get
             Return _scrollBarTrackColor
@@ -165,7 +165,7 @@ Public Class PixelPictureBox
 
     Private _scrollBarThumbColor As Color = Color.FromArgb(80, 80, 80)
     ''' <summary>获取或设置滚动条滑块的正常颜色。</summary>
-    <Category("LakeUI"), Description("滚动条滑块的正常颜色。"), DefaultValue(GetType(Color), "80, 80, 80")>
+    <Category("滚动"), Description("滚动条滑块的正常颜色。"), DefaultValue(GetType(Color), "80, 80, 80")>
     Public Property ScrollBarThumbColor As Color
         Get
             Return _scrollBarThumbColor
@@ -179,7 +179,7 @@ Public Class PixelPictureBox
 
     Private _scrollBarThumbHoverColor As Color = Color.FromArgb(120, 120, 120)
     ''' <summary>获取或设置滚动条滑块悬停或拖动时的颜色。</summary>
-    <Category("LakeUI"), Description("滚动条滑块悬停或拖动时的颜色。"), DefaultValue(GetType(Color), "120, 120, 120")>
+    <Category("滚动"), Description("滚动条滑块悬停或拖动时的颜色。"), DefaultValue(GetType(Color), "120, 120, 120")>
     Public Property ScrollBarThumbHoverColor As Color
         Get
             Return _scrollBarThumbHoverColor
@@ -193,7 +193,7 @@ Public Class PixelPictureBox
 
     Private _selectionBorderColor As Color = Color.FromArgb(200, 60, 60)
     ''' <summary>获取或设置像素选区的边框颜色。</summary>
-    <Category("LakeUI"), Description("像素选区的边框颜色。"), DefaultValue(GetType(Color), "200, 60, 60")>
+    <Category("选择"), Description("像素选区的边框颜色。"), DefaultValue(GetType(Color), "200, 60, 60")>
     Public Property SelectionBorderColor As Color
         Get
             Return _selectionBorderColor
@@ -207,7 +207,7 @@ Public Class PixelPictureBox
 
     Private _selectionBorderSize As Integer = 2
     ''' <summary>获取或设置选区边框的绘制宽度；单位为控件客户区像素。</summary>
-    <Category("LakeUI"), Description("选区边框宽度，单位为控件客户区像素；最小为 1。"), DefaultValue(2)>
+    <Category("选择"), Description("选区边框宽度，单位为控件客户区像素；最小为 1。"), DefaultValue(2)>
     Public Property SelectionBorderSize As Integer
         Get
             Return _selectionBorderSize
@@ -221,7 +221,7 @@ Public Class PixelPictureBox
 
     Private _selectionFillColor As Color = Color.FromArgb(30, 200, 60, 60)
     ''' <summary>获取或设置选区内部填充颜色，支持透明度；不会修改源图像像素。</summary>
-    <Category("LakeUI"), Description("选区内部填充颜色，支持透明度；不会修改源图像像素。"), DefaultValue(GetType(Color), "30, 200, 60, 60")>
+    <Category("选择"), Description("选区内部填充颜色，支持透明度；不会修改源图像像素。"), DefaultValue(GetType(Color), "30, 200, 60, 60")>
     Public Property SelectionFillColor As Color
         Get
             Return _selectionFillColor
@@ -235,7 +235,7 @@ Public Class PixelPictureBox
 
     Private _handleColor As Color = Color.White
     ''' <summary>获取或设置选区八个缩放手柄的填充颜色。</summary>
-    <Category("LakeUI"), Description("选区八个缩放手柄的填充颜色。"), DefaultValue(GetType(Color), "White")>
+    <Category("外观"), Description("选区八个缩放手柄的填充颜色。"), DefaultValue(GetType(Color), "White")>
     Public Property HandleColor As Color
         Get
             Return _handleColor
@@ -249,7 +249,7 @@ Public Class PixelPictureBox
 
     Private _handleBorderColor As Color = Color.FromArgb(200, 60, 60)
     ''' <summary>获取或设置选区缩放手柄的边框颜色。</summary>
-    <Category("LakeUI"), Description("选区缩放手柄的边框颜色。"), DefaultValue(GetType(Color), "200, 60, 60")>
+    <Category("外观"), Description("选区缩放手柄的边框颜色。"), DefaultValue(GetType(Color), "200, 60, 60")>
     Public Property HandleBorderColor As Color
         Get
             Return _handleBorderColor
@@ -263,7 +263,7 @@ Public Class PixelPictureBox
 
     Private _handleSize As Integer = 10
     ''' <summary>获取或设置缩放手柄的屏幕边长；单位为控件客户区像素，不随图像缩放。</summary>
-    <Category("LakeUI"), Description("缩放手柄的屏幕边长，单位为控件客户区像素，不随图像缩放；最小为 1。"), DefaultValue(10)>
+    <Category("布局"), Description("缩放手柄的屏幕边长，单位为控件客户区像素，不随图像缩放；最小为 1。"), DefaultValue(10)>
     Public Property HandleSize As Integer
         Get
             Return _handleSize
@@ -277,7 +277,7 @@ Public Class PixelPictureBox
 
     Private _handleHitTolerance As Integer = 6
     ''' <summary>获取或设置手柄可点击范围向外扩展的距离；单位为控件客户区像素。</summary>
-    <Category("LakeUI"), Description("手柄可点击范围向外扩展的距离，单位为控件客户区像素；最小为 0。"), DefaultValue(6)>
+    <Category("行为"), Description("手柄可点击范围向外扩展的距离，单位为控件客户区像素；最小为 0。"), DefaultValue(6)>
     Public Property HandleHitTolerance As Integer
         Get
             Return _handleHitTolerance
@@ -290,7 +290,7 @@ Public Class PixelPictureBox
 
     Private _borderHitTolerance As Integer = 6
     ''' <summary>获取或设置选区边框可拖动范围向内和向外扩展的距离；单位为控件客户区像素。</summary>
-    <Category("LakeUI"), Description("选区边框可拖动范围向内和向外扩展的距离，单位为控件客户区像素；最小为 1。"), DefaultValue(6)>
+    <Category("外观"), Description("选区边框可拖动范围向内和向外扩展的距离，单位为控件客户区像素；最小为 1。"), DefaultValue(6)>
     Public Property BorderHitTolerance As Integer
         Get
             Return _borderHitTolerance
@@ -303,7 +303,7 @@ Public Class PixelPictureBox
 
     Private _showSelection As Boolean = True
     ''' <summary>获取或设置是否绘制和允许操作像素选区；右键绘制，左键拖动边框或缩放手柄。</summary>
-    <Category("LakeUI"), Description("是否绘制并允许操作像素选区；右键绘制，左键拖动边框或缩放手柄。"), DefaultValue(True)>
+    <Category("选择"), Description("是否绘制并允许操作像素选区；右键绘制，左键拖动边框或缩放手柄。"), DefaultValue(True)>
     Public Property ShowSelection As Boolean
         Get
             Return _showSelection
@@ -318,7 +318,7 @@ Public Class PixelPictureBox
 
     Private _selectionAspectRatio As Single
     ''' <summary>获取或设置绘制和缩放选区的宽高比；0 表示自由比例，正值表示宽度除以高度。</summary>
-    <Category("LakeUI"), Description("绘制和缩放选区的宽高比；0 表示自由比例，正值表示宽度除以高度。"), DefaultValue(0.0F)>
+    <Category("选择"), Description("绘制和缩放选区的宽高比；0 表示自由比例，正值表示宽度除以高度。"), DefaultValue(0.0F)>
     Public Property SelectionAspectRatio As Single
         Get
             Return _selectionAspectRatio
@@ -331,7 +331,7 @@ Public Class PixelPictureBox
 
     Private _selectionForceCenter As Boolean
     ''' <summary>获取或设置是否强制将选区置于源图像中心；启用后禁止通过边框移动选区，仍可缩放。</summary>
-    <Category("LakeUI"), Description("是否强制将选区置于源图像中心；启用后禁止通过边框移动选区，仍可缩放。"), DefaultValue(False)>
+    <Category("选择"), Description("是否强制将选区置于源图像中心；启用后禁止通过边框移动选区，仍可缩放。"), DefaultValue(False)>
     Public Property SelectionForceCenter As Boolean
         Get
             Return _selectionForceCenter
@@ -347,7 +347,7 @@ Public Class PixelPictureBox
 
     Private _maxPixelSize As Integer = 64
     ''' <summary>获取或设置最大图像缩放倍率；单位为单个源像素对应的客户区像素边长，最小为 1。</summary>
-    <Category("LakeUI"), Description("最大缩放倍率对应的像素屏幕边长"), DefaultValue(64)>
+    <Category("布局"), Description("最大缩放倍率对应的像素屏幕边长"), DefaultValue(64)>
     Public Property MaxPixelSize As Integer
         Get
             Return _maxPixelSize
@@ -460,7 +460,7 @@ Public Class PixelPictureBox
 
     Private _animationDuration As Integer = 300
     ''' <summary>获取或设置缩放阻尼的响应时长，单位为毫秒；0 表示立即缩放，连续操作会保留运动速度并更新目标。</summary>
-    <Category("LakeUI"), DefaultValue(300), Description(GlobalOptions.动画时长描述词)>
+    <Category("动画"), DefaultValue(300), Description(GlobalOptions.动画时长描述词)>
     Public Property AnimationDuration As Integer
         Get
             Return _animationDuration
@@ -478,7 +478,7 @@ Public Class PixelPictureBox
     End Property
 
     ''' <summary>获取或设置缩放和动图呈现共用的动画调度帧率；0 表示使用动画调度器的不限帧模式。</summary>
-    <Category("LakeUI"), DefaultValue(120), Description(GlobalOptions.动画帧率描述词)>
+    <Category("动画"), DefaultValue(120), Description(GlobalOptions.动画帧率描述词)>
     Public Property AnimationFPS As Integer
         Get
             Return _motion.FPS
@@ -490,7 +490,7 @@ Public Class PixelPictureBox
 
     Private _playAnimation As Boolean = True
     ''' <summary>获取或设置是否播放源的动图帧；暂停不影响缩放动画，源的帧间隔和循环次数决定播放节奏。</summary>
-    <Category("LakeUI"), Description("是否播放源的动图帧；暂停不影响缩放动画，帧间隔和循环次数由图像源决定。"), DefaultValue(True)>
+    <Category("动画"), Description("是否播放源的动图帧；暂停不影响缩放动画，帧间隔和循环次数由图像源决定。"), DefaultValue(True)>
     Public Property PlayAnimation As Boolean
         Get
             Return _playAnimation
@@ -568,7 +568,7 @@ Public Class PixelPictureBox
     End Property
 
     ''' <summary>获取或设置显式 GPU 背景来源；指定后直接采样该来源，不叠加 BackColor1。Nothing 时使用自动父级背景和 BackColor1。</summary>
-    <Category("LakeUI"), Description("显式 GPU 背景来源；指定后直接采样该来源，不叠加 BackColor1。Nothing 时使用父级背景和 BackColor1。"),
+    <Category("渲染"), Description("显式 GPU 背景来源；指定后直接采样该来源，不叠加 BackColor1。Nothing 时使用父级背景和 BackColor1。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
         Get

@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Drawing.Drawing2D
 Imports System.Text.RegularExpressions
 Imports System.Numerics
@@ -949,7 +949,7 @@ Public Class HtmlColorLabel
 
     Private 超采样倍率 As Integer = 1
     ''' <summary>超采样抗锯齿倍率；仅影响控件背景与边框绘制。</summary>
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率
@@ -963,7 +963,7 @@ Public Class HtmlColorLabel
     ''' <summary>
     ''' 背景采样源。GPU 渲染保留该关系，具体背景图由窗口级合成器统一调度。
     ''' </summary>
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源。设置后记录关联源控件；GPU 渲染由窗口合成器统一调度。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -985,7 +985,7 @@ Public Class HtmlColorLabel
 
     Private 背景基础颜色 As Color = Color.Empty
     ''' <summary>主体背景颜色；未设置时使用 <see cref="Control.BackColor"/>。</summary>
-    <Category("LakeUI"), Description("背景基础颜色；Empty 时使用 BackColor"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("背景基础颜色；Empty 时使用 BackColor"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property BackColor1 As Color
         Get
             Return 背景基础颜色
@@ -998,7 +998,7 @@ Public Class HtmlColorLabel
     Private 启用自动尺寸 As Boolean = False
     Private 自动尺寸前的大小 As Size = Size.Empty
     ''' <summary>是否启用自动尺寸；为 True 时控件会根据文本与 <see cref="Control.MaximumSize"/> 调整大小。</summary>
-    <Category("LakeUI"), Description("启用自动尺寸，控件将根据文本内容自动调整大小；配合 MaximumSize.Width 可实现自动换行+自动高度"), DefaultValue(False), Browsable(True)>
+    <Category("布局"), Description("启用自动尺寸，控件将根据文本内容自动调整大小；配合 MaximumSize.Width 可实现自动换行+自动高度"), DefaultValue(False), Browsable(True)>
     Public Overrides Property AutoSize As Boolean
         Get
             Return 启用自动尺寸
@@ -1160,7 +1160,7 @@ Public Class HtmlColorLabel
 
     Private 边框颜色 As Color = Color.Gray
     ''' <summary>边框颜色。</summary>
-    <Category("LakeUI"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property BorderColor As Color
         Get
             Return 边框颜色
@@ -1172,7 +1172,7 @@ Public Class HtmlColorLabel
 
     Private 边框宽度 As Integer = 0
     ''' <summary>边框宽度（逻辑像素，会随 DPI 缩放）。</summary>
-    <Category("LakeUI"), Description("边框宽度"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("边框宽度"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property BorderSize As Integer
         Get
             Return 边框宽度
@@ -1184,7 +1184,7 @@ Public Class HtmlColorLabel
 
     Private 边框圆角半径 As Integer = 0
     ''' <summary>边框圆角半径（逻辑像素，会随 DPI 缩放）；0 表示直角。</summary>
-    <Category("LakeUI"), Description("边框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("边框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property BorderRadius As Integer
         Get
             Return 边框圆角半径
@@ -1195,7 +1195,7 @@ Public Class HtmlColorLabel
     End Property
 
     Private 禁用时遮罩颜色 As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property DisabledOverlayColor As Color
         Get
             Return 禁用时遮罩颜色
@@ -1210,7 +1210,7 @@ Public Class HtmlColorLabel
 #Region "文本属性"
 
     ''' <summary>控件显示的文本，可包含 HTML 颜色/字体标记。当文本不含 '&lt;' 与 '&amp;' 时会走纯文本快速绘制路径。</summary>
-    <Category("LakeUI"), Description("HTML 颜色标记文本"), DefaultValue(GetType(String), ""), Browsable(True), DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)>
+    <Category("文本"), Description("HTML 颜色标记文本"), DefaultValue(GetType(String), ""), Browsable(True), DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)>
     Public Overrides Property Text As String
         Get
             Return MyBase.Text
@@ -1234,7 +1234,7 @@ Public Class HtmlColorLabel
 
     Private 文本颜色 As Color = Color.Silver
     ''' <summary>默认文本颜色；标记中未显式指定颜色的片段使用此颜色。</summary>
-    <Category("LakeUI"), Description("默认文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("默认文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Overrides Property ForeColor As Color
         Get
             Return 文本颜色
@@ -1268,7 +1268,7 @@ Public Class HtmlColorLabel
         MiddleRight
     End Enum
     ''' <summary>文字整体对齐方位。</summary>
-    <Category("LakeUI"), Description("文字对齐方位：TopLeft 左上, TopRight 右上, Center 完全居中, BottomLeft 左下, BottomRight 右下, MiddleLeft 左侧居中, MiddleRight 右侧居中"), DefaultValue(GetType(TextAlignEnum), "TopLeft"), Browsable(True)>
+    <Category("布局"), Description("文字对齐方位：TopLeft 左上, TopRight 右上, Center 完全居中, BottomLeft 左下, BottomRight 右下, MiddleLeft 左侧居中, MiddleRight 右侧居中"), DefaultValue(GetType(TextAlignEnum), "TopLeft"), Browsable(True)>
     Public Property TextAlign As TextAlignEnum
         Get
             Return 文字对齐方位
@@ -1288,7 +1288,7 @@ Public Class HtmlColorLabel
 
     Private 行内垂直对齐方式 As InlineAlignEnum = InlineAlignEnum.Bottom
     ''' <summary>同一行内不同字号文字的垂直对齐方式。</summary>
-    <Category("LakeUI"), Description("行内不同字号文字的垂直对齐方式：Bottom 底部对齐，Center 垂直居中"), DefaultValue(GetType(InlineAlignEnum), "Bottom"), Browsable(True)>
+    <Category("布局"), Description("行内不同字号文字的垂直对齐方式：Bottom 底部对齐，Center 垂直居中"), DefaultValue(GetType(InlineAlignEnum), "Bottom"), Browsable(True)>
     Public Property InlineVerticalAlign As InlineAlignEnum
         Get
             Return 行内垂直对齐方式
@@ -1300,7 +1300,7 @@ Public Class HtmlColorLabel
 
     Private 行距 As Integer = 0
     ''' <summary>多行文本间的额外行距（像素）；赋值会被修正为非负数。</summary>
-    <Category("LakeUI"), Description("行与行之间的额外间距（像素），仅在多行时生效"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("行与行之间的额外间距（像素），仅在多行时生效"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property LineSpacing As Integer
         Get
             Return 行距
@@ -1320,7 +1320,7 @@ Public Class HtmlColorLabel
     End Enum
 
     Private _toolTipText As String = ""
-    <Category("LakeUI - Info Icon"), Description("信息图标悬停时显示的提示文本；为空时不显示信息图标。"), DefaultValue(GetType(String), ""), Browsable(True)>
+    <Category("文本"), Description("信息图标悬停时显示的提示文本；为空时不显示信息图标。"), DefaultValue(GetType(String), ""), Browsable(True)>
     Public Property ToolTipText As String
         Get
             Return _toolTipText
@@ -1340,7 +1340,7 @@ Public Class HtmlColorLabel
     End Property
 
     Private 信息图标尺寸比例 As Single = 1.0F
-    <Category("LakeUI - Info Icon"), Description("信息图标直径相对于所在行行高的比例。"), DefaultValue(1.0F), Browsable(True)>
+    <Category("布局"), Description("信息图标直径相对于所在行行高的比例。"), DefaultValue(1.0F), Browsable(True)>
     Public Property InfoIconSizeRatio As Single
         Get
             Return 信息图标尺寸比例
@@ -1351,7 +1351,7 @@ Public Class HtmlColorLabel
     End Property
 
     Private 信息图标线条粗细 As Single = 1.5F
-    <Category("LakeUI - Info Icon"), Description("信息图标圆圈与字母 i 的线条粗细（逻辑像素）。"), DefaultValue(1.5F), Browsable(True)>
+    <Category("布局"), Description("信息图标圆圈与字母 i 的线条粗细（逻辑像素）。"), DefaultValue(1.5F), Browsable(True)>
     Public Property InfoIconStrokeWidth As Single
         Get
             Return 信息图标线条粗细
@@ -1363,7 +1363,7 @@ Public Class HtmlColorLabel
     End Property
 
     Private 信息图标颜色 As Color = Color.Silver
-    <Category("LakeUI - Info Icon"), Description("信息图标圆圈与字母 i 的颜色。"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("信息图标圆圈与字母 i 的颜色。"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property InfoIconColor As Color
         Get
             Return 信息图标颜色
@@ -1376,7 +1376,7 @@ Public Class HtmlColorLabel
     End Property
 
     Private 信息图标位置 As InfoIconPositionEnum = InfoIconPositionEnum.End
-    <Category("LakeUI - Info Icon"), Description("信息图标位于文本开头或结尾。"), DefaultValue(GetType(InfoIconPositionEnum), "End"), Browsable(True)>
+    <Category("布局"), Description("信息图标位于文本开头或结尾。"), DefaultValue(GetType(InfoIconPositionEnum), "End"), Browsable(True)>
     Public Property InfoIconPosition As InfoIconPositionEnum
         Get
             Return 信息图标位置
@@ -1387,7 +1387,7 @@ Public Class HtmlColorLabel
     End Property
 
     Private 信息图标文本间距 As Integer = 4
-    <Category("LakeUI - Info Icon"), Description("信息图标与文本之间的横向间距（逻辑像素）。"), DefaultValue(4), Browsable(True)>
+    <Category("文本"), Description("信息图标与文本之间的横向间距（逻辑像素）。"), DefaultValue(4), Browsable(True)>
     Public Property InfoIconTextGap As Integer
         Get
             Return 信息图标文本间距
@@ -1406,7 +1406,7 @@ Public Class HtmlColorLabel
     Private _mouseOverInfoIcon As Boolean = False
 
     Private 提示背景颜色 As Color = Color.FromArgb(50, 50, 50)
-    <Category("LakeUI - ToolTip"), Description("工具提示背景颜色。"), DefaultValue(GetType(Color), "50, 50, 50"), Browsable(True)>
+    <Category("外观"), Description("工具提示背景颜色。"), DefaultValue(GetType(Color), "50, 50, 50"), Browsable(True)>
     Public Property ToolTipBackColor As Color
         Get
             Return 提示背景颜色
@@ -1418,7 +1418,7 @@ Public Class HtmlColorLabel
     End Property
 
     Private 提示文本颜色 As Color = Color.Silver
-    <Category("LakeUI - ToolTip"), Description("工具提示文本颜色。"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("工具提示文本颜色。"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property ToolTipForeColor As Color
         Get
             Return 提示文本颜色
@@ -1430,7 +1430,7 @@ Public Class HtmlColorLabel
     End Property
 
     Private 提示边框颜色 As Color = Color.Gray
-    <Category("LakeUI - ToolTip"), Description("工具提示边框颜色。"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("工具提示边框颜色。"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property ToolTipBorderColor As Color
         Get
             Return 提示边框颜色
@@ -1442,7 +1442,7 @@ Public Class HtmlColorLabel
     End Property
 
     Private 提示边框宽度 As Integer = 1
-    <Category("LakeUI - ToolTip"), Description("工具提示边框宽度（逻辑像素）。"), DefaultValue(1), Browsable(True)>
+    <Category("布局"), Description("工具提示边框宽度（逻辑像素）。"), DefaultValue(1), Browsable(True)>
     Public Property ToolTipBorderSize As Integer
         Get
             Return 提示边框宽度
@@ -1454,7 +1454,7 @@ Public Class HtmlColorLabel
     End Property
 
     Private 提示圆角半径 As Integer = 0
-    <Category("LakeUI - ToolTip"), Description("工具提示圆角半径（逻辑像素）。"), DefaultValue(0), Browsable(True)>
+    <Category("布局"), Description("工具提示圆角半径（逻辑像素）。"), DefaultValue(0), Browsable(True)>
     Public Property ToolTipBorderRadius As Integer
         Get
             Return 提示圆角半径
@@ -1466,7 +1466,7 @@ Public Class HtmlColorLabel
     End Property
 
     Private 提示内边距 As New Padding(10, 10, 10, 10)
-    <Category("LakeUI - ToolTip"), Description("工具提示内边距。"), DefaultValue(GetType(Padding), "10, 10, 10, 10"), Browsable(True)>
+    <Category("布局"), Description("工具提示内边距。"), DefaultValue(GetType(Padding), "10, 10, 10, 10"), Browsable(True)>
     Public Property ToolTipPadding As Padding
         Get
             Return 提示内边距
@@ -1478,7 +1478,7 @@ Public Class HtmlColorLabel
     End Property
 
     Private 提示最大宽度 As Integer = 300
-    <Category("LakeUI - ToolTip"), Description("工具提示最大宽度。"), DefaultValue(300), Browsable(True)>
+    <Category("布局"), Description("工具提示最大宽度。"), DefaultValue(300), Browsable(True)>
     Public Property ToolTipMaxWidth As Integer
         Get
             Return 提示最大宽度
@@ -1490,7 +1490,7 @@ Public Class HtmlColorLabel
     End Property
 
     Private 提示间距 As Integer = 8
-    <Category("LakeUI - ToolTip"), Description("工具提示与信息图标之间的水平间距（逻辑像素）。"), DefaultValue(8), Browsable(True)>
+    <Category("布局"), Description("工具提示与信息图标之间的水平间距（逻辑像素）。"), DefaultValue(8), Browsable(True)>
     Public Property ToolTipGap As Integer
         Get
             Return 提示间距

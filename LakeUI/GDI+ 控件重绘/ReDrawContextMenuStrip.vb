@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.ComponentModel.Design
 Imports System.Drawing.Drawing2D
 
@@ -18,7 +18,7 @@ Public Class ReDrawContextMenuStrip
 
 #Region "DPI"
     Private _dpi As Integer = 1
-    <Category("LakeUI"), Description("DPI 缩放倍率"), DefaultValue(1), Browsable(True)>
+    <Category("行为"), Description("DPI 缩放倍率"), DefaultValue(1), Browsable(True)>
     Public Property DPI As Integer
         Get
             Return _dpi
@@ -32,7 +32,7 @@ Public Class ReDrawContextMenuStrip
 
 #Region "颜色"
     Private 背景色 As Color = Color.FromArgb(36, 36, 36)
-    <Category("LakeUI"), Description("菜单背景颜色"), DefaultValue(GetType(Color), "36, 36, 36"), Browsable(True)>
+    <Category("外观"), Description("菜单背景颜色"), DefaultValue(GetType(Color), "36, 36, 36"), Browsable(True)>
     Public Property MenuBackColor As Color
         Get
             Return 背景色
@@ -43,7 +43,7 @@ Public Class ReDrawContextMenuStrip
     End Property
 
     Private 边框色 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI"), Description("菜单边框颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
+    <Category("外观"), Description("菜单边框颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
     Public Property MenuBorderColor As Color
         Get
             Return 边框色
@@ -54,7 +54,7 @@ Public Class ReDrawContextMenuStrip
     End Property
 
     Private 选中背景色 As Color = Color.FromArgb(64, 64, 64)
-    <Category("LakeUI"), Description("菜单项选中时的背景颜色"), DefaultValue(GetType(Color), "64, 64, 64"), Browsable(True)>
+    <Category("选择"), Description("菜单项选中时的背景颜色"), DefaultValue(GetType(Color), "64, 64, 64"), Browsable(True)>
     Public Property MenuSelectedColor As Color
         Get
             Return 选中背景色
@@ -65,7 +65,7 @@ Public Class ReDrawContextMenuStrip
     End Property
 
     Private 文本颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("菜单项文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("菜单项文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property MenuForeColor As Color
         Get
             Return 文本颜色
@@ -76,7 +76,7 @@ Public Class ReDrawContextMenuStrip
     End Property
 
     Private 分割线颜色 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI"), Description("分割线颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
+    <Category("外观"), Description("分割线颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
     Public Property SeparatorColor As Color
         Get
             Return 分割线颜色
@@ -87,7 +87,7 @@ Public Class ReDrawContextMenuStrip
     End Property
 
     Private 箭头颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("子菜单箭头颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("子菜单箭头颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property ArrowColor As Color
         Get
             Return 箭头颜色
@@ -98,7 +98,7 @@ Public Class ReDrawContextMenuStrip
     End Property
 
     Private 勾选颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("复选标记颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("复选标记颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property CheckMarkColor As Color
         Get
             Return 勾选颜色
@@ -109,7 +109,7 @@ Public Class ReDrawContextMenuStrip
     End Property
 
     Private 勾选背景色 As Color = Color.FromArgb(64, 64, 64)
-    <Category("LakeUI"), Description("复选标记背景颜色"), DefaultValue(GetType(Color), "64, 64, 64"), Browsable(True)>
+    <Category("外观"), Description("复选标记背景颜色"), DefaultValue(GetType(Color), "64, 64, 64"), Browsable(True)>
     Public Property CheckMarkBackColor As Color
         Get
             Return 勾选背景色
@@ -122,7 +122,7 @@ Public Class ReDrawContextMenuStrip
 
 #Region "尺寸"
     Private 边框宽度 As Integer = 1
-    <Category("LakeUI"), Description("边框宽度"), DefaultValue(1), Browsable(True)>
+    <Category("布局"), Description("边框宽度"), DefaultValue(1), Browsable(True)>
     Public Property BorderSize As Integer
         Get
             Return 边框宽度
@@ -135,7 +135,7 @@ Public Class ReDrawContextMenuStrip
     End Property
 
     Private 项目内边距 As New Padding(0, 5, 0, 5)
-    <Category("LakeUI"), Description("菜单项内边距（会乘以 DPI）"), DefaultValue(GetType(Padding), "0, 5, 0, 5"), Browsable(True)>
+    <Category("布局"), Description("菜单项内边距（会乘以 DPI）"), DefaultValue(GetType(Padding), "0, 5, 0, 5"), Browsable(True)>
     Public Property ItemPaddingSize As Padding
         Get
             Return 项目内边距
@@ -146,7 +146,7 @@ Public Class ReDrawContextMenuStrip
     End Property
 
     Private 选中高亮边距 As New Padding(2, 0, 1, 0)
-    <Category("LakeUI"), Description("选中高亮的内缩边距"), DefaultValue(GetType(Padding), "2, 0, 1, 0"), Browsable(True)>
+    <Category("选择"), Description("选中高亮的内缩边距"), DefaultValue(GetType(Padding), "2, 0, 1, 0"), Browsable(True)>
     Public Property SelectedHighlightMargin As Padding
         Get
             Return 选中高亮边距
@@ -157,7 +157,7 @@ Public Class ReDrawContextMenuStrip
     End Property
 
     Private 分割线高度 As Integer = 1
-    <Category("LakeUI"), Description("分割线高度"), DefaultValue(1), Browsable(True)>
+    <Category("布局"), Description("分割线高度"), DefaultValue(1), Browsable(True)>
     Public Property SeparatorHeight As Integer
         Get
             Return 分割线高度
@@ -169,7 +169,7 @@ Public Class ReDrawContextMenuStrip
     End Property
 
     Private 分割线外边距 As Integer = 0
-    <Category("LakeUI"), Description("分割线上下外边距（会乘以 DPI）"), DefaultValue(0), Browsable(True)>
+    <Category("布局"), Description("分割线上下外边距（会乘以 DPI）"), DefaultValue(0), Browsable(True)>
     Public Property SeparatorMarginSize As Integer
         Get
             Return 分割线外边距
@@ -181,7 +181,7 @@ Public Class ReDrawContextMenuStrip
     End Property
 
     Private 空白分隔高度 As Integer = 0
-    <Category("LakeUI"), Description("空白分隔高度（会乘以 DPI，Tag 为 nothing/null 时使用）"), DefaultValue(0), Browsable(True)>
+    <Category("布局"), Description("空白分隔高度（会乘以 DPI，Tag 为 nothing/null 时使用）"), DefaultValue(0), Browsable(True)>
     Public Property SpacerHeight As Integer
         Get
             Return 空白分隔高度
@@ -193,7 +193,7 @@ Public Class ReDrawContextMenuStrip
     End Property
 
     Private 禁用时文本字号偏移 As Single = -2
-    <Category("LakeUI"), Description("禁用项目文本字号偏移量"), DefaultValue(-2.0F), Browsable(True)>
+    <Category("文本"), Description("禁用项目文本字号偏移量"), DefaultValue(-2.0F), Browsable(True)>
     Public Property DisabledFontSizeOffset As Single
         Get
             Return 禁用时文本字号偏移

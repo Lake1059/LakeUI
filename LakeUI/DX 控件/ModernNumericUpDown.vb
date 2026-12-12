@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Globalization
 Imports System.Numerics
 Imports Vortice.Direct2D1
@@ -74,7 +74,7 @@ Public Class ModernNumericUpDown
 
 #Region "数值属性"
     Private 最小值 As Double = 0
-    <Category("LakeUI"), Description("最小值"), DefaultValue(0.0), Browsable(True)>
+    <Category("行为"), Description("最小值"), DefaultValue(0.0), Browsable(True)>
     Public Property Minimum As Double
         Get
             Return 最小值
@@ -89,7 +89,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 最大值 As Double = 100
-    <Category("LakeUI"), Description("最大值"), DefaultValue(100.0), Browsable(True)>
+    <Category("行为"), Description("最大值"), DefaultValue(100.0), Browsable(True)>
     Public Property Maximum As Double
         Get
             Return 最大值
@@ -104,7 +104,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 当前值 As Double = 0
-    <Category("LakeUI"), Description("当前值"), DefaultValue(0.0), Browsable(True)>
+    <Category("数据"), Description("当前值"), DefaultValue(0.0), Browsable(True)>
     Public Property Value As Double
         Get
             Return 当前值
@@ -115,7 +115,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 小步进值 As Double = 1
-    <Category("LakeUI"), Description("上下按钮、方向键和鼠标滚轮的步进值"), DefaultValue(1.0), Browsable(True)>
+    <Category("滚动"), Description("上下按钮、方向键和鼠标滚轮的步进值"), DefaultValue(1.0), Browsable(True)>
     Public Property SmallChange As Double
         Get
             Return 小步进值
@@ -125,7 +125,7 @@ Public Class ModernNumericUpDown
         End Set
     End Property
 
-    <Category("LakeUI"), Description("上下按钮、方向键和鼠标滚轮的步进值"), DefaultValue(1.0), Browsable(True)>
+    <Category("滚动"), Description("上下按钮、方向键和鼠标滚轮的步进值"), DefaultValue(1.0), Browsable(True)>
     Public Property Increment As Double
         Get
             Return 小步进值
@@ -136,7 +136,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 大步进值 As Double = 10
-    <Category("LakeUI"), Description("Page Up/Down 的步进值"), DefaultValue(10.0), Browsable(True)>
+    <Category("行为"), Description("Page Up/Down 的步进值"), DefaultValue(10.0), Browsable(True)>
     Public Property LargeChange As Double
         Get
             Return 大步进值
@@ -147,7 +147,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 小数位数 As Integer = -1
-    <Category("LakeUI"), Description("显示的小数位数，-1 为不限制并自动去除末尾 0"), DefaultValue(-1), Browsable(True)>
+    <Category("行为"), Description("显示的小数位数，-1 为不限制并自动去除末尾 0"), DefaultValue(-1), Browsable(True)>
     Public Property DecimalPlaces As Integer
         Get
             Return 小数位数
@@ -161,7 +161,7 @@ Public Class ModernNumericUpDown
         End Set
     End Property
 
-    <Category("LakeUI"), Description("是否允许键盘编辑文本"), DefaultValue(True), Browsable(True)>
+    <Category("行为"), Description("是否允许键盘编辑文本"), DefaultValue(True), Browsable(True)>
     Public Property Editable As Boolean
         Get
             Return _textRenderer.Editable
@@ -174,7 +174,7 @@ Public Class ModernNumericUpDown
         End Set
     End Property
 
-    <Category("LakeUI"), Description("当前显示文本"), DefaultValue(GetType(String), "0"), Browsable(True),
+    <Category("文本"), Description("当前显示文本"), DefaultValue(GetType(String), "0"), Browsable(True),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)>
     Public Overrides Property Text As String
         Get
@@ -196,7 +196,7 @@ Public Class ModernNumericUpDown
 
 #Region "外观属性"
     Private 背景颜色 As Color = Color.FromArgb(36, 36, 36)
-    <Category("LakeUI"), Description("背景基础颜色"), DefaultValue(GetType(Color), "36,36,36"), Browsable(True)>
+    <Category("外观"), Description("背景基础颜色"), DefaultValue(GetType(Color), "36,36,36"), Browsable(True)>
     Public Property BackColor1 As Color
         Get
             Return 背景颜色
@@ -207,7 +207,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 背景渐变颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("背景渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("背景渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property BackColor2 As Color
         Get
             Return 背景渐变颜色
@@ -218,7 +218,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 渐变方向 As System.Windows.Forms.Orientation = System.Windows.Forms.Orientation.Vertical
-    <Category("LakeUI"), Description("渐变方向"), DefaultValue(GetType(System.Windows.Forms.Orientation), "Vertical"), Browsable(True)>
+    <Category("外观"), Description("渐变方向"), DefaultValue(GetType(System.Windows.Forms.Orientation), "Vertical"), Browsable(True)>
     Public Property BackColorOrientation As System.Windows.Forms.Orientation
         Get
             Return 渐变方向
@@ -228,7 +228,7 @@ Public Class ModernNumericUpDown
         End Set
     End Property
 
-    <Category("LakeUI"), Description("文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Overrides Property ForeColor As Color
         Get
             Return _textRenderer.ForeColor
@@ -240,7 +240,7 @@ Public Class ModernNumericUpDown
         End Set
     End Property
 
-    <Category("LakeUI"), Description("行高"), DefaultValue(GetType(Integer), "25"), Browsable(True)>
+    <Category("布局"), Description("行高"), DefaultValue(GetType(Integer), "25"), Browsable(True)>
     Public Property LineHeight As Integer
         Get
             Return _textRenderer.LineHeight
@@ -251,7 +251,7 @@ Public Class ModernNumericUpDown
         End Set
     End Property
 
-    <Category("LakeUI"), Description("光标线宽"), DefaultValue(GetType(Integer), "2"), Browsable(True)>
+    <Category("布局"), Description("光标线宽"), DefaultValue(GetType(Integer), "2"), Browsable(True)>
     Public Property CaretWidth As Integer
         Get
             Return _textRenderer.CaretWidth
@@ -262,7 +262,7 @@ Public Class ModernNumericUpDown
         End Set
     End Property
 
-    <Category("LakeUI"), Description("光标颜色"), DefaultValue(GetType(Color), "220,220,220"), Browsable(True)>
+    <Category("外观"), Description("光标颜色"), DefaultValue(GetType(Color), "220,220,220"), Browsable(True)>
     Public Property CaretColor As Color
         Get
             Return _textRenderer.CaretColor
@@ -274,7 +274,7 @@ Public Class ModernNumericUpDown
         End Set
     End Property
 
-    <Category("LakeUI"), Description("选区背景色"), DefaultValue(GetType(Color), "80,80,80"), Browsable(True)>
+    <Category("选择"), Description("选区背景色"), DefaultValue(GetType(Color), "80,80,80"), Browsable(True)>
     Public Property SelectionColor As Color
         Get
             Return _textRenderer.SelectionColor
@@ -287,7 +287,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 边框颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property BorderColor As Color
         Get
             Return 边框颜色
@@ -298,7 +298,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 有焦点时边框颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("有焦点时边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("有焦点时边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property BorderColorFocus As Color
         Get
             Return 有焦点时边框颜色
@@ -309,7 +309,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 边框宽度 As Integer = 1
-    <Category("LakeUI"), Description("边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
+    <Category("布局"), Description("边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
     Public Property BorderSize As Integer
         Get
             Return 边框宽度
@@ -322,7 +322,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 边框圆角半径 As Integer = 0
-    <Category("LakeUI"), Description("边框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("边框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property BorderRadius As Integer
         Get
             Return 边框圆角半径
@@ -339,7 +339,7 @@ Public Class ModernNumericUpDown
         Right = 2
     End Enum
 
-    <Category("LakeUI"), Description("文本对齐方式"), DefaultValue(TextAlignMode.Left), Browsable(True)>
+    <Category("布局"), Description("文本对齐方式"), DefaultValue(TextAlignMode.Left), Browsable(True)>
     Public Property TextAlign As TextAlignMode
         Get
             Return CType(_textRenderer.TextAlign, TextAlignMode)
@@ -351,7 +351,7 @@ Public Class ModernNumericUpDown
         End Set
     End Property
 
-    <Category("LakeUI"), Description("水印文本"), DefaultValue(GetType(String), ""), Browsable(True)>
+    <Category("文本"), Description("水印文本"), DefaultValue(GetType(String), ""), Browsable(True)>
     Public Property WaterText As String
         Get
             Return _textRenderer.WaterText
@@ -362,7 +362,7 @@ Public Class ModernNumericUpDown
         End Set
     End Property
 
-    <Category("LakeUI"), Description("水印颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("水印颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property WaterTextForeColor As Color
         Get
             Return _textRenderer.WaterTextForeColor
@@ -375,7 +375,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率
@@ -386,7 +386,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 禁用时遮罩颜色 As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property DisabledOverlayColor As Color
         Get
             Return 禁用时遮罩颜色
@@ -397,7 +397,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 鼠标移上时背景颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverBackColor1 As Color
         Get
             Return 鼠标移上时背景颜色
@@ -408,7 +408,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 鼠标移上时渐变颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverBackColor2 As Color
         Get
             Return 鼠标移上时渐变颜色
@@ -419,7 +419,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 鼠标移上时边框颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverBorderColor As Color
         Get
             Return 鼠标移上时边框颜色
@@ -430,7 +430,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 鼠标按下时背景颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedBackColor1 As Color
         Get
             Return 鼠标按下时背景颜色
@@ -441,7 +441,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 鼠标按下时渐变颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedBackColor2 As Color
         Get
             Return 鼠标按下时渐变颜色
@@ -452,7 +452,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 鼠标按下时边框颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedBorderColor As Color
         Get
             Return 鼠标按下时边框颜色
@@ -465,7 +465,7 @@ Public Class ModernNumericUpDown
 
 #Region "按钮与分隔线属性"
     Private 按钮区域宽度 As Integer = 30
-    <Category("LakeUI"), Description("右侧上下按钮区域宽度（96DPI 逻辑像素，会按当前 DPI 缩放）"), DefaultValue(30), Browsable(True)>
+    <Category("布局"), Description("右侧上下按钮区域宽度（96DPI 逻辑像素，会按当前 DPI 缩放）"), DefaultValue(30), Browsable(True)>
     Public Property ButtonAreaWidth As Integer
         Get
             Return 按钮区域宽度
@@ -478,7 +478,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 按钮背景颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("右侧按钮背景基础颜色，Empty 时使用控件背景"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("右侧按钮背景基础颜色，Empty 时使用控件背景"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property ButtonBackColor1 As Color
         Get
             Return 按钮背景颜色
@@ -489,7 +489,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 按钮背景渐变颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("右侧按钮背景渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("右侧按钮背景渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property ButtonBackColor2 As Color
         Get
             Return 按钮背景渐变颜色
@@ -500,7 +500,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 鼠标移上时按钮背景颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上右侧按钮时的背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上右侧按钮时的背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverButtonBackColor1 As Color
         Get
             Return 鼠标移上时按钮背景颜色
@@ -511,7 +511,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 鼠标移上时按钮渐变颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上右侧按钮时的背景渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上右侧按钮时的背景渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverButtonBackColor2 As Color
         Get
             Return 鼠标移上时按钮渐变颜色
@@ -522,7 +522,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 鼠标按下时按钮背景颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下右侧按钮时的背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下右侧按钮时的背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedButtonBackColor1 As Color
         Get
             Return 鼠标按下时按钮背景颜色
@@ -533,7 +533,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 鼠标按下时按钮渐变颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下右侧按钮时的背景渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下右侧按钮时的背景渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedButtonBackColor2 As Color
         Get
             Return 鼠标按下时按钮渐变颜色
@@ -544,7 +544,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 箭头颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("上下箭头颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("上下箭头颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property ArrowColor As Color
         Get
             Return 箭头颜色
@@ -555,7 +555,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 鼠标移上时箭头颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时箭头颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时箭头颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverArrowColor As Color
         Get
             Return 鼠标移上时箭头颜色
@@ -566,7 +566,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 鼠标按下时箭头颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时箭头颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时箭头颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedArrowColor As Color
         Get
             Return 鼠标按下时箭头颜色
@@ -577,7 +577,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 箭头大小 As Integer = 10
-    <Category("LakeUI"), Description("上下箭头大小"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
+    <Category("布局"), Description("上下箭头大小"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
     Public Property ArrowSize As Integer
         Get
             Return 箭头大小
@@ -589,7 +589,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 分隔线颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("文本框与按钮、上下按钮之间共用的分隔线颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("文本框与按钮、上下按钮之间共用的分隔线颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property DividerColor As Color
         Get
             Return 分隔线颜色
@@ -600,7 +600,7 @@ Public Class ModernNumericUpDown
     End Property
 
     Private 分隔线宽度 As Integer = 1
-    <Category("LakeUI"), Description("文本框与按钮、上下按钮之间共用的分隔线宽度，0 为不显示"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
+    <Category("布局"), Description("文本框与按钮、上下按钮之间共用的分隔线宽度，0 为不显示"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
     Public Property DividerSize As Integer
         Get
             Return 分隔线宽度
@@ -614,7 +614,7 @@ Public Class ModernNumericUpDown
 
 #Region "GPU 背景穿透"
     Private _backgroundSource As Control = Nothing
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源（超容器背景映射）。设置后将跨越任意层级直接采样此控件的绘制内容作为透明背景；为空时不进行背景采样。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control

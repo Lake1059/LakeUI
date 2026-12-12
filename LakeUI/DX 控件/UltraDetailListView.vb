@@ -1,5 +1,6 @@
 ﻿Imports System.Collections.ObjectModel
 Imports System.ComponentModel
+Imports System.Diagnostics
 Imports System.Drawing.Design
 Imports System.Drawing.Drawing2D
 Imports System.Globalization
@@ -224,7 +225,7 @@ Public Class UltraDetailListView
         Friend Property Owner As UltraDetailListView
 
         Private _CheckBoxCheckedBackColor As Color = Color.Empty
-        <Category("LakeUI - CheckBox"), DefaultValue(GetType(Color), ""), Description("选中时操作框背景颜色，留空时继承上一级颜色")>
+        <Category("选择"), DefaultValue(GetType(Color), ""), Description("选中时操作框背景颜色，留空时继承上一级颜色")>
         Public Property CheckBoxCheckedBackColor As Color
             Get
                 Return _CheckBoxCheckedBackColor
@@ -238,7 +239,7 @@ Public Class UltraDetailListView
 
 
         Private _CheckBoxHoverCheckedBackColor As Color = Color.Empty
-        <Category("LakeUI - CheckBox"), DefaultValue(GetType(Color), ""), Description("鼠标移上时选中框背景颜色，留空时继承上一级颜色")>
+        <Category("选择"), DefaultValue(GetType(Color), ""), Description("鼠标移上时选中框背景颜色，留空时继承上一级颜色")>
         Public Property CheckBoxHoverCheckedBackColor As Color
             Get
                 Return _CheckBoxHoverCheckedBackColor
@@ -251,7 +252,7 @@ Public Class UltraDetailListView
         End Property
 
         Private _CheckBoxPressedCheckedBackColor As Color = Color.Empty
-        <Category("LakeUI - CheckBox"), DefaultValue(GetType(Color), ""), Description("鼠标按下时选中框背景颜色，留空时继承上一级颜色")>
+        <Category("选择"), DefaultValue(GetType(Color), ""), Description("鼠标按下时选中框背景颜色，留空时继承上一级颜色")>
         Public Property CheckBoxPressedCheckedBackColor As Color
             Get
                 Return _CheckBoxPressedCheckedBackColor
@@ -264,7 +265,7 @@ Public Class UltraDetailListView
         End Property
 
         Private _CheckBoxCheckMarkColor As Color = Color.Empty
-        <Category("LakeUI - CheckBox"), DefaultValue(GetType(Color), ""), Description("勾号颜色，留空时继承上一级颜色")>
+        <Category("外观"), DefaultValue(GetType(Color), ""), Description("勾号颜色，留空时继承上一级颜色")>
         Public Property CheckBoxCheckMarkColor As Color
             Get
                 Return _CheckBoxCheckMarkColor
@@ -277,7 +278,7 @@ Public Class UltraDetailListView
         End Property
 
         Private _CheckBoxHoverCheckMarkColor As Color = Color.Empty
-        <Category("LakeUI - CheckBox"), DefaultValue(GetType(Color), ""), Description("鼠标移上时勾号颜色，留空时继承上一级颜色")>
+        <Category("外观"), DefaultValue(GetType(Color), ""), Description("鼠标移上时勾号颜色，留空时继承上一级颜色")>
         Public Property CheckBoxHoverCheckMarkColor As Color
             Get
                 Return _CheckBoxHoverCheckMarkColor
@@ -290,7 +291,7 @@ Public Class UltraDetailListView
         End Property
 
         Private _CheckBoxPressedCheckMarkColor As Color = Color.Empty
-        <Category("LakeUI - CheckBox"), DefaultValue(GetType(Color), ""), Description("鼠标按下时勾号颜色，留空时继承上一级颜色")>
+        <Category("外观"), DefaultValue(GetType(Color), ""), Description("鼠标按下时勾号颜色，留空时继承上一级颜色")>
         Public Property CheckBoxPressedCheckMarkColor As Color
             Get
                 Return _CheckBoxPressedCheckMarkColor
@@ -692,6 +693,7 @@ Public Class UltraDetailListView
     Private _rowBottoms As Integer() = Array.Empty(Of Integer)()
 
     Private Sub 重建显示列表(Optional changedSubItem As ListSubItem = Nothing)
+        停止平滑滚动动画()
         Dim 需要重验证截断提示 As Boolean = 截断提示当前可见() OrElse 截断提示正在等待显示()
         If changedSubItem IsNot Nothing Then
             If Object.ReferenceEquals(changedSubItem, _labelEditPendingSubItem) Then 取消标签编辑等待()
@@ -830,6 +832,10 @@ Public Class UltraDetailListView
         End If
         Dim maxOff As Integer = 获取最大滚动偏移()
         _scrollOffset = Math.Max(0, Math.Min(_scrollOffset, maxOff))
+        If Not _scrollAnimationRunning Then
+            _scrollAnimationPosition = 当前逻辑滚动位置()
+            _smoothScrollTargetRow = _scrollOffset
+        End If
     End Sub
 
     Private Function 获取最大滚动偏移() As Integer
@@ -840,7 +846,7 @@ Public Class UltraDetailListView
         If bottom <= availableHeight Then Return 0
 
         ' Find the first row of the last full page, including variable row heights and spacing.
-        availableHeight = Math.Max(0, availableHeight - Dpi(更多指示器高度))
+        If 应显示更多指示器() Then availableHeight = Math.Max(0, availableHeight - Dpi(更多指示器高度))
         Dim targetTop = bottom - availableHeight
         Dim low = 0
         Dim high = count - 1
@@ -859,6 +865,138 @@ Public Class UltraDetailListView
         Return Math.Max(1, _displayRows.Count - 获取最大滚动偏移())
     End Function
 
+    Private Function 当前逻辑滚动位置() As Single
+        If _displayRows.Count = 0 OrElse _scrollOffset < 0 OrElse _scrollOffset >= _displayRows.Count Then Return 0.0F
+        Return _rowTops(_scrollOffset)
+    End Function
+
+    Private Function 当前视觉滚动位置() As Single
+        If _scrollAnimationRunning OrElse _allowSmoothScroll Then Return _scrollAnimationPosition
+        Return 当前逻辑滚动位置()
+    End Function
+
+    Private Function 应显示更多指示器() As Boolean
+        Return Not _allowSmoothScroll
+    End Function
+
+    Private Function 当前视觉行偏移() As Single
+        If Not _scrollAnimationRunning Then Return CSng(_scrollOffset)
+        If _displayRows.Count = 0 Then Return 0.0F
+
+        Dim visualTop = _scrollAnimationPosition
+        Dim maxOffset = 获取最大滚动偏移()
+        If visualTop <= _rowTops(0) Then Return 0.0F
+        If visualTop >= _rowTops(maxOffset) Then Return CSng(maxOffset)
+
+        Dim low = 0
+        Dim high = maxOffset
+        While low < high
+            Dim mid = low + (high - low + 1) \ 2
+            If _rowTops(mid) <= visualTop Then
+                low = mid
+            Else
+                high = mid - 1
+            End If
+        End While
+
+        Dim rowSpan = _rowTops(low + 1) - _rowTops(low)
+        If rowSpan <= 0 Then Return CSng(low)
+        Return low + (visualTop - _rowTops(low)) / rowSpan
+    End Function
+
+    Private Function 首个可见显示行(position As Single) As Integer
+        Dim low = 0
+        Dim high = _displayRows.Count
+        While low < high
+            Dim mid = low + (high - low) \ 2
+            If _rowBottoms(mid) <= position Then
+                low = mid + 1
+            Else
+                high = mid
+            End If
+        End While
+        Return Math.Min(low, Math.Max(0, _displayRows.Count - 1))
+    End Function
+
+    Private Sub 停止平滑滚动动画()
+        If _scrollAnimationRunning Then _scrollAnimationRunning = False
+        _scrollAnimationHelper.StopFrameLoop()
+        _scrollFrameClock.Reset()
+        _scrollAnimationLastTicks = 0
+    End Sub
+
+    Private Sub 设置即时滚动偏移(value As Integer)
+        停止平滑滚动动画()
+        _scrollOffset = value
+        _scrollAnimationPosition = 当前逻辑滚动位置()
+        _scrollAnimationTarget = _scrollAnimationPosition
+        _smoothScrollTargetRow = value
+    End Sub
+
+    Private Function 行偏移转内容Y(rowOffset As Single) As Single
+        Dim maxOffset = 获取最大滚动偏移()
+        rowOffset = Math.Max(0.0F, Math.Min(maxOffset, rowOffset))
+        Dim lower = CInt(Math.Floor(rowOffset))
+        Dim fraction = rowOffset - lower
+        If fraction <= 0 OrElse lower >= maxOffset Then Return _rowTops(lower)
+        Return _rowTops(lower) + (_rowTops(lower + 1) - _rowTops(lower)) * fraction
+    End Function
+
+    Private Sub 设置平滑滚动目标(rowOffset As Single)
+        If _displayRows.Count = 0 Then Return
+        rowOffset = Math.Max(0.0F, Math.Min(获取最大滚动偏移(), rowOffset))
+        Dim target = 行偏移转内容Y(rowOffset)
+        If Not IsHandleCreated OrElse _scrollAnimationHelper.Duration <= 0 Then
+            设置即时滚动偏移(CInt(Math.Round(rowOffset)))
+            Return
+        End If
+        If Not _scrollAnimationRunning Then _scrollAnimationPosition = 当前视觉滚动位置()
+        _smoothScrollTargetRow = rowOffset
+        _scrollOffset = CInt(Math.Round(rowOffset))
+        _scrollAnimationTarget = target
+        Dim now = Stopwatch.GetTimestamp()
+        If Not _scrollAnimationRunning Then
+            _scrollAnimationRunning = True
+            _scrollAnimationLastTicks = now
+            Dim due = _scrollFrameClock.NextDeadline(Me, now, _scrollAnimationHelper.FPS)
+            平滑滚动动画步进(now, _scrollFrameClock.StartupLeadSeconds())
+            If _scrollAnimationRunning Then
+                _scrollAnimationHelper.SetFrameLoopNotBefore(due)
+                _scrollAnimationHelper.StartFrameLoop(AddressOf 平滑滚动动画帧)
+            End If
+        ElseIf _scrollAnimationHelper.FPS = 0 OrElse _scrollAnimationHelper.FPS >= 60 Then
+            _scrollAnimationHelper.SetFrameLoopNotBefore(_scrollFrameClock.BringForwardForInput(now, _scrollAnimationLastTicks))
+        End If
+    End Sub
+
+    Private Sub 平滑滚动动画帧(sender As Object, e As EventArgs)
+        If Not _scrollAnimationRunning Then Return
+        Dim now = Stopwatch.GetTimestamp()
+        Dim elapsed = now - _scrollAnimationLastTicks
+        Dim stepTicks = _scrollFrameClock.ScrollStepTicks(elapsed, _scrollAnimationHelper.FPS)
+        平滑滚动动画步进(now, CSng(stepTicks / CDbl(Stopwatch.Frequency)))
+        If _scrollAnimationRunning Then
+            _scrollAnimationHelper.SetFrameLoopNotBefore(_scrollFrameClock.NextDeadline(Me, now, _scrollAnimationHelper.FPS))
+        End If
+    End Sub
+
+    Private Sub 平滑滚动动画步进(now As Long, dt As Single)
+        If Not _scrollAnimationRunning Then Return
+        If dt < 0.001F Then dt = 0.001F
+        _scrollAnimationLastTicks = now
+        Dim coefficient As Double = Math.Max(1.0R, 4200.0R / Math.Max(1, _scrollAnimationHelper.Duration))
+        Dim remaining = (_scrollAnimationTarget - _scrollAnimationPosition) * CSng(Math.Exp(-coefficient * dt))
+        If Math.Abs(remaining) <= 0.5F Then
+            _scrollAnimationPosition = _scrollAnimationTarget
+            停止平滑滚动动画()
+        Else
+            _scrollAnimationPosition = _scrollAnimationTarget - remaining
+        End If
+        If _isDragSelecting Then 更新拖选坐标并应用选择(_dragCurrent)
+        更新悬停(命中测试行(PointToClient(Control.MousePosition)))
+        请求GPU渲染()
+    End Sub
+
 #End Region
 
 #Region "集合属性"
@@ -867,7 +1005,7 @@ Public Class UltraDetailListView
     Private ReadOnly _groups As New ListGroupCollection(Me)
     Private ReadOnly _items As New ListItemCollection(Me)
 
-    <Category("LakeUI - Data"), Description("列定义集合"),
+    <Category("数据"), Description("列定义集合"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Content),
      Editor(GetType(Design.CollectionEditor), GetType(UITypeEditor))>
     Public ReadOnly Property Columns As ListColumnCollection
@@ -876,7 +1014,7 @@ Public Class UltraDetailListView
         End Get
     End Property
 
-    <Category("LakeUI - Data"), Description("分组集合"),
+    <Category("数据"), Description("分组集合"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Content),
      Editor(GetType(Design.CollectionEditor), GetType(UITypeEditor))>
     Public ReadOnly Property Groups As ListGroupCollection
@@ -885,7 +1023,7 @@ Public Class UltraDetailListView
         End Get
     End Property
 
-    <Category("LakeUI - Data"), Description("项集合"),
+    <Category("数据"), Description("项集合"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Content),
      Editor(GetType(Design.CollectionEditor), GetType(UITypeEditor))>
     Public ReadOnly Property Items As ListItemCollection
@@ -1365,7 +1503,7 @@ Public Class UltraDetailListView
 #Region "外观属性 - 边框"
 
     Private 边框颜色 As Color = Color.Gray
-    <Category("LakeUI - Appearance"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property BorderColor As Color
         Get
             Return 边框颜色
@@ -1376,7 +1514,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 边框宽度 As Integer = 1
-    <Category("LakeUI - Appearance"), Description("边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
+    <Category("布局"), Description("边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
     Public Property BorderSize As Integer
         Get
             Return 边框宽度
@@ -1387,7 +1525,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 边框圆角半径 As Integer = 0
-    <Category("LakeUI - Appearance"), Description("边框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("边框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property BorderRadius As Integer
         Get
             Return 边框圆角半径
@@ -1402,7 +1540,7 @@ Public Class UltraDetailListView
 #Region "外观属性 - 背景"
 
     Private 背景颜色 As Color = Color.FromArgb(36, 36, 36)
-    <Category("LakeUI - Appearance"), Description("背景颜色"), DefaultValue(GetType(Color), "36, 36, 36"), Browsable(True)>
+    <Category("外观"), Description("背景颜色"), DefaultValue(GetType(Color), "36, 36, 36"), Browsable(True)>
     Public Property BackgroundColor As Color
         Get
             Return 背景颜色
@@ -1417,7 +1555,7 @@ Public Class UltraDetailListView
     ''' 背景采样源（超容器背景映射）。设置后控件会通过 GPU 背景图采样此控件作为底图，
     ''' 从而实现跨越任意层级的"穿透显示"效果；为 Nothing 时不进行背景采样。
     ''' </summary>
-    <Category("LakeUI - Rendering"),
+    <Category("渲染"),
      Description("背景采样源（超容器背景映射）。设置后将跨越任意层级直接采样此控件的绘制内容作为透明背景；为空时不进行背景采样。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -1437,7 +1575,7 @@ Public Class UltraDetailListView
 #Region "外观属性 - 列标题"
 
     Private 列标题可见 As Boolean = True
-    <Category("LakeUI - Header"), Description("是否显示列标题"), DefaultValue(True), Browsable(True)>
+    <Category("行为"), Description("是否显示列标题"), DefaultValue(True), Browsable(True)>
     Public Property HeaderVisible As Boolean
         Get
             Return 列标题可见
@@ -1448,7 +1586,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 列标题高度 As Integer = 30
-    <Category("LakeUI - Header"), Description("列标题高度"), DefaultValue(GetType(Integer), "30"), Browsable(True)>
+    <Category("布局"), Description("列标题高度"), DefaultValue(GetType(Integer), "30"), Browsable(True)>
     Public Property HeaderHeight As Integer
         Get
             Return 列标题高度
@@ -1459,7 +1597,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 列标题背景颜色 As Color = Color.FromArgb(30, 30, 30)
-    <Category("LakeUI - Header"), Description("列标题背景颜色"), DefaultValue(GetType(Color), "30, 30, 30"), Browsable(True)>
+    <Category("外观"), Description("列标题背景颜色"), DefaultValue(GetType(Color), "30, 30, 30"), Browsable(True)>
     Public Property HeaderBackColor As Color
         Get
             Return 列标题背景颜色
@@ -1470,7 +1608,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 列标题文字颜色 As Color = Color.Silver
-    <Category("LakeUI - Header"), Description("列标题文字颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("列标题文字颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property HeaderForeColor As Color
         Get
             Return 列标题文字颜色
@@ -1481,7 +1619,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 列标题分隔线颜色 As Color = Color.FromArgb(60, 60, 60)
-    <Category("LakeUI - Header"), Description("列标题分隔线颜色"), DefaultValue(GetType(Color), "60, 60, 60"), Browsable(True)>
+    <Category("外观"), Description("列标题分隔线颜色"), DefaultValue(GetType(Color), "60, 60, 60"), Browsable(True)>
     Public Property HeaderBorderColor As Color
         Get
             Return 列标题分隔线颜色
@@ -1492,7 +1630,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 列标题分隔线宽度 As Integer = 1
-    <Category("LakeUI - Header"), Description("列标题分隔线宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
+    <Category("布局"), Description("列标题分隔线宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
     Public Property HeaderBorderWidth As Integer
         Get
             Return 列标题分隔线宽度
@@ -1503,7 +1641,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 允许调整列宽 As Boolean = True
-    <Category("LakeUI - Header"), Description("是否允许用户拖动调整列宽"), DefaultValue(True), Browsable(True)>
+    <Category("布局"), Description("是否允许用户拖动调整列宽"), DefaultValue(True), Browsable(True)>
     Public Property AllowColumnResize As Boolean
         Get
             Return 允许调整列宽
@@ -1518,7 +1656,7 @@ Public Class UltraDetailListView
 #Region "外观属性 - 项"
 
     Private 项文本颜色 As Color = Color.Silver
-    <Category("LakeUI - Item"), Description("项默认文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("项默认文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property ItemForeColor As Color
         Get
             Return 项文本颜色
@@ -1529,7 +1667,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 项悬停背景颜色 As Color = Color.Empty
-    <Category("LakeUI - Item"), Description("项鼠标悬停背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("项鼠标悬停背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property ItemHoverBackColor As Color
         Get
             Return 项悬停背景颜色
@@ -1540,7 +1678,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 项选中背景颜色 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI - Item"), Description("项选中背景颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
+    <Category("选择"), Description("项选中背景颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
     Public Property ItemSelectedBackColor As Color
         Get
             Return 项选中背景颜色
@@ -1551,7 +1689,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 项焦点圆角半径 As Integer = 0
-    <Category("LakeUI - Item"), Description("项焦点背景圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("项焦点背景圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property ItemCornerRadius As Integer
         Get
             Return 项焦点圆角半径
@@ -1562,7 +1700,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 项内边距 As New Padding(5)
-    <Category("LakeUI - Layout"), Description("项内部边距"), Browsable(True)>
+    <Category("布局"), Description("项内部边距"), Browsable(True)>
     Public Property ItemPadding As Padding
         Get
             Return 项内边距
@@ -1577,7 +1715,7 @@ Public Class UltraDetailListView
     End Function
 
     Private 文本行间距 As Integer = 0
-    <Category("LakeUI - Layout"), Description("子项内文本行间距"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("文本"), Description("子项内文本行间距"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property TextLineSpacing As Integer
         Get
             Return 文本行间距
@@ -1588,7 +1726,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 自动换行 As Boolean = True
-    <Category("LakeUI - Layout"), Description("是否自动换行"), DefaultValue(True), Browsable(True)>
+    <Category("行为"), Description("是否自动换行"), DefaultValue(True), Browsable(True)>
     Public Property WordWrap As Boolean
         Get
             Return 自动换行
@@ -1599,7 +1737,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 底部文本行间距 As Integer = 0
-    <Category("LakeUI - Layout"), Description("BottomLines与主体内容之间的距离"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("BottomLines与主体内容之间的距离"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property BottomLinesSpacing As Integer
         Get
             Return 底部文本行间距
@@ -1610,7 +1748,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 项间距 As Integer = 0
-    <Category("LakeUI - Layout"), Description("项之间的间距"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("项之间的间距"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property ItemSpacing As Integer
         Get
             Return 项间距
@@ -1621,7 +1759,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 内容边距 As New Padding(0, 10, 0, 10)
-    <Category("LakeUI - Layout"), Description("项列表区域的内边距（仅Top和Bottom生效）。值为-1时自动使用ItemPadding对应方向的值"), DefaultValue(GetType(Padding), "0, 10, 0, 10"), Browsable(True)>
+    <Category("布局"), Description("项列表区域的内边距（仅Top和Bottom生效）。值为-1时自动使用ItemPadding对应方向的值"), DefaultValue(GetType(Padding), "0, 10, 0, 10"), Browsable(True)>
     Public Property ContentPadding As Padding
         Get
             Return 内容边距
@@ -1643,7 +1781,7 @@ Public Class UltraDetailListView
     End Function
 
     Private 图标尺寸 As New Size(32, 32)
-    <Category("LakeUI - Layout"), Description("项图标绘制尺寸"), Browsable(True)>
+    <Category("布局"), Description("项图标绘制尺寸"), Browsable(True)>
     Public Property IconSize As Size
         Get
             Return 图标尺寸
@@ -1661,7 +1799,7 @@ Public Class UltraDetailListView
     End Sub
 
     Private 图标间距 As Integer = 5
-    <Category("LakeUI - Layout"), Description("项图标与文本之间的间距"), DefaultValue(GetType(Integer), "5"), Browsable(True)>
+    <Category("布局"), Description("项图标与文本之间的间距"), DefaultValue(GetType(Integer), "5"), Browsable(True)>
     Public Property IconSpacing As Integer
         Get
             Return 图标间距
@@ -1675,7 +1813,7 @@ Public Class UltraDetailListView
 
 #Region "复选框模式"
     Private 显示复选框 As Boolean = False
-    <Category("LakeUI - CheckBox"), Description("全局启用复选框勾选模式"), DefaultValue(False), Browsable(True)>
+    <Category("行为"), Description("全局启用复选框勾选模式"), DefaultValue(False), Browsable(True)>
     Public Property CheckBoxVisible As Boolean
         Get
             Return 显示复选框
@@ -1703,7 +1841,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 允许任意区域点击 As Boolean = False
-    <Category("LakeUI - CheckBox"), Description("是否允许点击项任意区域切换勾选，默认仅复选框区域触发"), DefaultValue(False), Browsable(True)>
+    <Category("交互"), Description("是否允许点击项任意区域切换勾选，默认仅复选框区域触发"), DefaultValue(False), Browsable(True)>
     Public Property CheckBoxClickAnywhere As Boolean
         Get
             Return 允许任意区域点击
@@ -1716,7 +1854,7 @@ Public Class UltraDetailListView
 
 #Region "操作框属性"
     Private 操作框尺寸 As Integer = 16
-    <Category("LakeUI - CheckBox"), Description("操作框尺寸（逻辑像素）"), DefaultValue(16), Browsable(True)>
+    <Category("布局"), Description("操作框尺寸（逻辑像素）"), DefaultValue(16), Browsable(True)>
     Public Property CheckBoxSize As Integer
         Get
             Return 操作框尺寸
@@ -1727,7 +1865,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 框圆角半径 As Integer = 2
-    <Category("LakeUI - CheckBox"), Description("复选框圆角半径"), DefaultValue(2), Browsable(True)>
+    <Category("布局"), Description("复选框圆角半径"), DefaultValue(2), Browsable(True)>
     Public Property CheckBoxBorderRadius As Integer
         Get
             Return 框圆角半径
@@ -1738,7 +1876,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 框边框宽度 As Integer = 1
-    <Category("LakeUI - CheckBox"), Description("操作框边框宽度"), DefaultValue(1), Browsable(True)>
+    <Category("布局"), Description("操作框边框宽度"), DefaultValue(1), Browsable(True)>
     Public Property CheckBoxBorderSize As Integer
         Get
             Return 框边框宽度
@@ -1749,7 +1887,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 框边框颜色值 As Color = Color.Gray
-    <Category("LakeUI - CheckBox"), Description("操作框边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("操作框边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property CheckBoxBorderColor As Color
         Get
             Return 框边框颜色值
@@ -1760,7 +1898,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 框文本间距 As Integer = 6
-    <Category("LakeUI - CheckBox"), Description("操作框与文本之间的间距"), DefaultValue(6), Browsable(True)>
+    <Category("文本"), Description("操作框与文本之间的间距"), DefaultValue(6), Browsable(True)>
     Public Property CheckBoxTextSpacing As Integer
         Get
             Return 框文本间距
@@ -1771,7 +1909,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 框内边距 As Integer = 3
-    <Category("LakeUI - CheckBox"), Description("操作框内部边距，控制勾号四周的间距"), DefaultValue(3), Browsable(True)>
+    <Category("布局"), Description("操作框内部边距，控制勾号四周的间距"), DefaultValue(3), Browsable(True)>
     Public Property CheckBoxInnerPadding As Integer
         Get
             Return 框内边距
@@ -1784,7 +1922,7 @@ Public Class UltraDetailListView
 
 #Region "框背景颜色属性"
     Private 选中时框背景颜色 As Color = Color.FromArgb(0, 120, 215)
-    <Category("LakeUI - CheckBox"), Description("选中时操作框背景颜色"), DefaultValue(GetType(Color), "0, 120, 215"), Browsable(True)>
+    <Category("选择"), Description("选中时操作框背景颜色"), DefaultValue(GetType(Color), "0, 120, 215"), Browsable(True)>
     Public Property CheckBoxCheckedBackColor As Color
         Get
             Return 选中时框背景颜色
@@ -1795,7 +1933,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 未选中时框背景颜色 As Color = Color.FromArgb(50, 50, 50)
-    <Category("LakeUI - CheckBox"), Description("未选中时操作框背景颜色"), DefaultValue(GetType(Color), "50, 50, 50"), Browsable(True)>
+    <Category("选择"), Description("未选中时操作框背景颜色"), DefaultValue(GetType(Color), "50, 50, 50"), Browsable(True)>
     Public Property CheckBoxUncheckedBackColor As Color
         Get
             Return 未选中时框背景颜色
@@ -1808,7 +1946,7 @@ Public Class UltraDetailListView
 
 #Region "勾号/圆点属性"
     Private 勾号颜色值 As Color = Color.White
-    <Category("LakeUI - CheckBox"), Description("勾号颜色"), DefaultValue(GetType(Color), "White"), Browsable(True)>
+    <Category("外观"), Description("勾号颜色"), DefaultValue(GetType(Color), "White"), Browsable(True)>
     Public Property CheckBoxCheckMarkColor As Color
         Get
             Return 勾号颜色值
@@ -1819,7 +1957,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 勾号线宽 As Single = 2.0F
-    <Category("LakeUI - CheckBox"), Description("勾号线条宽度（逻辑像素）"), DefaultValue(2.0F), Browsable(True)>
+    <Category("布局"), Description("勾号线条宽度（逻辑像素）"), DefaultValue(2.0F), Browsable(True)>
     Public Property CheckBoxCheckMarkWidth As Single
         Get
             Return 勾号线宽
@@ -1832,7 +1970,7 @@ Public Class UltraDetailListView
 
 #Region "交互状态颜色属性"
     Private 鼠标移上时选中框背景颜色 As Color = Color.Empty
-    <Category("LakeUI - CheckBox"), Description("鼠标移上时选中框背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("选择"), Description("鼠标移上时选中框背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property CheckBoxHoverCheckedBackColor As Color
         Get
             Return 鼠标移上时选中框背景颜色
@@ -1843,7 +1981,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 鼠标移上时未选中框背景颜色 As Color = Color.Empty
-    <Category("LakeUI - CheckBox"), Description("鼠标移上时未选中框背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("选择"), Description("鼠标移上时未选中框背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property CheckBoxHoverUncheckedBackColor As Color
         Get
             Return 鼠标移上时未选中框背景颜色
@@ -1854,7 +1992,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 鼠标移上时框边框颜色 As Color = Color.Empty
-    <Category("LakeUI - CheckBox"), Description("鼠标移上时框边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时框边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property CheckBoxHoverBorderColor As Color
         Get
             Return 鼠标移上时框边框颜色
@@ -1865,7 +2003,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 鼠标移上时勾号颜色 As Color = Color.Empty
-    <Category("LakeUI - CheckBox"), Description("鼠标移上时勾号颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时勾号颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property CheckBoxHoverCheckMarkColor As Color
         Get
             Return 鼠标移上时勾号颜色
@@ -1876,7 +2014,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 鼠标按下时选中框背景颜色 As Color = Color.Empty
-    <Category("LakeUI - CheckBox"), Description("鼠标按下时选中框背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("选择"), Description("鼠标按下时选中框背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property CheckBoxPressedCheckedBackColor As Color
         Get
             Return 鼠标按下时选中框背景颜色
@@ -1887,7 +2025,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 鼠标按下时未选中框背景颜色 As Color = Color.Empty
-    <Category("LakeUI - CheckBox"), Description("鼠标按下时未选中框背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("选择"), Description("鼠标按下时未选中框背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property CheckBoxPressedUncheckedBackColor As Color
         Get
             Return 鼠标按下时未选中框背景颜色
@@ -1898,7 +2036,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 鼠标按下时框边框颜色 As Color = Color.Empty
-    <Category("LakeUI - CheckBox"), Description("鼠标按下时框边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时框边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property CheckBoxPressedBorderColor As Color
         Get
             Return 鼠标按下时框边框颜色
@@ -1909,7 +2047,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 鼠标按下时勾号颜色 As Color = Color.Empty
-    <Category("LakeUI - CheckBox"), Description("鼠标按下时勾号颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时勾号颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property CheckBoxPressedCheckMarkColor As Color
         Get
             Return 鼠标按下时勾号颜色
@@ -1920,7 +2058,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 禁用时遮罩颜色 As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI - CheckBox"), Description("禁用（Enabled = False）时覆盖在复选框区域上的遮罩颜色。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("禁用（Enabled = False）时覆盖在复选框区域上的遮罩颜色。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property CheckBoxDisabledOverlayColor As Color
         Get
             Return 禁用时遮罩颜色
@@ -1955,7 +2093,7 @@ Public Class UltraDetailListView
 #Region "外观属性 - 分组"
 
     Private 分组标题高度 As Integer = 30
-    <Category("LakeUI - Group"), Description("分组标题高度"), DefaultValue(GetType(Integer), "30"), Browsable(True)>
+    <Category("布局"), Description("分组标题高度"), DefaultValue(GetType(Integer), "30"), Browsable(True)>
     Public Property GroupHeight As Integer
         Get
             Return 分组标题高度
@@ -1966,7 +2104,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 分组背景颜色 As Color = Color.FromArgb(25, 25, 25)
-    <Category("LakeUI - Group"), Description("分组标题背景颜色"), DefaultValue(GetType(Color), "25, 25, 25"), Browsable(True)>
+    <Category("外观"), Description("分组标题背景颜色"), DefaultValue(GetType(Color), "25, 25, 25"), Browsable(True)>
     Public Property GroupBackColor As Color
         Get
             Return 分组背景颜色
@@ -1977,7 +2115,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 分组文字颜色 As Color = Color.CornflowerBlue
-    <Category("LakeUI - Group"), Description("分组标题文字颜色"), DefaultValue(GetType(Color), "CornflowerBlue"), Browsable(True)>
+    <Category("外观"), Description("分组标题文字颜色"), DefaultValue(GetType(Color), "CornflowerBlue"), Browsable(True)>
     Public Property GroupForeColor As Color
         Get
             Return 分组文字颜色
@@ -1988,7 +2126,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 分组分隔线颜色 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI - Group"), Description("分组标题底部分隔线颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
+    <Category("外观"), Description("分组标题底部分隔线颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
     Public Property GroupBorderColor As Color
         Get
             Return 分组分隔线颜色
@@ -2002,8 +2140,29 @@ Public Class UltraDetailListView
 
 #Region "外观属性 - 滚动条"
 
+    Private _allowSmoothScroll As Boolean = False
+    <Category("滚动"), Description("启用垂直平滑滚动"), DefaultValue(False), Browsable(True)>
+    Public Property AllowSmoothScroll As Boolean
+        Get
+            Return _allowSmoothScroll
+        End Get
+        Set(value As Boolean)
+            If _allowSmoothScroll = value Then Return
+            _allowSmoothScroll = value
+            If Not value Then
+                停止平滑滚动动画()
+                _scrollAnimationPosition = 当前逻辑滚动位置()
+                _smoothScrollTargetRow = _scrollOffset
+                请求GPU渲染()
+            Else
+                _scrollAnimationPosition = 当前逻辑滚动位置()
+                _smoothScrollTargetRow = _scrollOffset
+            End If
+        End Set
+    End Property
+
     Private 滚动条宽度 As Integer = 10
-    <Category("LakeUI - ScrollBar"), Description("滚动条宽度"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
+    <Category("滚动"), Description("滚动条宽度"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
     Public Property ScrollBarWidth As Integer
         Get
             Return 滚动条宽度
@@ -2015,7 +2174,7 @@ Public Class UltraDetailListView
 
     Private Shared ReadOnly 默认滚动条轨道颜色 As Color = Color.FromArgb(20, 20, 20)
     Private 滚动条轨道颜色 As Color = 默认滚动条轨道颜色
-    <Category("LakeUI - ScrollBar"), Description("滚动条轨道颜色"), Browsable(True)>
+    <Category("滚动"), Description("滚动条轨道颜色"), Browsable(True)>
     Public Property ScrollBarTrackColor As Color
         Get
             Return 滚动条轨道颜色
@@ -2035,7 +2194,7 @@ Public Class UltraDetailListView
 
     Private Shared ReadOnly 默认滚动条滑块颜色 As Color = Color.FromArgb(80, 80, 80)
     Private 滚动条滑块颜色 As Color = 默认滚动条滑块颜色
-    <Category("LakeUI - ScrollBar"), Description("滚动条滑块颜色"), Browsable(True)>
+    <Category("滚动"), Description("滚动条滑块颜色"), Browsable(True)>
     Public Property ScrollBarThumbColor As Color
         Get
             Return 滚动条滑块颜色
@@ -2055,7 +2214,7 @@ Public Class UltraDetailListView
 
     Private Shared ReadOnly 默认滚动条悬停颜色 As Color = Color.FromArgb(120, 120, 120)
     Private 滚动条悬停颜色 As Color = 默认滚动条悬停颜色
-    <Category("LakeUI - ScrollBar"), Description("滚动条滑块悬停颜色"), Browsable(True)>
+    <Category("滚动"), Description("滚动条滑块悬停颜色"), Browsable(True)>
     Public Property ScrollBarThumbHoverColor As Color
         Get
             Return 滚动条悬停颜色
@@ -2078,7 +2237,7 @@ Public Class UltraDetailListView
 #Region "外观属性 - 更多指示器"
 
     Private 更多指示器高度 As Integer = 20
-    <Category("LakeUI - ScrollBar"), Description("更多内容指示器高度"), DefaultValue(GetType(Integer), "20"), Browsable(True)>
+    <Category("布局"), Description("更多内容指示器高度"), DefaultValue(GetType(Integer), "20"), Browsable(True)>
     Public Property MoreIndicatorHeight As Integer
         Get
             Return 更多指示器高度
@@ -2089,7 +2248,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 更多指示器颜色 As Color = Color.FromArgb(120, 120, 120)
-    <Category("LakeUI - ScrollBar"), Description("更多内容指示器文字颜色"), DefaultValue(GetType(Color), "120, 120, 120"), Browsable(True)>
+    <Category("外观"), Description("更多内容指示器文字颜色"), DefaultValue(GetType(Color), "120, 120, 120"), Browsable(True)>
     Public Property MoreIndicatorColor As Color
         Get
             Return 更多指示器颜色
@@ -2104,7 +2263,7 @@ Public Class UltraDetailListView
 #Region "外观属性 - 拖选框"
 
     Private 选框填充颜色 As Color = Color.FromArgb(64, 255, 255, 255)
-    <Category("LakeUI - Selection"), Description("拖选框填充颜色（半透明）"), DefaultValue(GetType(Color), "64, 255, 255, 255"), Browsable(True)>
+    <Category("选择"), Description("拖选框填充颜色（半透明）"), DefaultValue(GetType(Color), "64, 255, 255, 255"), Browsable(True)>
     Public Property SelectionRectFillColor As Color
         Get
             Return 选框填充颜色
@@ -2115,7 +2274,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 选框边框颜色 As Color = Color.CornflowerBlue
-    <Category("LakeUI - Selection"), Description("拖选框边框颜色"), DefaultValue(GetType(Color), "CornflowerBlue"), Browsable(True)>
+    <Category("选择"), Description("拖选框边框颜色"), DefaultValue(GetType(Color), "CornflowerBlue"), Browsable(True)>
     Public Property SelectionRectBorderColor As Color
         Get
             Return 选框边框颜色
@@ -2130,7 +2289,7 @@ Public Class UltraDetailListView
 #Region "外观属性 - 拖动排序"
 
     Private 拖动排序指示线颜色 As Color = Color.CornflowerBlue
-    <Category("LakeUI - DragReorder"), Description("拖动排序时的插入位置指示线颜色"), DefaultValue(GetType(Color), "CornflowerBlue"), Browsable(True)>
+    <Category("布局"), Description("拖动排序时的插入位置指示线颜色"), DefaultValue(GetType(Color), "CornflowerBlue"), Browsable(True)>
     Public Property DragReorderLineColor As Color
         Get
             Return 拖动排序指示线颜色
@@ -2141,7 +2300,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 拖动排序指示线宽 As Integer = 2
-    <Category("LakeUI - DragReorder"), Description("拖动排序指示线宽"), DefaultValue(GetType(Integer), "2"), Browsable(True)>
+    <Category("布局"), Description("拖动排序指示线宽"), DefaultValue(GetType(Integer), "2"), Browsable(True)>
     Public Property DragReorderLineWidth As Integer
         Get
             Return 拖动排序指示线宽
@@ -2156,7 +2315,7 @@ Public Class UltraDetailListView
 #Region "外观属性 - 动画"
 
     Private 动画时长 As Integer = 0
-    <Category("LakeUI - Animation"), Description(GlobalOptions.动画时长描述词), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画时长描述词), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property AnimationDuration As Integer
         Get
             Return 动画时长
@@ -2170,13 +2329,22 @@ Public Class UltraDetailListView
         End Set
     End Property
 
-    <Category("LakeUI - Animation"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
+    <Category("滚动"), Description("平滑滚动默认跟随合成刷新率；设置正数可限制滚动和其他动画帧率。"), DefaultValue(0), Browsable(True)>
     Public Property AnimationFPS As Integer
         Get
-            Return _hoverAnim.FPS
+            Return _scrollAnimationHelper.FPS
         End Get
         Set(value As Integer)
             _hoverAnim.FPS = Math.Max(0, value)
+            _scrollAnimationHelper.FPS = _hoverAnim.FPS
+            If _scrollAnimationRunning Then
+                _scrollAnimationHelper.StopFrameLoop()
+                _scrollFrameClock.Reset()
+                Dim now = Stopwatch.GetTimestamp()
+                _scrollAnimationLastTicks = now
+                _scrollAnimationHelper.SetFrameLoopNotBefore(_scrollFrameClock.NextDeadline(Me, now, _scrollAnimationHelper.FPS))
+                _scrollAnimationHelper.StartFrameLoop(AddressOf 平滑滚动动画帧)
+            End If
             For Each animation In _checkAnimations.Values
                 animation.FPS = _hoverAnim.FPS
             Next
@@ -2188,7 +2356,7 @@ Public Class UltraDetailListView
 #Region "外观属性 - SSAA"
 
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI - Rendering"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率
@@ -2203,7 +2371,7 @@ Public Class UltraDetailListView
 #Region "外观属性 - 工具提示"
 
     Private 提示背景颜色 As Color = Color.FromArgb(50, 50, 50)
-    <Category("LakeUI - ToolTip"), Description("工具提示背景颜色"), DefaultValue(GetType(Color), "50,50,50"), Browsable(True)>
+    <Category("外观"), Description("工具提示背景颜色"), DefaultValue(GetType(Color), "50,50,50"), Browsable(True)>
     Public Property ToolTipBackColor As Color
         Get
             Return 提示背景颜色
@@ -2215,7 +2383,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 提示文本颜色 As Color = Color.Silver
-    <Category("LakeUI - ToolTip"), Description("工具提示文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("工具提示文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property ToolTipForeColor As Color
         Get
             Return 提示文本颜色
@@ -2227,7 +2395,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 提示边框颜色 As Color = Color.Gray
-    <Category("LakeUI - ToolTip"), Description("工具提示边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("工具提示边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property ToolTipBorderColor As Color
         Get
             Return 提示边框颜色
@@ -2239,7 +2407,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 提示边框宽度 As Integer = 1
-    <Category("LakeUI - ToolTip"), Description("工具提示边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
+    <Category("布局"), Description("工具提示边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
     Public Property ToolTipBorderSize As Integer
         Get
             Return 提示边框宽度
@@ -2251,7 +2419,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 提示圆角半径 As Integer = 0
-    <Category("LakeUI - ToolTip"), Description("工具提示圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("工具提示圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property ToolTipBorderRadius As Integer
         Get
             Return 提示圆角半径
@@ -2263,7 +2431,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 提示内边距 As New Padding(10, 10, 10, 10)
-    <Category("LakeUI - ToolTip"), Description("工具提示内边距"), DefaultValue(GetType(Padding), "10, 10, 10, 10"), Browsable(True)>
+    <Category("布局"), Description("工具提示内边距"), DefaultValue(GetType(Padding), "10, 10, 10, 10"), Browsable(True)>
     Public Property ToolTipPadding As Padding
         Get
             Return 提示内边距
@@ -2275,7 +2443,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 提示最大宽度 As Integer = 300
-    <Category("LakeUI - ToolTip"), Description("工具提示最大宽度"), DefaultValue(GetType(Integer), "300"), Browsable(True)>
+    <Category("布局"), Description("工具提示最大宽度"), DefaultValue(GetType(Integer), "300"), Browsable(True)>
     Public Property ToolTipMaxWidth As Integer
         Get
             Return 提示最大宽度
@@ -2287,7 +2455,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 提示出现等待秒数 As Double = 0.5R
-    <Category("LakeUI - ToolTip"), Description("鼠标停留在被截断文本上后，显示工具提示前等待的秒数；0 表示立即显示"), DefaultValue(0.5R), Browsable(True)>
+    <Category("交互"), Description("鼠标停留在被截断文本上后，显示工具提示前等待的秒数；0 表示立即显示"), DefaultValue(0.5R), Browsable(True)>
     Public Property ToolTipShowDelaySeconds As Double
         Get
             Return 提示出现等待秒数
@@ -2315,7 +2483,7 @@ Public Class UltraDetailListView
 #Region "行为属性"
 
     Private 允许多选 As Boolean = True
-    <Category("LakeUI - Selection"), Description("是否允许多选"), DefaultValue(True), Browsable(True)>
+    <Category("选择"), Description("是否允许多选"), DefaultValue(True), Browsable(True)>
     Public Property MultiSelect As Boolean
         Get
             Return 允许多选
@@ -2338,7 +2506,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 允许拖动排序 As Boolean = False
-    <Category("LakeUI - DragReorder"), Description("是否允许拖动排序（仅在同一分组内）"), DefaultValue(False), Browsable(True)>
+    <Category("交互"), Description("是否允许拖动排序（仅在同一分组内）"), DefaultValue(False), Browsable(True)>
     Public Property AllowDragReorder As Boolean
         Get
             Return 允许拖动排序
@@ -2349,7 +2517,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 拖选区域宽度 As Integer = 30
-    <Category("LakeUI - Selection"), Description("同时启用多选和拖动排序时，控件右侧强制框选区域的宽度（96 DPI 逻辑像素；DragSelectZoneRatio 为 0 时生效）"), DefaultValue(GetType(Integer), "30"), Browsable(True)>
+    <Category("选择"), Description("同时启用多选和拖动排序时，控件右侧强制框选区域的宽度（96 DPI 逻辑像素；DragSelectZoneRatio 为 0 时生效）"), DefaultValue(GetType(Integer), "30"), Browsable(True)>
     Public Property DragSelectZoneWidth As Integer
         Get
             Return 拖选区域宽度
@@ -2360,7 +2528,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 拖选区域比例 As Single = 0.0F
-    <Category("LakeUI - Selection"), Description("右侧强制框选区域占可见内容宽度的比例（0 到 1）；0 使用 DragSelectZoneWidth，0.5 表示左右各半，自动适应尺寸和 DPI"), DefaultValue(0.0F), Browsable(True)>
+    <Category("选择"), Description("右侧强制框选区域占可见内容宽度的比例（0 到 1）；0 使用 DragSelectZoneWidth，0.5 表示左右各半，自动适应尺寸和 DPI"), DefaultValue(0.0F), Browsable(True)>
     Public Property DragSelectZoneRatio As Single
         Get
             Return 拖选区域比例
@@ -2376,6 +2544,13 @@ Public Class UltraDetailListView
 #Region "内部状态"
 
     Private _scrollOffset As Integer = 0
+    Private ReadOnly _scrollAnimationHelper As New D3D_AnimationHelper(Me) With {.Duration = 300, .FPS = 0, .FrameLoopUsesExternalDeadline = True, .FrameLoopRequestsInvalidate = False}
+    Private ReadOnly _scrollFrameClock As New D3D_CompositionFrameClock()
+    Private _scrollAnimationRunning As Boolean
+    Private _scrollAnimationPosition As Single
+    Private _scrollAnimationTarget As Single
+    Private _smoothScrollTargetRow As Single
+    Private _scrollAnimationLastTicks As Long
     Private ReadOnly _scrollBar As New D3D_ScrollBarRenderer()
     Private _hScrollOffset As Integer = 0
     Private ReadOnly _hScrollBar As New D3D_ScrollBarRenderer()
@@ -2772,7 +2947,7 @@ Public Class UltraDetailListView
         If _displayRows.Count = 0 Then Return 1
         Dim contentRect = 获取内容区域()
         Dim availH As Integer = contentRect.Height
-        If _scrollOffset > 0 Then availH -= Dpi(更多指示器高度)
+        If 应显示更多指示器() AndAlso _scrollOffset > 0 Then availH -= Dpi(更多指示器高度)
         availH -= 获取有效内容上边距() + 获取有效内容下边距()
         Dim baseTop As Integer = If(_scrollOffset >= 0 AndAlso _scrollOffset < _displayRows.Count, _rowTops(_scrollOffset), 0)
         Dim count As Integer = 0
@@ -2785,12 +2960,12 @@ Public Class UltraDetailListView
     End Function
 
     Private Function 获取行Y坐标(rowIndex As Integer) As Integer
-        If rowIndex < _scrollOffset OrElse rowIndex >= _displayRows.Count Then Return -1
+        If rowIndex < 0 OrElse rowIndex >= _displayRows.Count Then Return -1
         Dim contentRect = 获取内容区域()
-        Dim hasMoreAbove As Boolean = _scrollOffset > 0
+        Dim visualTop As Single = 当前视觉滚动位置()
+        Dim hasMoreAbove As Boolean = 应显示更多指示器() AndAlso _scrollOffset > 0
         Dim baseY As Integer = contentRect.Y + If(hasMoreAbove, Dpi(更多指示器高度), 0) + 获取有效内容上边距()
-        Dim baseTop As Integer = _rowTops(_scrollOffset)
-        Dim y As Integer = baseY + (_rowTops(rowIndex) - baseTop)
+        Dim y As Integer = CInt(Math.Round(baseY + _rowTops(rowIndex) - visualTop))
         If y >= contentRect.Bottom Then Return -1
         Return y
     End Function
@@ -2878,11 +3053,23 @@ Public Class UltraDetailListView
         If clipRect.Width > 0 AndAlso clipRect.Height > 0 Then
             Using context.PushClip(clipRect)
                 If 列标题可见 AndAlso _columns.Count > 0 Then 绘制列标题形状_GPU(context)
-                绘制全部行形状_GPU(context)
-                绘制拖选框_GPU(context)
-                绘制拖动排序指示线_GPU(context)
+
+                Dim contentRect = 获取内容区域()
+                If contentRect.Width > 0 AndAlso contentRect.Height > 0 Then
+                    Using context.PushClip(New RectangleF(contentRect.X, contentRect.Y, contentRect.Width, contentRect.Height))
+                        绘制全部行形状_GPU(context)
+                        绘制拖选框_GPU(context)
+                        绘制拖动排序指示线_GPU(context)
+                    End Using
+                End If
+
                 If 列标题可见 AndAlso _columns.Count > 0 Then 绘制列标题_GPU(context)
-                绘制全部行_GPU(context)
+
+                If contentRect.Width > 0 AndAlso contentRect.Height > 0 Then
+                    Using context.PushClip(New RectangleF(contentRect.X, contentRect.Y, contentRect.Width, contentRect.Height))
+                        绘制全部行_GPU(context)
+                    End Using
+                End If
             End Using
         End If
 
@@ -3117,9 +3304,10 @@ Public Class UltraDetailListView
         Dim contentRect = 获取内容区域()
         If contentRect.Height <= 0 OrElse contentRect.Width <= 0 Then Return
 
-        Dim hasMoreAbove As Boolean = _scrollOffset > 0
+        Dim visualTop As Single = 当前视觉滚动位置()
+        Dim hasMoreAbove As Boolean = 应显示更多指示器() AndAlso _scrollOffset > 0
         Dim topIndicatorH As Integer = If(hasMoreAbove, Dpi(更多指示器高度), 0)
-        Dim currentY As Integer = contentRect.Y + topIndicatorH + 获取有效内容上边距()
+        Dim baseY As Integer = contentRect.Y + topIndicatorH + 获取有效内容上边距()
         Dim bottomLimit As Integer = contentRect.Bottom - 获取有效内容下边距()
 
         Dim availW As Integer = 获取行绘制宽度(contentRect)
@@ -3137,17 +3325,16 @@ Public Class UltraDetailListView
                               项悬停背景颜色, Color.Empty, 0)
         End If
 
-        For i As Integer = _scrollOffset To _displayRows.Count - 1
+        Dim firstRow As Integer = 首个可见显示行(visualTop)
+        For i As Integer = firstRow To _displayRows.Count - 1
             Dim row = _displayRows(i)
             Dim rowH As Integer = row.Height
-            Dim spacing As Integer = If(i = _scrollOffset, 0, row.Spacing)
-            If currentY + spacing + rowH > bottomLimit Then Exit For
-            currentY += spacing
+            Dim currentY As Integer = CInt(Math.Round(baseY + _rowTops(i) - visualTop))
+            If currentY >= bottomLimit Then Exit For
             Dim rowRect As New Rectangle(contentRect.X, currentY, availW, rowH)
             Dim itemFocusRect As New Rectangle(contentRect.X, currentY, itemFocusW, rowH)
 
             If Not context.IntersectsDirty(rowRect) Then
-                currentY += rowH
                 Continue For
             End If
 
@@ -3165,7 +3352,6 @@ Public Class UltraDetailListView
                 End If
                 If 显示复选框 Then 绘制项复选框_GPU(context, row.Item, row.Group, rowRect, i)
             End If
-            currentY += rowH
         Next
     End Sub
 
@@ -3190,27 +3376,27 @@ Public Class UltraDetailListView
         Dim contentRect = 获取内容区域()
         If contentRect.Height <= 0 OrElse contentRect.Width <= 0 Then Return
 
-        Dim hasMoreAbove As Boolean = _scrollOffset > 0
+        Dim visualTop As Single = 当前视觉滚动位置()
+        Dim hasMoreAbove As Boolean = 应显示更多指示器() AndAlso _scrollOffset > 0
         Dim topIndicatorH As Integer = If(hasMoreAbove, Dpi(更多指示器高度), 0)
-        Dim currentY As Integer = contentRect.Y + topIndicatorH + 获取有效内容上边距()
+        Dim baseY As Integer = contentRect.Y + topIndicatorH + 获取有效内容上边距()
         Dim bottomLimit As Integer = contentRect.Bottom - 获取有效内容下边距()
-        Dim lastDrawnIndex As Integer = _scrollOffset - 1
+        Dim lastDrawnIndex As Integer = 首个可见显示行(visualTop) - 1
 
         Dim availW As Integer = 获取行绘制宽度(contentRect)
         PrepareClipTextForViewport(contentRect, availW)
         Dim itemFocusW As Integer = 获取项焦点宽度(contentRect)
         确保列X缓存()
 
-        For i As Integer = _scrollOffset To _displayRows.Count - 1
+        Dim firstRow As Integer = 首个可见显示行(visualTop)
+        For i As Integer = firstRow To _displayRows.Count - 1
             Dim row = _displayRows(i)
             Dim rowH As Integer = row.Height
-            Dim spacing As Integer = If(i = _scrollOffset, 0, row.Spacing)
-            If currentY + spacing + rowH > bottomLimit Then Exit For
-            currentY += spacing
+            Dim currentY As Integer = CInt(Math.Round(baseY + _rowTops(i) - visualTop))
+            If currentY >= bottomLimit Then Exit For
             Dim rowRect As New Rectangle(contentRect.X, currentY, availW, rowH)
 
             If Not context.IntersectsDirty(rowRect) Then
-                currentY += rowH
                 lastDrawnIndex = i
                 Continue For
             End If
@@ -3223,13 +3409,13 @@ Public Class UltraDetailListView
                 绘制项行_GPU(context, row.Item, rowRect, i)
             End If
 
-            currentY += rowH
             lastDrawnIndex = i
         Next
 
         Dim hasMoreBelow As Boolean = lastDrawnIndex < _displayRows.Count - 1
-        If hasMoreBelow AndAlso currentY < bottomLimit Then
-            绘制更多指示器符号_GPU(context, New Rectangle(contentRect.X, currentY, availW, bottomLimit - currentY), False)
+        Dim indicatorY As Integer = If(lastDrawnIndex >= 0, CInt(Math.Round(baseY + _rowBottoms(lastDrawnIndex) - visualTop)), baseY)
+        If 应显示更多指示器() AndAlso hasMoreBelow AndAlso indicatorY < bottomLimit Then
+            绘制更多指示器符号_GPU(context, New Rectangle(contentRect.X, indicatorY, availW, bottomLimit - indicatorY), False)
         End If
         If hasMoreAbove Then
             绘制更多指示器符号_GPU(context, New Rectangle(contentRect.X, contentRect.Y, availW, topIndicatorH), True)
@@ -3391,7 +3577,7 @@ Public Class UltraDetailListView
             Dim s As Single = DpiScale()
             _scrollBar.ComputeLayout(Me.Width, Me.Height, CInt(边框宽度 * s), CInt(边框圆角半径 * s),
                 extraTop, extraBottom, Dpi(滚动条宽度),
-                _displayRows.Count, visCount, _scrollOffset)
+                _displayRows.Count, visCount, 当前视觉行偏移())
         Else
             _scrollBar.ThumbRect = Rectangle.Empty
             _scrollBar.TrackRect = Rectangle.Empty
@@ -3489,7 +3675,7 @@ Public Class UltraDetailListView
         Dim animation As D3D_AnimationHelper = Nothing
         If 显示复选框 AndAlso Enabled AndAlso 动画时长 > 0 AndAlso IsHandleCreated Then
             If Not _checkAnimations.TryGetValue(item, animation) Then
-                animation = New D3D_AnimationHelper(Me) With {.Duration = 动画时长, .FPS = AnimationFPS}
+                animation = New D3D_AnimationHelper(Me) With {.Duration = 动画时长, .FPS = _hoverAnim.FPS}
                 animation.SetImmediate(If(value, 0.0F, 1.0F))
                 animation.SetDirtyRectProvider(
                     Function()
@@ -3657,7 +3843,7 @@ Public Class UltraDetailListView
             隐藏截断提示()
             _dragCurrent = e.Location
             Dim visCount = 获取滚动条可见行数()
-            _scrollOffset = _scrollBar.DragMove(e.Y, _displayRows.Count, visCount)
+            设置即时滚动偏移(_scrollBar.DragMove(e.Y, _displayRows.Count, visCount))
             If _isDragSelecting Then 更新拖选坐标并应用选择(_dragCurrent)
             Dim hitRow = 命中测试行(e.Location)
             更新悬停(hitRow)
@@ -3789,7 +3975,7 @@ Public Class UltraDetailListView
             Dim visCount = 获取滚动条可见行数()
             Dim newOff = _scrollBar.TrackClick(e.Location, _scrollOffset, _displayRows.Count, visCount)
             If newOff <> _scrollOffset Then
-                _scrollOffset = newOff
+                设置即时滚动偏移(newOff)
                 请求GPU渲染()
                 Return
             End If
@@ -3954,13 +4140,26 @@ Public Class UltraDetailListView
         End If
         If _displayRows.Count = 0 Then Return
         Dim visCount = 获取滚动条可见行数()
-        Dim newOff = D3D_ScrollBarRenderer.HandleWheel(e.Delta, _scrollOffset, _displayRows.Count, visCount, 3)
-        If newOff <> _scrollOffset Then
-            _scrollOffset = newOff
-            If _isDragSelecting Then 更新拖选坐标并应用选择(_dragCurrent)
-            Dim hitRow = 命中测试行(e.Location)
-            更新悬停(hitRow)
-            请求GPU渲染()
+        Dim wheelLines As Integer = SystemInformation.MouseWheelScrollLines
+        If wheelLines = 0 Then Return
+        Dim scrollStep As Integer = If(wheelLines < 0, visCount, wheelLines)
+        If _allowSmoothScroll Then
+            Dim baseRow As Single = _smoothScrollTargetRow
+            Dim targetRow As Single = Math.Max(0.0F, Math.Min(获取最大滚动偏移(), baseRow - CSng(e.Delta) / 120.0F * scrollStep))
+            If targetRow <> baseRow Then
+                设置平滑滚动目标(targetRow)
+                If _isDragSelecting Then 更新拖选坐标并应用选择(_dragCurrent)
+                更新悬停(命中测试行(e.Location))
+                请求GPU渲染()
+            End If
+        Else
+            Dim newOff = D3D_ScrollBarRenderer.HandleWheel(e.Delta, _scrollOffset, _displayRows.Count, visCount, scrollStep)
+            If newOff <> _scrollOffset Then
+                设置即时滚动偏移(newOff)
+                If _isDragSelecting Then 更新拖选坐标并应用选择(_dragCurrent)
+                更新悬停(命中测试行(e.Location))
+                请求GPU渲染()
+            End If
         End If
     End Sub
 
@@ -4195,11 +4394,12 @@ Public Class UltraDetailListView
     End Function
 
     Private Function 屏幕坐标转内容Y(clientY As Integer) As Integer
-        If _displayRows.Count = 0 OrElse _scrollOffset < 0 OrElse _scrollOffset >= _displayRows.Count Then Return clientY
+        If _displayRows.Count = 0 Then Return clientY
         Dim contentRect = 获取内容区域()
-        Dim hasMoreAbove As Boolean = _scrollOffset > 0
+        Dim visualTop As Single = 当前视觉滚动位置()
+        Dim hasMoreAbove As Boolean = 应显示更多指示器() AndAlso _scrollOffset > 0
         Dim baseY As Integer = contentRect.Y + If(hasMoreAbove, Dpi(更多指示器高度), 0) + 获取有效内容上边距()
-        Return _rowTops(_scrollOffset) + clientY - baseY
+        Return CInt(Math.Round(visualTop + clientY - baseY))
     End Function
 
     Private Function 屏幕坐标转内容X(clientX As Integer) As Integer
@@ -4253,7 +4453,7 @@ Public Class UltraDetailListView
         End If
         nextOffset = Math.Max(0, Math.Min(获取最大滚动偏移(), nextOffset))
         If nextOffset <> _scrollOffset Then
-            _scrollOffset = nextOffset
+            设置即时滚动偏移(nextOffset)
             请求GPU渲染()
         End If
     End Sub
@@ -4698,14 +4898,14 @@ Public Class UltraDetailListView
         Dim contentRect = 获取内容区域()
         If Not contentRect.Contains(pt) Then Return -1
         If _displayRows.Count = 0 OrElse _scrollOffset >= _displayRows.Count Then Return -1
-        Dim hasMoreAbove As Boolean = _scrollOffset > 0
+        Dim visualTop As Single = 当前视觉滚动位置()
+        Dim hasMoreAbove As Boolean = 应显示更多指示器() AndAlso _scrollOffset > 0
         Dim baseY As Integer = contentRect.Y + If(hasMoreAbove, Dpi(更多指示器高度), 0) + 获取有效内容上边距()
         Dim bottomLimit As Integer = contentRect.Bottom - 获取有效内容下边距()
-        Dim baseTop As Integer = _rowTops(_scrollOffset)
-        Dim ptOffset As Integer = pt.Y - baseY + baseTop  ' 转换到稳定坐标系
+        Dim ptOffset As Integer = CInt(Math.Floor(pt.Y - baseY + visualTop))  ' 转换到稳定坐标系
         If pt.Y < baseY Then Return -1
         ' 在 _rowTops[_scrollOffset .. count-1] 中二分查找首个 _rowBottoms(i) > ptOffset 的 i
-        Dim lo As Integer = _scrollOffset, hi As Integer = _displayRows.Count - 1
+        Dim lo As Integer = 首个可见显示行(visualTop), hi As Integer = _displayRows.Count - 1
         While lo <= hi
             Dim mid As Integer = (lo + hi) >> 1
             If _rowBottoms(mid) <= ptOffset Then
@@ -4717,9 +4917,9 @@ Public Class UltraDetailListView
         If lo >= _displayRows.Count Then Return -1
         ' 行 lo 的内容范围: [_rowTops(lo), _rowBottoms(lo))；ptOffset 落在其内即命中
         If ptOffset < _rowTops(lo) Then Return -1
-        ' 同时校验该行在屏幕上未越过底部限制
-        Dim rowScreenBottom As Integer = baseY + (_rowBottoms(lo) - baseTop)
-        If rowScreenBottom > bottomLimit Then Return -1
+        ' 部分露出的行也必须保持可命中。
+        Dim rowScreenTop As Integer = CInt(Math.Round(baseY + _rowTops(lo) - visualTop))
+        If rowScreenTop >= bottomLimit Then Return -1
         If _displayRows(lo).Type = DisplayRowType.Item AndAlso Not 项焦点区域包含点(pt, contentRect) Then Return -1
         Return lo
     End Function
@@ -4792,14 +4992,14 @@ Public Class UltraDetailListView
     Public Sub EnsureVisible(displayRowIndex As Integer)
         If displayRowIndex < 0 OrElse displayRowIndex >= _displayRows.Count Then Return
         If displayRowIndex < _scrollOffset Then
-            _scrollOffset = displayRowIndex
+            设置即时滚动偏移(displayRowIndex)
             请求GPU渲染()
             Return
         End If
         Dim changed = False
         While _scrollOffset < displayRowIndex
             If 行是否完全可见(displayRowIndex) Then Exit While
-            _scrollOffset += 1
+            设置即时滚动偏移(_scrollOffset + 1)
             changed = True
         End While
         If changed Then
@@ -5353,7 +5553,9 @@ Public Class UltraDetailListView
 
     Friend Sub 释放资源()
         ClearClipTextPreparation()
+        停止平滑滚动动画()
         _hoverAnim?.Dispose()
+        _scrollAnimationHelper?.Dispose()
         For Each animation In _checkAnimations.Values
             animation.Dispose()
         Next

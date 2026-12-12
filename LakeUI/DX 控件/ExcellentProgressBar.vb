@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports Vortice.Direct2D1
 
 <DefaultEvent("ValueChanged")>
@@ -13,7 +13,7 @@ Public Class ExcellentProgressBar
 
 #Region "背景源"
     Private _backgroundSource As Control = Nothing
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源。设置后记录关联源控件；GPU 渲染由窗口合成器统一调度。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -340,7 +340,7 @@ Public Class ExcellentProgressBar
     End Enum
 
     Private 方向 As BarOrientationEnum = BarOrientationEnum.Horizontal
-    <Category("LakeUI"), Description("进度条方向"), DefaultValue(GetType(BarOrientationEnum), "Horizontal"), Browsable(True)>
+    <Category("行为"), Description("进度条方向"), DefaultValue(GetType(BarOrientationEnum), "Horizontal"), Browsable(True)>
     Public Property Orientation As BarOrientationEnum
         Get
             Return 方向
@@ -351,7 +351,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 最小值 As Integer = 0
-    <Category("LakeUI"), Description("最小值"), DefaultValue(0), Browsable(True)>
+    <Category("行为"), Description("最小值"), DefaultValue(0), Browsable(True)>
     Public Property Minimum As Integer
         Get
             Return 最小值
@@ -369,7 +369,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 最大值 As Integer = 100
-    <Category("LakeUI"), Description("最大值"), DefaultValue(100), Browsable(True)>
+    <Category("行为"), Description("最大值"), DefaultValue(100), Browsable(True)>
     Public Property Maximum As Integer
         Get
             Return 最大值
@@ -387,7 +387,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 当前值 As Integer = 0
-    <Category("LakeUI"), Description("当前值"), DefaultValue(0), Browsable(True)>
+    <Category("数据"), Description("当前值"), DefaultValue(0), Browsable(True)>
     Public Property Value As Integer
         Get
             Return 当前值
@@ -403,7 +403,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 当前值2 As Integer = 0
-    <Category("LakeUI"), Description("第二进度当前值，用于对比两个值"), DefaultValue(0), Browsable(True)>
+    <Category("数据"), Description("第二进度当前值，用于对比两个值"), DefaultValue(0), Browsable(True)>
     Public Property Value2 As Integer
         Get
             Return 当前值2
@@ -419,7 +419,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 轨道背景颜色 As Color
-    <Category("LakeUI"), Description("轨道背景颜色"), DefaultValue(GetType(Color), "50, 50, 50"), Browsable(True)>
+    <Category("外观"), Description("轨道背景颜色"), DefaultValue(GetType(Color), "50, 50, 50"), Browsable(True)>
     Public Property TrackColor As Color
         Get
             Return 轨道背景颜色
@@ -430,7 +430,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 轨道渐变颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("轨道渐变颜色，Empty 为纯色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("轨道渐变颜色，Empty 为纯色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property TrackGradientColor As Color
         Get
             Return 轨道渐变颜色
@@ -441,7 +441,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 轨道渐变方向 As Orientation = BarOrientationEnum.Horizontal
-    <Category("LakeUI"), Description("轨道渐变方向"), DefaultValue(GetType(Orientation), "Horizontal"), Browsable(True)>
+    <Category("行为"), Description("轨道渐变方向"), DefaultValue(GetType(Orientation), "Horizontal"), Browsable(True)>
     Public Property TrackGradientOrientation As Orientation
         Get
             Return 轨道渐变方向
@@ -452,7 +452,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 填充基础颜色 As Color = Color.FromArgb(0, 120, 215)
-    <Category("LakeUI"), Description("填充颜色"), DefaultValue(GetType(Color), "0, 120, 215"), Browsable(True)>
+    <Category("外观"), Description("填充颜色"), DefaultValue(GetType(Color), "0, 120, 215"), Browsable(True)>
     Public Property FillColor As Color
         Get
             Return 填充基础颜色
@@ -463,7 +463,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 填充渐变颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("填充渐变颜色，Empty 为纯色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("填充渐变颜色，Empty 为纯色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property FillGradientColor As Color
         Get
             Return 填充渐变颜色
@@ -474,7 +474,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 填充渐变方向 As Orientation = BarOrientationEnum.Horizontal
-    <Category("LakeUI"), Description("填充渐变方向"), DefaultValue(GetType(Orientation), "Horizontal"), Browsable(True)>
+    <Category("外观"), Description("填充渐变方向"), DefaultValue(GetType(Orientation), "Horizontal"), Browsable(True)>
     Public Property FillGradientOrientation As Orientation
         Get
             Return 填充渐变方向
@@ -485,7 +485,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 渐变模式 As FillGradientModeEnum = FillGradientModeEnum.FixedPosition
-    <Category("LakeUI"), Description("渐变模式：FixedPosition = 颜色按轨道绝对位置分布；WithinProgress = 颜色始终铺满已填充区域"), DefaultValue(GetType(FillGradientModeEnum), "FixedPosition"), Browsable(True)>
+    <Category("布局"), Description("渐变模式：FixedPosition = 颜色按轨道绝对位置分布；WithinProgress = 颜色始终铺满已填充区域"), DefaultValue(GetType(FillGradientModeEnum), "FixedPosition"), Browsable(True)>
     Public Property FillGradientMode As FillGradientModeEnum
         Get
             Return 渐变模式
@@ -496,7 +496,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 填充基础颜色2 As Color = Color.FromArgb(0, 200, 83)
-    <Category("LakeUI"), Description("第二进度填充颜色"), DefaultValue(GetType(Color), "0, 200, 83"), Browsable(True)>
+    <Category("外观"), Description("第二进度填充颜色"), DefaultValue(GetType(Color), "0, 200, 83"), Browsable(True)>
     Public Property FillColor2 As Color
         Get
             Return 填充基础颜色2
@@ -507,7 +507,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 填充渐变颜色2 As Color = Color.Empty
-    <Category("LakeUI"), Description("第二进度填充渐变颜色，Empty 为纯色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("第二进度填充渐变颜色，Empty 为纯色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property FillGradientColor2 As Color
         Get
             Return 填充渐变颜色2
@@ -518,7 +518,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 填充渐变方向2 As Orientation = BarOrientationEnum.Horizontal
-    <Category("LakeUI"), Description("第二进度填充渐变方向"), DefaultValue(GetType(Orientation), "Horizontal"), Browsable(True)>
+    <Category("外观"), Description("第二进度填充渐变方向"), DefaultValue(GetType(Orientation), "Horizontal"), Browsable(True)>
     Public Property FillGradientOrientation2 As Orientation
         Get
             Return 填充渐变方向2
@@ -529,7 +529,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 渐变模式2 As FillGradientModeEnum = FillGradientModeEnum.FixedPosition
-    <Category("LakeUI"), Description("第二进度渐变模式：FixedPosition = 颜色按轨道绝对位置分布；WithinProgress = 颜色始终铺满已填充区域"), DefaultValue(GetType(FillGradientModeEnum), "FixedPosition"), Browsable(True)>
+    <Category("布局"), Description("第二进度渐变模式：FixedPosition = 颜色按轨道绝对位置分布；WithinProgress = 颜色始终铺满已填充区域"), DefaultValue(GetType(FillGradientModeEnum), "FixedPosition"), Browsable(True)>
     Public Property FillGradientMode2 As FillGradientModeEnum
         Get
             Return 渐变模式2
@@ -540,7 +540,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 边框颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property BorderColor As Color
         Get
             Return 边框颜色
@@ -551,7 +551,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 边框宽度 As Integer = 0
-    <Category("LakeUI"), Description("边框宽度"), DefaultValue(0), Browsable(True)>
+    <Category("布局"), Description("边框宽度"), DefaultValue(0), Browsable(True)>
     Public Property BorderSize As Integer
         Get
             Return 边框宽度
@@ -562,7 +562,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 边框圆角半径 As Integer = 0
-    <Category("LakeUI"), Description("边框圆角半径"), DefaultValue(0), Browsable(True)>
+    <Category("布局"), Description("边框圆角半径"), DefaultValue(0), Browsable(True)>
     Public Property BorderRadius As Integer
         Get
             Return 边框圆角半径
@@ -573,7 +573,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 禁用时遮罩颜色 As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property DisabledOverlayColor As Color
         Get
             Return 禁用时遮罩颜色
@@ -583,7 +583,7 @@ Public Class ExcellentProgressBar
         End Set
     End Property
 
-    <Category("LakeUI"), Description(GlobalOptions.动画时长描述词), DefaultValue(300), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画时长描述词), DefaultValue(300), Browsable(True)>
     Public Property AnimationDuration As Integer
         Get
             Return 动画助手.Duration
@@ -594,7 +594,7 @@ Public Class ExcellentProgressBar
         End Set
     End Property
 
-    <Category("LakeUI"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
     Public Property AnimationFPS As Integer
         Get
             Return 动画助手.FPS
@@ -606,7 +606,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 文字边距 As New Padding(0)
-    <Category("LakeUI"), Description("文字的内边距"), DefaultValue(GetType(Padding), "0, 0, 0, 0"), Browsable(True), DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)>
+    <Category("文本"), Description("文字的内边距"), DefaultValue(GetType(Padding), "0, 0, 0, 0"), Browsable(True), DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)>
     Public Property TextPadding As Padding
         Get
             Return 文字边距
@@ -625,7 +625,7 @@ Public Class ExcellentProgressBar
     End Sub
 
     Private _backColor1 As Color = Color.FromArgb(36, 36, 36)
-    <Category("LakeUI"), Description("背景基础颜色"), DefaultValue(GetType(Color), "36, 36, 36"), Browsable(True)>
+    <Category("外观"), Description("背景基础颜色"), DefaultValue(GetType(Color), "36, 36, 36"), Browsable(True)>
     Public Property BackColor1 As Color
         Get
             Return _backColor1
@@ -636,7 +636,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private _markerValue As Integer = 0
-    <Category("LakeUI"), Description("显示刻度线的数值位置"), DefaultValue(0), Browsable(True)>
+    <Category("布局"), Description("显示刻度线的数值位置"), DefaultValue(0), Browsable(True)>
     Public Property MarkerValue As Integer
         Get
             Return _markerValue
@@ -647,7 +647,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private _markerColor As Color = Color.Empty
-    <Category("LakeUI"), Description("刻度线颜色；Empty 时不显示"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("刻度线颜色；Empty 时不显示"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property MarkerColor As Color
         Get
             Return _markerColor
@@ -658,7 +658,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private _markerWidth As Integer = 1
-    <Category("LakeUI"), Description("刻度线宽度"), DefaultValue(1), Browsable(True)>
+    <Category("布局"), Description("刻度线宽度"), DefaultValue(1), Browsable(True)>
     Public Property MarkerWidth As Integer
         Get
             Return _markerWidth
@@ -670,7 +670,7 @@ Public Class ExcellentProgressBar
 
     Private _textAlign As ContentAlignment = ContentAlignment.MiddleCenter
     <Editor("System.Drawing.Design.ContentAlignmentEditor, System.Windows.Forms.Design", "System.Drawing.Design.UITypeEditor, System.Drawing.Design"),
-     Category("LakeUI"), Description("文字九宫格对齐方式"), DefaultValue(GetType(ContentAlignment), "MiddleCenter"), Browsable(True)>
+     Category("布局"), Description("文字九宫格对齐方式"), DefaultValue(GetType(ContentAlignment), "MiddleCenter"), Browsable(True)>
     Public Property TextAlign As ContentAlignment
         Get
             Return _textAlign
@@ -681,7 +681,7 @@ Public Class ExcellentProgressBar
     End Property
 
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率
@@ -691,7 +691,7 @@ Public Class ExcellentProgressBar
         End Set
     End Property
 
-    <Category("LakeUI"), Description("显示在进度条上的文字"), DefaultValue(GetType(String), ""), Browsable(True),
+    <Category("文本"), Description("显示在进度条上的文字"), DefaultValue(GetType(String), ""), Browsable(True),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)>
     Public Overrides Property Text As String
         Get

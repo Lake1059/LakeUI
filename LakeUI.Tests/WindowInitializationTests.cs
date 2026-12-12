@@ -126,7 +126,7 @@ internal static class WindowInitializationTests
             D3D_V5Presentation.FlushPendingFrame(false);
             RenderingRegression.Require(updated.Width > 0 && (long)updated.Width * updated.Height < (long)caption.ClientSize.Width * caption.ClientSize.Height,
                 "标题文字变化必须实际缩小更新范围。");
-            var surface = D3D_ControlSurfaceRegistry.RenderControl(caption, caption, default, null);
+            var surface = D3D_ControlSurfaceRegistry.RenderControl(caption, caption);
             var dirty = surface.LastRenderedDirtyRegion;
             dirty.Inflate(2, 2);
             dirty.Intersect(caption.ClientRectangle);
@@ -141,7 +141,7 @@ internal static class WindowInitializationTests
             RenderingRegression.Require(updated.Width < caption.ClientSize.Width &&
                 (long)updated.Width * updated.Height < (long)caption.ClientSize.Width * caption.ClientSize.Height / 2,
                 "按钮悬停/按压失效必须限制到按钮区域。");
-            var buttonSurface = D3D_ControlSurfaceRegistry.RenderControl(caption, caption, default, null);
+            var buttonSurface = D3D_ControlSurfaceRegistry.RenderControl(caption, caption);
             var buttonRegion = buttonSurface.LastRenderedDirtyRegion;
             buttonRegion.Inflate(2, 2);
             buttonRegion.Intersect(caption.ClientRectangle);

@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Numerics
 Imports Vortice.Direct2D1
 
@@ -92,7 +92,7 @@ Public Class ModernComboBox
             _toolTipText = If(toolTipText, "")
         End Sub
 
-        <Category("LakeUI - ToolTip"), Description("对应的下拉项文本")>
+        <Category("文本"), Description("对应的下拉项文本")>
         Public Property ItemText As String
             Get
                 Return _itemText
@@ -102,7 +102,7 @@ Public Class ModernComboBox
             End Set
         End Property
 
-        <Category("LakeUI - ToolTip"), Description("工具提示内容")>
+        <Category("文本"), Description("工具提示内容")>
         Public Property ToolTipText As String
             Get
                 Return _toolTipText
@@ -232,7 +232,7 @@ Public Class ModernComboBox
 #End Region
 
 #Region "属性"
-    <Category("LakeUI"), Description("主要文本"), DefaultValue(GetType(String), ""), Browsable(True),
+    <Category("文本"), Description("主要文本"), DefaultValue(GetType(String), ""), Browsable(True),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)>
     Public Overrides Property Text As String
         Get
@@ -263,7 +263,7 @@ Public Class ModernComboBox
 
     <DesignerSerializationVisibility(DesignerSerializationVisibility.Content),
      Editor("System.Windows.Forms.Design.StringCollectionEditor, System.Design", "System.Drawing.Design.UITypeEditor, System.Drawing"),
-     Category("LakeUI - DropDown"), Description("下拉列表项"), Browsable(True)>
+     Category("数据"), Description("下拉列表项"), Browsable(True)>
     Public ReadOnly Property Items As ItemCollection
         Get
             Return _items
@@ -280,7 +280,7 @@ Public Class ModernComboBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("选中文本"), Browsable(False)>
+    <Category("选择"), Description("选中文本"), Browsable(False)>
     Public ReadOnly Property SelectedItem As String
         Get
             If _selectedIndex >= 0 AndAlso _selectedIndex < _items.Count Then
@@ -305,7 +305,7 @@ Public Class ModernComboBox
     End Property
 
     Private 背景颜色 As Color = Color.FromArgb(36, 36, 36)
-    <Category("LakeUI"), Description("背景基础颜色"), DefaultValue(GetType(Color), "36,36,36"), Browsable(True)>
+    <Category("外观"), Description("背景基础颜色"), DefaultValue(GetType(Color), "36,36,36"), Browsable(True)>
     Public Property BackColor1 As Color
         Get
             Return 背景颜色
@@ -316,7 +316,7 @@ Public Class ModernComboBox
     End Property
 
     Private 背景渐变颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("背景渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("背景渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property BackColor2 As Color
         Get
             Return 背景渐变颜色
@@ -327,7 +327,7 @@ Public Class ModernComboBox
     End Property
 
     Private 渐变方向 As System.Windows.Forms.Orientation = System.Windows.Forms.Orientation.Vertical
-    <Category("LakeUI"), Description("渐变方向"), DefaultValue(GetType(System.Windows.Forms.Orientation), "Vertical"), Browsable(True)>
+    <Category("外观"), Description("渐变方向"), DefaultValue(GetType(System.Windows.Forms.Orientation), "Vertical"), Browsable(True)>
     Public Property BackColorOrientation As System.Windows.Forms.Orientation
         Get
             Return 渐变方向
@@ -338,7 +338,7 @@ Public Class ModernComboBox
     End Property
 
     Private 文本颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Overrides Property ForeColor As Color
         Get
             Return 文本颜色
@@ -349,7 +349,7 @@ Public Class ModernComboBox
     End Property
 
     Private 行高 As Integer = 25
-    <Category("LakeUI"), Description("行高"), DefaultValue(GetType(Integer), "25"), Browsable(True)>
+    <Category("布局"), Description("行高"), DefaultValue(GetType(Integer), "25"), Browsable(True)>
     Public Property LineHeight As Integer
         Get
             Return 行高
@@ -361,7 +361,7 @@ Public Class ModernComboBox
     End Property
 
     Private 光标线宽 As Integer = 2
-    <Category("LakeUI"), Description("光标线宽"), DefaultValue(GetType(Integer), "2"), Browsable(True)>
+    <Category("布局"), Description("光标线宽"), DefaultValue(GetType(Integer), "2"), Browsable(True)>
     Public Property CaretWidth As Integer
         Get
             Return 光标线宽
@@ -374,7 +374,7 @@ Public Class ModernComboBox
 
     Private Shared ReadOnly 默认光标颜色 As Color = Color.FromArgb(220, 220, 220)
     Private 光标颜色 As Color = 默认光标颜色
-    <Category("LakeUI"), Description("光标颜色"), Browsable(True)>
+    <Category("外观"), Description("光标颜色"), Browsable(True)>
     Public Property CaretColor As Color
         Get
             Return 光标颜色
@@ -394,7 +394,7 @@ Public Class ModernComboBox
     End Sub
 
     Private 选区背景色 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI"), Description("选区背景色"), DefaultValue(GetType(Color), "80,80,80"), Browsable(True)>
+    <Category("选择"), Description("选区背景色"), DefaultValue(GetType(Color), "80,80,80"), Browsable(True)>
     Public Property SelectionColor As Color
         Get
             Return 选区背景色
@@ -405,7 +405,7 @@ Public Class ModernComboBox
     End Property
 
     Private 边框颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property BorderColor As Color
         Get
             Return 边框颜色
@@ -416,7 +416,7 @@ Public Class ModernComboBox
     End Property
 
     Private 有焦点时边框颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("有焦点时边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("有焦点时边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property BorderColorFocus As Color
         Get
             Return 有焦点时边框颜色
@@ -427,7 +427,7 @@ Public Class ModernComboBox
     End Property
 
     Private 边框宽度 As Integer = 1
-    <Category("LakeUI"), Description("边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
+    <Category("布局"), Description("边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
     Public Property BorderSize As Integer
         Get
             Return 边框宽度
@@ -438,7 +438,7 @@ Public Class ModernComboBox
     End Property
 
     Private 边框圆角半径 As Integer = 0
-    <Category("LakeUI"), Description("边框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("边框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property BorderRadius As Integer
         Get
             Return 边框圆角半径
@@ -449,7 +449,7 @@ Public Class ModernComboBox
     End Property
 
     Private 启用编辑 As Boolean = False
-    <Category("LakeUI"), Description("是否允许用户编辑文本"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
+    <Category("行为"), Description("是否允许用户编辑文本"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
     Public Property Editable As Boolean
         Get
             Return 启用编辑
@@ -469,7 +469,7 @@ Public Class ModernComboBox
         Right = 2
     End Enum
     Private 文本对齐 As TextAlignMode = TextAlignMode.Left
-    <Category("LakeUI"), Description("文本对齐方式"), DefaultValue(TextAlignMode.Left), Browsable(True)>
+    <Category("布局"), Description("文本对齐方式"), DefaultValue(TextAlignMode.Left), Browsable(True)>
     Public Property TextAlign As TextAlignMode
         Get
             Return 文本对齐
@@ -483,7 +483,7 @@ Public Class ModernComboBox
     End Property
 
     Private 水印文本 As String = ""
-    <Category("LakeUI"), Description("水印文本"), DefaultValue(GetType(String), ""), Browsable(True)>
+    <Category("文本"), Description("水印文本"), DefaultValue(GetType(String), ""), Browsable(True)>
     Public Property WaterText As String
         Get
             Return 水印文本
@@ -494,7 +494,7 @@ Public Class ModernComboBox
     End Property
 
     Private 水印颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("水印颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("水印颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property WaterTextForeColor As Color
         Get
             Return 水印颜色
@@ -504,7 +504,7 @@ Public Class ModernComboBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("绘制在 Text 之前的独立前置文本；Overlay 下拉时在顶部显示为不可选的信息行。"), DefaultValue(GetType(String), ""), Browsable(True)>
+    <Category("文本"), Description("绘制在 Text 之前的独立前置文本；Overlay 下拉时在顶部显示为不可选的信息行。"), DefaultValue(GetType(String), ""), Browsable(True)>
     Public Property PrefixText As String
         Get
             Return 前置文本
@@ -518,7 +518,7 @@ Public Class ModernComboBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("前置文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("前置文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property PrefixForeColor As Color
         Get
             Return 前置文本颜色
@@ -528,7 +528,7 @@ Public Class ModernComboBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("前置文本与 Text 文本之间的距离（96 DPI 像素，随 DPI 缩放）"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("前置文本与 Text 文本之间的距离（96 DPI 像素，随 DPI 缩放）"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property PrefixGap As Integer
         Get
             Return 前置文本间距
@@ -543,7 +543,7 @@ Public Class ModernComboBox
     End Property
 
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率
@@ -554,7 +554,7 @@ Public Class ModernComboBox
     End Property
 
     Private 箭头颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("下拉箭头颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("下拉箭头颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property ArrowColor As Color
         Get
             Return 箭头颜色
@@ -565,7 +565,7 @@ Public Class ModernComboBox
     End Property
 
     Private 箭头大小 As Integer = 15
-    <Category("LakeUI"), Description("下拉箭头大小"), DefaultValue(GetType(Integer), "15"), Browsable(True)>
+    <Category("布局"), Description("下拉箭头大小"), DefaultValue(GetType(Integer), "15"), Browsable(True)>
     Public Property ArrowSize As Integer
         Get
             Return 箭头大小
@@ -577,7 +577,7 @@ Public Class ModernComboBox
     End Property
 
     Private 禁用时遮罩颜色 As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property DisabledOverlayColor As Color
         Get
             Return 禁用时遮罩颜色
@@ -588,7 +588,7 @@ Public Class ModernComboBox
     End Property
 
     Private 鼠标移上时背景颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverBackColor1 As Color
         Get
             Return 鼠标移上时背景颜色
@@ -599,7 +599,7 @@ Public Class ModernComboBox
     End Property
 
     Private 鼠标移上时渐变颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverBackColor2 As Color
         Get
             Return 鼠标移上时渐变颜色
@@ -610,7 +610,7 @@ Public Class ModernComboBox
     End Property
 
     Private 鼠标移上时边框颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverBorderColor As Color
         Get
             Return 鼠标移上时边框颜色
@@ -621,7 +621,7 @@ Public Class ModernComboBox
     End Property
 
     Private 鼠标按下时背景颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedBackColor1 As Color
         Get
             Return 鼠标按下时背景颜色
@@ -632,7 +632,7 @@ Public Class ModernComboBox
     End Property
 
     Private 鼠标按下时渐变颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedBackColor2 As Color
         Get
             Return 鼠标按下时渐变颜色
@@ -643,7 +643,7 @@ Public Class ModernComboBox
     End Property
 
     Private 鼠标按下时边框颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedBorderColor As Color
         Get
             Return 鼠标按下时边框颜色
@@ -654,7 +654,7 @@ Public Class ModernComboBox
     End Property
 
     Private 鼠标移上时箭头颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时箭头颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时箭头颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverArrowColor As Color
         Get
             Return 鼠标移上时箭头颜色
@@ -665,7 +665,7 @@ Public Class ModernComboBox
     End Property
 
     Private 鼠标按下时箭头颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时箭头颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时箭头颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedArrowColor As Color
         Get
             Return 鼠标按下时箭头颜色
@@ -676,7 +676,7 @@ Public Class ModernComboBox
     End Property
 
     Private 显示分隔线 As Boolean = False
-    <Category("LakeUI"), Description("是否显示箭头区域旁的分隔线"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
+    <Category("行为"), Description("是否显示箭头区域旁的分隔线"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
     Public Property ShowSeparator As Boolean
         Get
             Return 显示分隔线
@@ -687,7 +687,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉背景颜色 As Color = Color.FromArgb(36, 36, 36)
-    <Category("LakeUI - DropDown"), Description("下拉列表背景颜色"), DefaultValue(GetType(Color), "36,36,36"), Browsable(True)>
+    <Category("外观"), Description("下拉列表背景颜色"), DefaultValue(GetType(Color), "36,36,36"), Browsable(True)>
     Public Property DropDownBackColor As Color
         Get
             Return 下拉背景颜色
@@ -698,7 +698,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉圆角半径 As Integer = 0
-    <Category("LakeUI - DropDown"), Description("下拉列表本体圆角半径，0 = 直角矩形"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("下拉列表本体圆角半径，0 = 直角矩形"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property DropDownBorderRadius As Integer
         Get
             Return 下拉圆角半径
@@ -710,7 +710,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉阴影启用 As Boolean = False
-    <Category("LakeUI - DropDown Shadow"), Description("是否显示下拉列表阴影"), DefaultValue(False), Browsable(True)>
+    <Category("外观"), Description("是否显示下拉列表阴影"), DefaultValue(False), Browsable(True)>
     Public Property DropDownShadowEnabled As Boolean
         Get
             Return 下拉阴影启用
@@ -722,7 +722,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉阴影颜色 As Color = Color.Black
-    <Category("LakeUI - DropDown Shadow"), Description("下拉列表阴影颜色"), DefaultValue(GetType(Color), "Black"), Browsable(True)>
+    <Category("外观"), Description("下拉列表阴影颜色"), DefaultValue(GetType(Color), "Black"), Browsable(True)>
     Public Property DropDownShadowColor As Color
         Get
             Return 下拉阴影颜色
@@ -734,7 +734,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉阴影深度 As Integer = 12
-    <Category("LakeUI - DropDown Shadow"), Description("下拉列表阴影扩展深度（逻辑像素）"), DefaultValue(12), Browsable(True)>
+    <Category("布局"), Description("下拉列表阴影扩展深度（逻辑像素）"), DefaultValue(12), Browsable(True)>
     Public Property DropDownShadowDepth As Integer
         Get
             Return 下拉阴影深度
@@ -746,7 +746,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉阴影不透明度 As Byte = 80
-    <Category("LakeUI - DropDown Shadow"), Description("下拉列表阴影不透明度（0-255）"), DefaultValue(CByte(80)), Browsable(True)>
+    <Category("外观"), Description("下拉列表阴影不透明度（0-255）"), DefaultValue(CByte(80)), Browsable(True)>
     Public Property DropDownShadowOpacity As Byte
         Get
             Return 下拉阴影不透明度
@@ -758,7 +758,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉毛玻璃模式 As PopupBackdropMode = PopupBackdropMode.None
-    <Category("LakeUI - DropDown Backdrop"), Description("下拉列表毛玻璃背景模式。Auto = 展开前截取下拉所在屏幕区域；Image = 使用 DropDownBackdropImage。"), DefaultValue(GetType(PopupBackdropMode), "None"), Browsable(True)>
+    <Category("外观"), Description("下拉列表毛玻璃背景模式。Auto = 展开前截取下拉所在屏幕区域；Image = 使用 DropDownBackdropImage。"), DefaultValue(GetType(PopupBackdropMode), "None"), Browsable(True)>
     Public Property DropDownBackdropMode As PopupBackdropMode
         Get
             Return 下拉毛玻璃模式
@@ -769,7 +769,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉毛玻璃图片 As Image = Nothing
-    <Category("LakeUI - DropDown Backdrop"), Description("Image 模式下作为下拉列表毛玻璃源的图片。"), DefaultValue(GetType(Image), Nothing), Browsable(True)>
+    <Category("外观"), Description("Image 模式下作为下拉列表毛玻璃源的图片。"), DefaultValue(GetType(Image), Nothing), Browsable(True)>
     Public Property DropDownBackdropImage As Image
         Get
             Return 下拉毛玻璃图片
@@ -780,7 +780,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉毛玻璃Tint颜色 As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI - DropDown Backdrop"), Description("下拉列表毛玻璃 tint 叠加颜色（含 Alpha）。"), DefaultValue(GetType(Color), "120,0,0,0"), Browsable(True)>
+    <Category("外观"), Description("下拉列表毛玻璃 tint 叠加颜色（含 Alpha）。"), DefaultValue(GetType(Color), "120,0,0,0"), Browsable(True)>
     Public Property DropDownBackdropTintColor As Color
         Get
             Return 下拉毛玻璃Tint颜色
@@ -791,7 +791,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉毛玻璃模糊半径 As Integer = 10
-    <Category("LakeUI - DropDown Backdrop"), Description("下拉列表毛玻璃模糊半径（逻辑像素）。1 - 96。"), DefaultValue(10), Browsable(True)>
+    <Category("布局"), Description("下拉列表毛玻璃模糊半径（逻辑像素）。1 - 96。"), DefaultValue(10), Browsable(True)>
     Public Property DropDownBackdropBlurRadius As Integer
         Get
             Return 下拉毛玻璃模糊半径
@@ -802,7 +802,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉毛玻璃模糊次数 As Integer = 1
-    <Category("LakeUI - DropDown Backdrop"), Description("下拉列表毛玻璃 box blur 通过次数（0=不模糊，3≈高斯）。"), DefaultValue(1), Browsable(True)>
+    <Category("交互"), Description("下拉列表毛玻璃 box blur 通过次数（0=不模糊，3≈高斯）。"), DefaultValue(1), Browsable(True)>
     Public Property DropDownBackdropBlurPasses As Integer
         Get
             Return 下拉毛玻璃模糊次数
@@ -813,7 +813,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉毛玻璃下采样 As Integer = 4
-    <Category("LakeUI - DropDown Backdrop"), Description("下拉列表毛玻璃下采样倍率（建议 1/2/4/6/8）。"), DefaultValue(4), Browsable(True)>
+    <Category("交互"), Description("下拉列表毛玻璃下采样倍率（建议 1/2/4/6/8）。"), DefaultValue(4), Browsable(True)>
     Public Property DropDownBackdropDownsampleFactor As Integer
         Get
             Return 下拉毛玻璃下采样
@@ -824,7 +824,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉毛玻璃噪点不透明度 As Byte = 0
-    <Category("LakeUI - DropDown Backdrop"), Description("下拉列表毛玻璃噪点叠加层不透明度 (0-255)。0 = 关闭噪点。"), DefaultValue(CByte(0)), Browsable(True)>
+    <Category("外观"), Description("下拉列表毛玻璃噪点叠加层不透明度 (0-255)。0 = 关闭噪点。"), DefaultValue(CByte(0)), Browsable(True)>
     Public Property DropDownBackdropNoiseOpacity As Byte
         Get
             Return 下拉毛玻璃噪点不透明度
@@ -835,7 +835,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉毛玻璃噪点缩放 As Single = 1.0F
-    <Category("LakeUI - DropDown Backdrop"), Description("下拉列表毛玻璃噪点 tile 缩放（>1 颗粒变粗）。"), DefaultValue(1.0F), Browsable(True)>
+    <Category("交互"), Description("下拉列表毛玻璃噪点 tile 缩放（>1 颗粒变粗）。"), DefaultValue(1.0F), Browsable(True)>
     Public Property DropDownBackdropNoiseScale As Single
         Get
             Return 下拉毛玻璃噪点缩放
@@ -846,7 +846,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉悬停颜色 As Color = Color.FromArgb(60, 60, 60)
-    <Category("LakeUI - DropDown"), Description("下拉列表悬停颜色"), DefaultValue(GetType(Color), "60,60,60"), Browsable(True)>
+    <Category("外观"), Description("下拉列表悬停颜色"), DefaultValue(GetType(Color), "60,60,60"), Browsable(True)>
     Public Property DropDownHoverColor As Color
         Get
             Return 下拉悬停颜色
@@ -857,7 +857,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉按下颜色 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI - DropDown"), Description("下拉列表项鼠标按下颜色"), DefaultValue(GetType(Color), "80,80,80"), Browsable(True)>
+    <Category("外观"), Description("下拉列表项鼠标按下颜色"), DefaultValue(GetType(Color), "80,80,80"), Browsable(True)>
     Public Property DropDownPressedColor As Color
         Get
             Return 下拉按下颜色
@@ -868,7 +868,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉悬停圆角半径 As Integer = 0
-    <Category("LakeUI - DropDown"), Description("下拉列表悬停高亮圆角半径，0 = 直角矩形"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("下拉列表悬停高亮圆角半径，0 = 直角矩形"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property DropDownHoverRadius As Integer
         Get
             Return 下拉悬停圆角半径
@@ -879,7 +879,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉选中颜色 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI - DropDown"), Description("下拉列表选中颜色"), DefaultValue(GetType(Color), "80,80,80"), Browsable(True)>
+    <Category("选择"), Description("下拉列表选中颜色"), DefaultValue(GetType(Color), "80,80,80"), Browsable(True)>
     Public Property DropDownSelectedColor As Color
         Get
             Return 下拉选中颜色
@@ -890,7 +890,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉选中文字颜色 As Color = Color.Empty
-    <Category("LakeUI - DropDown"), Description("下拉列表选中项文字颜色，Empty 时使用 ForeColor"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("选择"), Description("下拉列表选中项文字颜色，Empty 时使用 ForeColor"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property DropDownSelectedForeColor As Color
         Get
             Return 下拉选中文字颜色
@@ -901,7 +901,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉项高度 As Integer = 30
-    <Category("LakeUI - DropDown"), Description("下拉列表项高度"), DefaultValue(GetType(Integer), "30"), Browsable(True)>
+    <Category("布局"), Description("下拉列表项高度"), DefaultValue(GetType(Integer), "30"), Browsable(True)>
     Public Property DropDownItemHeight As Integer
         Get
             Return 下拉项高度
@@ -912,7 +912,7 @@ Public Class ModernComboBox
     End Property
 
     Private 最大下拉项数 As Integer = 8
-    <Category("LakeUI - DropDown"), Description("下拉列表最大可见项数"), DefaultValue(GetType(Integer), "8"), Browsable(True)>
+    <Category("交互"), Description("下拉列表最大可见项数"), DefaultValue(GetType(Integer), "8"), Browsable(True)>
     Public Property MaxDropDownItems As Integer
         Get
             Return 最大下拉项数
@@ -923,7 +923,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉边框颜色 As Color = Color.Gray
-    <Category("LakeUI - DropDown"), Description("下拉列表边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("下拉列表边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property DropDownBorderColor As Color
         Get
             Return 下拉边框颜色
@@ -934,7 +934,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉边框宽度 As Integer = 1
-    <Category("LakeUI - DropDown"), Description("下拉列表边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
+    <Category("布局"), Description("下拉列表边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
     Public Property DropDownBorderSize As Integer
         Get
             Return 下拉边框宽度
@@ -945,7 +945,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉高亮左侧偏移 As Integer = 0
-    <Category("LakeUI - DropDown"), Description("下拉列表高亮区域左侧偏移量（正值外扩，负值内缩）"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("下拉列表高亮区域左侧偏移量（正值外扩，负值内缩）"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property DropDownHighlightInsetLeft As Integer
         Get
             Return 下拉高亮左侧偏移
@@ -956,7 +956,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉高亮右侧偏移 As Integer = 0
-    <Category("LakeUI - DropDown"), Description("下拉列表高亮区域右侧偏移量（正值外扩，负值内缩）"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("下拉列表高亮区域右侧偏移量（正值外扩，负值内缩）"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property DropDownHighlightInsetRight As Integer
         Get
             Return 下拉高亮右侧偏移
@@ -967,7 +967,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉高亮兼容内边距 As Boolean = False
-    <Category("LakeUI - DropDown"), Description("是否让选项高亮区域兼容内边距（左右方向随 DropDownPadding 收缩）"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
+    <Category("布局"), Description("是否让选项高亮区域兼容内边距（左右方向随 DropDownPadding 收缩）"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
     Public Property DropDownHighlightMatchPadding As Boolean
         Get
             Return 下拉高亮兼容内边距
@@ -978,7 +978,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉间距 As Integer = 0
-    <Category("LakeUI - DropDown"), Description("下拉列表与主体的垂直间距"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("下拉列表与主体的垂直间距"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property DropDownGap As Integer
         Get
             Return 下拉间距
@@ -989,7 +989,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉滚动条宽度 As Integer = 10
-    <Category("LakeUI - DropDown"), Description("下拉列表滚动条宽度"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
+    <Category("滚动"), Description("下拉列表滚动条宽度"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
     Public Property DropDownScrollBarWidth As Integer
         Get
             Return 下拉滚动条宽度
@@ -1001,7 +1001,7 @@ Public Class ModernComboBox
 
     Private Shared ReadOnly 默认下拉滚动条颜色 As Color = Color.FromArgb(140, 140, 140)
     Private 下拉滚动条颜色 As Color = 默认下拉滚动条颜色
-    <Category("LakeUI - DropDown"), Description("下拉列表滚动条滑块颜色"), Browsable(True)>
+    <Category("滚动"), Description("下拉列表滚动条滑块颜色"), Browsable(True)>
     Public Property DropDownScrollBarColor As Color
         Get
             Return 下拉滚动条颜色
@@ -1021,7 +1021,7 @@ Public Class ModernComboBox
 
     Private Shared ReadOnly 默认下拉滚动条悬停颜色 As Color = Color.FromArgb(200, 200, 200)
     Private 下拉滚动条悬停颜色 As Color = 默认下拉滚动条悬停颜色
-    <Category("LakeUI - DropDown"), Description("下拉列表滚动条滑块悬停/拖拽颜色"), Browsable(True)>
+    <Category("滚动"), Description("下拉列表滚动条滑块悬停/拖拽颜色"), Browsable(True)>
     Public Property DropDownScrollBarHoverColor As Color
         Get
             Return 下拉滚动条悬停颜色
@@ -1040,8 +1040,21 @@ Public Class ModernComboBox
     End Sub
 
     Private Shared ReadOnly 默认下拉滚动条轨道颜色 As Color = Color.FromArgb(20, 255, 255, 255)
+    Private _allowSmoothScroll As Boolean = False
+    <Category("滚动"), Description("启用下拉列表平滑滚动。"), DefaultValue(False), Browsable(True)>
+    Public Property AllowSmoothScroll As Boolean
+        Get
+            Return _allowSmoothScroll
+        End Get
+        Set(value As Boolean)
+            If _allowSmoothScroll = value Then Return
+            _allowSmoothScroll = value
+            _dropDownForm?.SetSmoothScroll(value)
+        End Set
+    End Property
+
     Private 下拉滚动条轨道颜色 As Color = 默认下拉滚动条轨道颜色
-    <Category("LakeUI - DropDown"), Description("下拉列表滚动条轨道颜色"), Browsable(True)>
+    <Category("滚动"), Description("下拉列表滚动条轨道颜色"), Browsable(True)>
     Public Property DropDownScrollBarTrackColor As Color
         Get
             Return 下拉滚动条轨道颜色
@@ -1060,7 +1073,7 @@ Public Class ModernComboBox
     End Sub
 
     Private 下拉内边距 As Padding = Padding.Empty
-    <Category("LakeUI - DropDown"), Description("下拉列表内边距"), DefaultValue(GetType(Padding), "0, 0, 0, 0"), Browsable(True)>
+    <Category("布局"), Description("下拉列表内边距"), DefaultValue(GetType(Padding), "0, 0, 0, 0"), Browsable(True)>
     Public Property DropDownPadding As Padding
         Get
             Return 下拉内边距
@@ -1079,7 +1092,7 @@ Public Class ModernComboBox
     End Sub
 
     Private 下拉展开关闭动画时长 As Integer = 300
-    <Category("LakeUI - DropDown"), Description("下拉列表展开/关闭动画时长（毫秒），0 = 无动画"), DefaultValue(GetType(Integer), "300"), Browsable(True)>
+    <Category("动画"), Description("下拉列表展开/关闭动画时长（毫秒），0 = 无动画"), DefaultValue(GetType(Integer), "300"), Browsable(True)>
     Public Property DropDownAnimationDuration As Integer
         Get
             Return 下拉展开关闭动画时长
@@ -1091,7 +1104,7 @@ Public Class ModernComboBox
     End Property
 
     Private 下拉悬停动画时长 As Integer = 200
-    <Category("LakeUI - DropDown"), Description("下拉列表悬停高亮移动动画时长（毫秒），0 = 无动画"), DefaultValue(GetType(Integer), "200"), Browsable(True)>
+    <Category("动画"), Description("下拉列表悬停高亮移动动画时长（毫秒），0 = 无动画"), DefaultValue(GetType(Integer), "200"), Browsable(True)>
     Public Property DropDownHoverAnimationDuration As Integer
         Get
             Return 下拉悬停动画时长
@@ -1102,8 +1115,8 @@ Public Class ModernComboBox
         End Set
     End Property
 
-    Private 动画帧率 As Integer = 60
-    <Category("LakeUI - DropDown"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
+    Private 动画帧率 As Integer = 0
+    <Category("滚动"), Description("0 跟随合成刷新率（默认）；正数限制下拉动画和平滑滚动帧率。"), DefaultValue(0), Browsable(True)>
     Public Property AnimationFPS As Integer
         Get
             Return 动画帧率
@@ -1125,7 +1138,7 @@ Public Class ModernComboBox
     End Enum
 
     Private 下拉显示模式 As DropDownDisplayMode = DropDownDisplayMode.Classic
-    <Category("LakeUI - DropDown"), Description("下拉列表显示模式（Classic = 常规下拉；Overlay = 选中项与控件重合）"), DefaultValue(DropDownDisplayMode.Classic), Browsable(True)>
+    <Category("选择"), Description("下拉列表显示模式（Classic = 常规下拉；Overlay = 选中项与控件重合）"), DefaultValue(DropDownDisplayMode.Classic), Browsable(True)>
     Public Property DropDownMode As DropDownDisplayMode
         Get
             Return 下拉显示模式
@@ -1137,7 +1150,7 @@ Public Class ModernComboBox
 
     <DesignerSerializationVisibility(DesignerSerializationVisibility.Content),
      Editor("System.ComponentModel.Design.CollectionEditor, System.Design", "System.Drawing.Design.UITypeEditor, System.Drawing"),
-     Category("LakeUI - ToolTip"), Description("下拉项工具提示映射（ItemText → ToolTipText）"), Browsable(True)>
+     Category("数据"), Description("下拉项工具提示映射（ItemText → ToolTipText）"), Browsable(True)>
     Public ReadOnly Property ItemToolTips As ToolTipEntryCollection
         Get
             Return _itemToolTips
@@ -1145,7 +1158,7 @@ Public Class ModernComboBox
     End Property
 
     Private 提示背景颜色 As Color = Color.FromArgb(48, 48, 48)
-    <Category("LakeUI - ToolTip"), Description("工具提示背景颜色"), DefaultValue(GetType(Color), "48,48,48"), Browsable(True)>
+    <Category("外观"), Description("工具提示背景颜色"), DefaultValue(GetType(Color), "48,48,48"), Browsable(True)>
     Public Property ToolTipBackColor As Color
         Get
             Return 提示背景颜色
@@ -1156,7 +1169,7 @@ Public Class ModernComboBox
     End Property
 
     Private 提示文本颜色 As Color = Color.Silver
-    <Category("LakeUI - ToolTip"), Description("工具提示文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("工具提示文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property ToolTipForeColor As Color
         Get
             Return 提示文本颜色
@@ -1167,7 +1180,7 @@ Public Class ModernComboBox
     End Property
 
     Private 提示边框颜色 As Color = Color.Gray
-    <Category("LakeUI - ToolTip"), Description("工具提示边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("工具提示边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property ToolTipBorderColor As Color
         Get
             Return 提示边框颜色
@@ -1178,7 +1191,7 @@ Public Class ModernComboBox
     End Property
 
     Private 提示边框宽度 As Integer = 1
-    <Category("LakeUI - ToolTip"), Description("工具提示边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
+    <Category("布局"), Description("工具提示边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
     Public Property ToolTipBorderSize As Integer
         Get
             Return 提示边框宽度
@@ -1189,7 +1202,7 @@ Public Class ModernComboBox
     End Property
 
     Private 提示圆角半径 As Integer = 0
-    <Category("LakeUI - ToolTip"), Description("工具提示圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("工具提示圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property ToolTipBorderRadius As Integer
         Get
             Return 提示圆角半径
@@ -1200,7 +1213,7 @@ Public Class ModernComboBox
     End Property
 
     Private 提示内边距 As New Padding(10, 10, 10, 10)
-    <Category("LakeUI - ToolTip"), Description("工具提示内边距"), DefaultValue(GetType(Padding), "10, 10, 10, 10"), Browsable(True)>
+    <Category("布局"), Description("工具提示内边距"), DefaultValue(GetType(Padding), "10, 10, 10, 10"), Browsable(True)>
     Public Property ToolTipPadding As Padding
         Get
             Return 提示内边距
@@ -1211,7 +1224,7 @@ Public Class ModernComboBox
     End Property
 
     Private 提示最大宽度 As Integer = 300
-    <Category("LakeUI - ToolTip"), Description("工具提示最大宽度"), DefaultValue(GetType(Integer), "300"), Browsable(True)>
+    <Category("布局"), Description("工具提示最大宽度"), DefaultValue(GetType(Integer), "300"), Browsable(True)>
     Public Property ToolTipMaxWidth As Integer
         Get
             Return 提示最大宽度
@@ -1222,7 +1235,7 @@ Public Class ModernComboBox
     End Property
 
     Private 提示间距 As Integer = 0
-    <Category("LakeUI - ToolTip"), Description("工具提示与下拉列表的水平间距（逻辑像素，可为负数）"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("工具提示与下拉列表的水平间距（逻辑像素，可为负数）"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property ToolTipGap As Integer
         Get
             Return 提示间距
@@ -1233,7 +1246,7 @@ Public Class ModernComboBox
     End Property
 
     Private 提示默认侧 As ToolTipSideEnum = ToolTipSideEnum.Right
-    <Category("LakeUI - ToolTip"), Description("工具提示默认显示在下拉列表左侧还是右侧"), DefaultValue(GetType(ToolTipSideEnum), "Right"), Browsable(True)>
+    <Category("交互"), Description("工具提示默认显示在下拉列表左侧还是右侧"), DefaultValue(GetType(ToolTipSideEnum), "Right"), Browsable(True)>
     Public Property ToolTipSide As ToolTipSideEnum
         Get
             Return 提示默认侧
@@ -1249,7 +1262,7 @@ Public Class ModernComboBox
     ''' 从而实现跨越任意层级的"穿透显示"效果。
     ''' 为 Nothing 时不进行背景采样。
     ''' </summary>
-    <Category("LakeUI"),
+    <Category("渲染"),
                   Description("背景采样源（超容器背景映射）。设置后将跨越任意层级直接采样此控件的绘制内容作为透明背景；为空时不进行背景采样。"),
                  DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -1852,6 +1865,16 @@ Public Class ModernComboBox
         Private _hoverIndex As Integer = -1
         Private _pressedIndex As Integer = -1
         Private _scrollOffset As Integer = 0
+        Private _scrollPosition As Single
+        Private _scrollTarget As Single
+        Private _scrollAnimationRunning As Boolean
+        Private _scrollAnimationLastTicks As Long
+        Private ReadOnly _scrollAnimationHelper As New D3D_AnimationHelper(Me) With {.Duration = 300, .FPS = 0, .FrameLoopUsesExternalDeadline = True, .FrameLoopRequestsInvalidate = False}
+        Private ReadOnly _scrollFrameClock As New D3D_CompositionFrameClock()
+        Private _thumbTargetOffset As Integer
+        Private _thumbFrameDeadline As Long
+        Private ReadOnly _thumbFrameHelper As New D3D_AnimationHelper(Me) With {.FrameLoopUsesExternalDeadline = True, .FrameLoopRequestsInvalidate = False}
+        Private ReadOnly _thumbFrameClock As New D3D_CompositionFrameClock()
         Private _scrollBarVisible As Boolean = False
         Private _scrollBar As New D3D_ScrollBarRenderer()
 
@@ -1917,8 +1940,8 @@ Public Class ModernComboBox
                     Math.Max(0, h - Inset - top))
             End Function
 
-            Public Function ItemRect(w As Integer, visualIndex As Integer) As RectangleF
-                Return RowRect(w, FirstItemY + visualIndex * ItemH)
+            Public Function ItemRect(w As Integer, visualIndex As Single) As RectangleF
+                Return RowRect(w, CInt(Math.Round(FirstItemY + visualIndex * ItemH)))
             End Function
 
             Public Function PrefixTextRect(w As Integer) As RectangleF
@@ -1951,6 +1974,7 @@ Public Class ModernComboBox
 
             展开关闭计时器 = CreateFrameTimer(owner.动画帧率)
             悬停计时器 = CreateFrameTimer(owner.动画帧率)
+            _scrollAnimationHelper.FPS = owner.动画帧率
 
             _overlayMode = (owner.下拉显示模式 = DropDownDisplayMode.Overlay)
             _hasPrefixRow = _overlayMode AndAlso Not String.IsNullOrEmpty(owner.前置文本)
@@ -1994,6 +2018,8 @@ Public Class ModernComboBox
             If Not _overlayMode AndAlso owner._selectedIndex >= 0 Then
                 _scrollOffset = CalculateCenteredScrollOffset(owner._items.Count, visCount, owner._selectedIndex)
             End If
+            _scrollPosition = _scrollOffset
+            _scrollTarget = _scrollPosition
         End Sub
 
         Protected Overrides Sub OnHandleCreated(e As EventArgs)
@@ -2014,6 +2040,8 @@ Public Class ModernComboBox
         Friend Sub UpdateAnimationFPS(fps As Integer)
             展开关闭计时器.FPS = fps
             悬停计时器.FPS = fps
+            _scrollAnimationHelper.FPS = fps
+            If _scrollAnimationRunning Then 重启平滑滚动帧循环()
         End Sub
 
         Private Shared Function CalculateCenteredScrollOffset(itemCount As Integer, visibleCount As Integer, targetIndex As Integer) As Integer
@@ -2143,6 +2171,10 @@ Public Class ModernComboBox
             停止展开关闭驱动()
             If 展开关闭计时器 IsNot Nothing Then 展开关闭计时器.Dispose()
             If 悬停计时器 IsNot Nothing Then 悬停计时器.Dispose()
+            停止平滑滚动()
+            _scrollAnimationHelper.Dispose()
+            _thumbFrameHelper.StopFrameLoop()
+            _thumbFrameHelper.Dispose()
             If _backdrop IsNot Nothing Then
                 _backdrop.Dispose()
                 _backdrop = Nothing
@@ -2350,6 +2382,135 @@ Public Class ModernComboBox
             DrawDropDownScrollBar_GPU(context)
         End Sub
 
+        Private Function 当前视觉滚动偏移() As Single
+            Return If(_scrollAnimationRunning OrElse _owner.AllowSmoothScroll, _scrollPosition, CSng(_scrollOffset))
+        End Function
+
+        Friend Sub SetSmoothScroll(enabled As Boolean)
+            If Not enabled Then
+                停止平滑滚动()
+                _scrollOffset = CInt(Math.Round(_scrollPosition))
+                _scrollPosition = _scrollOffset
+                _scrollTarget = _scrollPosition
+                请求重绘()
+            Else
+                _scrollPosition = _scrollOffset
+                _scrollTarget = _scrollPosition
+            End If
+        End Sub
+
+        Private Sub 停止平滑滚动()
+            _scrollAnimationRunning = False
+            _scrollAnimationHelper.StopFrameLoop()
+            _scrollFrameClock.Reset()
+            _scrollAnimationLastTicks = 0
+        End Sub
+
+        Private Sub 设置即时滚动偏移(value As Integer)
+            停止平滑滚动()
+            Dim maxOffset = Math.Max(0, _owner._items.Count - Math.Min(_owner._items.Count, _owner.最大下拉项数))
+            _scrollOffset = Math.Max(0, Math.Min(maxOffset, value))
+            _scrollPosition = _scrollOffset
+            _scrollTarget = _scrollPosition
+        End Sub
+
+        Private Sub 设置平滑滚动目标(value As Single)
+            Dim maxOffset = Math.Max(0, _owner._items.Count - Math.Min(_owner._items.Count, _owner.最大下拉项数))
+            value = Math.Max(0.0F, Math.Min(maxOffset, value))
+            If Not IsHandleCreated OrElse _scrollAnimationHelper.Duration <= 0 Then
+                设置即时滚动偏移(CInt(Math.Round(value)))
+                Return
+            End If
+            If Not _scrollAnimationRunning Then _scrollPosition = CSng(_scrollOffset)
+            _scrollTarget = value
+            _scrollAnimationRunning = True
+            Dim now = Stopwatch.GetTimestamp()
+            _scrollAnimationLastTicks = now
+            Dim due = _scrollFrameClock.NextDeadline(Me, now, _scrollAnimationHelper.FPS)
+            平滑滚动步进(now, _scrollFrameClock.StartupLeadSeconds())
+            If _scrollAnimationRunning Then
+                _scrollAnimationHelper.SetFrameLoopNotBefore(due)
+                _scrollAnimationHelper.StartFrameLoop(AddressOf 平滑滚动帧)
+            End If
+        End Sub
+
+        Private Sub 平滑滚动帧(sender As Object, e As EventArgs)
+            If Not _scrollAnimationRunning Then Return
+            Dim now = Stopwatch.GetTimestamp()
+            Dim stepTicks = _scrollFrameClock.ScrollStepTicks(now - _scrollAnimationLastTicks, _scrollAnimationHelper.FPS)
+            平滑滚动步进(now, CSng(stepTicks / CDbl(Stopwatch.Frequency)))
+            If _scrollAnimationRunning Then
+                _scrollAnimationHelper.SetFrameLoopNotBefore(_scrollFrameClock.NextDeadline(Me, now, _scrollAnimationHelper.FPS))
+            End If
+        End Sub
+
+        Private Sub 平滑滚动步进(now As Long, dt As Single)
+            If Not _scrollAnimationRunning Then Return
+            If dt < 0.001F Then dt = 0.001F
+            _scrollAnimationLastTicks = now
+            Dim coefficient As Double = Math.Max(1.0R, 4200.0R / Math.Max(1, _scrollAnimationHelper.Duration))
+            Dim remaining = (_scrollTarget - _scrollPosition) * CSng(Math.Exp(-coefficient * dt))
+            If Math.Abs(remaining) <= 0.01F Then
+                _scrollPosition = _scrollTarget
+                _scrollOffset = CInt(Math.Floor(_scrollPosition))
+                停止平滑滚动()
+            Else
+                _scrollPosition = _scrollTarget - remaining
+                _scrollOffset = CInt(Math.Floor(_scrollPosition))
+            End If
+            Dim pointer = PointToClient(Control.MousePosition)
+            Dim hitIndex = GetItemIndexAtY(pointer.Y)
+            If hitIndex <> _hoverIndex Then
+                _hoverIndex = hitIndex
+                更新悬停动画()
+            End If
+            请求重绘()
+        End Sub
+
+        Private Sub 重启平滑滚动帧循环()
+            If Not _scrollAnimationRunning Then Return
+            _scrollAnimationHelper.StopFrameLoop()
+            _scrollFrameClock.Reset()
+            Dim now = Stopwatch.GetTimestamp()
+            _scrollAnimationLastTicks = now
+            _scrollAnimationHelper.SetFrameLoopNotBefore(_scrollFrameClock.NextDeadline(Me, now, _scrollAnimationHelper.FPS))
+            _scrollAnimationHelper.StartFrameLoop(AddressOf 平滑滚动帧)
+        End Sub
+
+        Private Sub UpdateThumbDrag(y As Integer)
+            _thumbTargetOffset = _scrollBar.DragMove(y, _owner._items.Count, Math.Min(_owner._items.Count, _owner.最大下拉项数))
+            If _thumbTargetOffset = CInt(Math.Round(_scrollPosition)) OrElse _thumbFrameHelper.IsFrameLoopRunning Then Return
+            Dim now = Stopwatch.GetTimestamp()
+            If now >= _thumbFrameDeadline Then
+                ApplyThumbOffset()
+                _thumbFrameDeadline = _thumbFrameClock.NextDeadline(Me, now, 0)
+            Else
+                _thumbFrameHelper.SetFrameLoopNotBefore(_thumbFrameDeadline)
+                _thumbFrameHelper.StartFrameLoop(AddressOf ThumbFrameTick)
+            End If
+        End Sub
+
+        Private Sub ThumbFrameTick(sender As Object, e As EventArgs)
+            _thumbFrameHelper.StopFrameLoop()
+            If Not _scrollBar.IsDragging Then Return
+            ApplyThumbOffset()
+            _thumbFrameDeadline = _thumbFrameClock.NextDeadline(Me, Stopwatch.GetTimestamp(), 0)
+        End Sub
+
+        Private Sub ApplyThumbOffset()
+            If _thumbTargetOffset = CInt(Math.Round(_scrollPosition)) Then Return
+            设置即时滚动偏移(_thumbTargetOffset)
+            请求重绘()
+        End Sub
+
+        Private Sub EndThumbDrag()
+            _thumbFrameHelper.StopFrameLoop()
+            ApplyThumbOffset()
+            _scrollBar.EndDrag()
+            If Capture Then Capture = False
+            请求GPU渲染(_scrollBar.TrackRect)
+        End Sub
+
         Private Sub UpdateScrollBarLayout(w As Integer, h As Integer)
             If Not _scrollBarVisible Then Return
             Dim s As Single = _owner.DpiScale()
@@ -2358,7 +2519,7 @@ Public Class ModernComboBox
             _scrollBar.ComputeLayout(w, h, bw, 0,
                 _owner.下拉内边距.Top + prefixH, _owner.下拉内边距.Bottom,
                 _owner.下拉滚动条宽度,
-                _owner._items.Count, Math.Min(_owner._items.Count, _owner.最大下拉项数), _scrollOffset)
+                _owner._items.Count, Math.Min(_owner._items.Count, _owner.最大下拉项数), 当前视觉滚动偏移())
         End Sub
 
         Private Function DrawDropDownBackdrop_GPU(context As D3D_PaintContext, w As Integer, h As Integer) As Boolean
@@ -2398,7 +2559,7 @@ Public Class ModernComboBox
                                       悬停动画当前高度)
             End If
 
-            Dim visualIndex As Integer = _hoverIndex - _scrollOffset
+            Dim visualIndex As Single = _hoverIndex - 当前视觉滚动偏移()
             If visualIndex < 0 OrElse visualIndex >= layout.VisCount Then Return RectangleF.Empty
             Return layout.ItemRect(w, visualIndex)
         End Function
@@ -2430,10 +2591,13 @@ Public Class ModernComboBox
             Dim clipRect As RectangleF = layout.ClipRect(w, h)
             If clipRect.Width <= 0 OrElse clipRect.Height <= 0 Then Return
             Using context.PushClip(clipRect)
-                For i As Integer = 0 To layout.VisCount - 1
-                    Dim idx As Integer = i + _scrollOffset
+                Dim visualOffset As Single = 当前视觉滚动偏移()
+                Dim firstIndex As Integer = CInt(Math.Floor(visualOffset))
+                Dim fraction As Single = visualOffset - firstIndex
+                For i As Integer = 0 To layout.VisCount
+                    Dim idx As Integer = i + firstIndex
                     If idx >= _owner._items.Count Then Exit For
-                    Dim itemRect As RectangleF = layout.ItemRect(w, i)
+                    Dim itemRect As RectangleF = layout.ItemRect(w, i - fraction)
 
                     If idx = _owner._selectedIndex AndAlso _owner.下拉选中颜色.A > 0 Then
                         context.FillRectangle(itemRect, _owner.下拉选中颜色)
@@ -2442,10 +2606,10 @@ Public Class ModernComboBox
 
                 绘制悬停焦点_GPU(context, w, layout)
 
-                For i As Integer = 0 To layout.VisCount - 1
-                    Dim idx As Integer = i + _scrollOffset
+                For i As Integer = 0 To layout.VisCount
+                    Dim idx As Integer = i + firstIndex
                     If idx >= _owner._items.Count Then Exit For
-                    Dim itemRect As RectangleF = layout.ItemRect(w, i)
+                    Dim itemRect As RectangleF = layout.ItemRect(w, i - fraction)
                     Dim textColor As Color = If(idx = _owner._selectedIndex AndAlso _owner.下拉选中文字颜色 <> Color.Empty,
                         _owner.下拉选中文字颜色,
                         _owner.ForeColor)
@@ -2474,17 +2638,15 @@ Public Class ModernComboBox
             Dim localY As Integer = y - layout.FirstItemY
             If localY < 0 OrElse layout.ItemH <= 0 Then Return -1
 
-            Dim visualIndex As Integer = localY \ layout.ItemH
-            If visualIndex < 0 OrElse visualIndex >= layout.VisCount Then Return -1
-
-            Dim idx As Integer = visualIndex + _scrollOffset
+            If localY >= layout.VisCount * layout.ItemH Then Return -1
+            Dim idx As Integer = CInt(Math.Floor(localY / CDbl(layout.ItemH) + 当前视觉滚动偏移()))
             If idx < 0 OrElse idx >= _owner._items.Count Then Return -1
             Return idx
         End Function
 
         Private Function GetItemRect(index As Integer) As RectangleF
             Dim layout As New DropDownLayout(Me, ClientRectangle.Width)
-            Return New RectangleF(0, layout.FirstItemY + (index - _scrollOffset) * layout.ItemH,
+            Return New RectangleF(0, layout.FirstItemY + (index - 当前视觉滚动偏移()) * layout.ItemH,
                 ClientRectangle.Width, layout.ItemH)
         End Function
 
@@ -2557,9 +2719,7 @@ Public Class ModernComboBox
         Protected Overrides Sub OnMouseMove(e As MouseEventArgs)
             MyBase.OnMouseMove(e)
             If _scrollBar.IsDragging Then
-                Dim total As Integer = _owner._items.Count
-                Dim vis As Integer = Math.Min(total, _owner.最大下拉项数)
-                _scrollOffset = _scrollBar.DragMove(e.Y, total, vis)
+                UpdateThumbDrag(e.Y)
                 请求重绘()
                 Return
             End If
@@ -2582,12 +2742,23 @@ Public Class ModernComboBox
         Protected Overrides Sub OnMouseDown(e As MouseEventArgs)
             MyBase.OnMouseDown(e)
             If _scrollBarVisible Then
-                If _scrollBar.BeginDrag(e.Location, _scrollOffset) Then Return
+                If _scrollBar.BeginDrag(e.Location, CInt(Math.Round(_scrollPosition))) Then
+                    停止平滑滚动()
+                    _thumbTargetOffset = CInt(Math.Round(_scrollPosition))
+                    _thumbFrameClock.Reset()
+                    _thumbFrameDeadline = 0
+                    Capture = True
+                    Return
+                End If
                 Dim total As Integer = _owner._items.Count
                 Dim vis As Integer = Math.Min(total, _owner.最大下拉项数)
                 Dim newOff As Integer = _scrollBar.TrackClick(e.Location, _scrollOffset, total, vis)
                 If newOff <> _scrollOffset Then
-                    _scrollOffset = newOff
+                    If _owner.AllowSmoothScroll Then
+                        设置平滑滚动目标(newOff)
+                    Else
+                        设置即时滚动偏移(newOff)
+                    End If
                     请求重绘()
                     Return
                 End If
@@ -2598,6 +2769,10 @@ Public Class ModernComboBox
 
         Protected Overrides Sub OnMouseUp(e As MouseEventArgs)
             MyBase.OnMouseUp(e)
+            If _scrollBar.IsDragging Then
+                EndThumbDrag()
+                Return
+            End If
             _scrollBar.EndDrag()
             Dim idx As Integer = GetItemIndexAtY(e.Y)
             Dim pressedIndex As Integer = _pressedIndex
@@ -2608,6 +2783,11 @@ Public Class ModernComboBox
             ElseIf pressedIndex >= 0 Then
                 请求重绘()
             End If
+        End Sub
+
+        Protected Overrides Sub OnMouseCaptureChanged(e As EventArgs)
+            MyBase.OnMouseCaptureChanged(e)
+            If Not Capture AndAlso _scrollBar IsNot Nothing AndAlso _scrollBar.IsDragging Then EndThumbDrag()
         End Sub
 
         Protected Overrides Sub OnMouseLeave(e As EventArgs)
@@ -2626,10 +2806,23 @@ Public Class ModernComboBox
 
         Protected Overrides Sub OnMouseWheel(e As MouseEventArgs)
             MyBase.OnMouseWheel(e)
-            If Not _scrollBarVisible Then Return
+            If Not _scrollBarVisible OrElse e.Delta = 0 Then Return
             Dim total As Integer = _owner._items.Count
             Dim vis As Integer = Math.Min(total, _owner.最大下拉项数)
-            _scrollOffset = D3D_ScrollBarRenderer.HandleWheel(e.Delta, _scrollOffset, total, vis)
+            Dim wheelLines As Integer = SystemInformation.MouseWheelScrollLines
+            If wheelLines = 0 Then Return
+            Dim stepRows As Integer = If(wheelLines < 0, vis, wheelLines)
+            If _owner.AllowSmoothScroll Then
+                Dim baseOffset As Single = If(_scrollAnimationRunning, _scrollTarget, CSng(_scrollOffset))
+                Dim target = Math.Max(0.0F, Math.Min(Math.Max(0, total - vis), baseOffset - CSng(e.Delta) / 120.0F * stepRows))
+                If target <> baseOffset Then
+                    设置平滑滚动目标(target)
+                    更新悬停动画()
+                End If
+            Else
+                Dim nextOffset = D3D_ScrollBarRenderer.HandleWheel(e.Delta, _scrollOffset, total, vis, stepRows)
+                If nextOffset <> _scrollOffset Then 设置即时滚动偏移(nextOffset)
+            End If
             关闭工具提示()
             请求重绘()
         End Sub

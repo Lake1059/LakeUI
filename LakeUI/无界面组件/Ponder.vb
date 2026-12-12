@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.ComponentModel.Design
 Imports System.Drawing.Drawing2D
 Imports System.Linq
@@ -40,7 +40,7 @@ Public Class Ponder
         Private _connectorEnabled As Boolean = True
         Private _clearIndices As New List(Of Integer)()
 
-        <Category("教学"), Description("需要高亮的控件。")>
+        <Category("行为"), Description("需要高亮的控件。")>
         Public Property HighlightControl As Control
             Get
                 Return _highlightControl
@@ -50,7 +50,7 @@ Public Class Ponder
             End Set
         End Property
 
-        <Category("教学"), Description("教学文本。")>
+        <Category("文本"), Description("教学文本。")>
         Public Property Text As String
             Get
                 Return _text
@@ -60,7 +60,7 @@ Public Class Ponder
             End Set
         End Property
 
-        <Category("教学"), Description("文本相对高亮控件的方位。")>
+        <Category("文本"), Description("文本相对高亮控件的方位。")>
         Public Property TextPlacement As TextPlacementEnum
             Get
                 Return _placement
@@ -70,7 +70,7 @@ Public Class Ponder
             End Set
         End Property
 
-        <Category("教学"), Description("是否绘制高亮控件到文本的连接线。"), DefaultValue(True)>
+        <Category("交互"), Description("是否绘制高亮控件到文本的连接线。"), DefaultValue(True)>
         Public Property ConnectorEnabled As Boolean
             Get
                 Return _connectorEnabled
@@ -80,7 +80,7 @@ Public Class Ponder
             End Set
         End Property
 
-        <Category("教学"), Description("显示当前 Item 前要清除的旧 Item 索引。")>
+        <Category("数据"), Description("显示当前 Item 前要清除的旧 Item 索引。")>
         <DesignerSerializationVisibility(DesignerSerializationVisibility.Content)>
         <Editor("System.ComponentModel.Design.CollectionEditor, System.Design", GetType(System.Drawing.Design.UITypeEditor))>
         Public ReadOnly Property ClearItemIndices As List(Of Integer)
@@ -97,7 +97,7 @@ Public Class Ponder
 
     <DesignerSerializationVisibility(DesignerSerializationVisibility.Content),
      Editor("System.ComponentModel.Design.CollectionEditor, System.Design", GetType(System.Drawing.Design.UITypeEditor)),
-     Category("教学"), Description("按顺序播放的教学项目。")>
+     Category("数据"), Description("按顺序播放的教学项目。")>
     Public ReadOnly Property Items As List(Of PonderItem)
 
     Private _target As Control
@@ -154,7 +154,7 @@ Public Class Ponder
         End Get
     End Property
 
-    <Category("行为"), Description("是否在项目之间自动播放。"), DefaultValue(False)>
+    <Category("动画"), Description("是否在项目之间自动播放。"), DefaultValue(False)>
     Public Property AutoPlay As Boolean
         Get
             Return _autoPlay
@@ -165,7 +165,7 @@ Public Class Ponder
         End Set
     End Property
 
-    <Category("行为"), Description("自动播放项目间隔（毫秒）。"), DefaultValue(4500)>
+    <Category("动画"), Description("自动播放项目间隔（毫秒）。"), DefaultValue(4500)>
     Public Property AutoPlayInterval As Integer
         Get
             Return _autoPlayInterval
@@ -226,7 +226,7 @@ Public Class Ponder
         End Set
     End Property
 
-    <Category("外观"), DefaultValue(2.0F)>
+    <Category("布局"), DefaultValue(2.0F)>
     Public Property HighlightBorderWidth As Single
         Get
             Return _highlightBorderWidth
@@ -236,7 +236,7 @@ Public Class Ponder
         End Set
     End Property
 
-    <Category("外观"), DefaultValue(GetType(Padding), "6, 6, 6, 6")>
+    <Category("布局"), DefaultValue(GetType(Padding), "6, 6, 6, 6")>
     Public Property HighlightPadding As Padding
         Get
             Return _highlightPadding
@@ -246,7 +246,7 @@ Public Class Ponder
         End Set
     End Property
 
-    <Category("文本"), DefaultValue(GetType(Color), "White")>
+    <Category("外观"), DefaultValue(GetType(Color), "White")>
     Public Property TextColor As Color
         Get
             Return _textColor
@@ -256,7 +256,7 @@ Public Class Ponder
         End Set
     End Property
 
-    <Category("文本"), DefaultValue(GetType(Color), "220, 32, 32, 32")>
+    <Category("外观"), DefaultValue(GetType(Color), "220, 32, 32, 32")>
     Public Property TextBackColor As Color
         Get
             Return _textBackColor
@@ -266,7 +266,7 @@ Public Class Ponder
         End Set
     End Property
 
-    <Category("文本"), DefaultValue(GetType(Color), "230, 255, 255, 255")>
+    <Category("外观"), DefaultValue(GetType(Color), "230, 255, 255, 255")>
     Public Property TextBorderColor As Color
         Get
             Return _textBorderColor
@@ -306,7 +306,7 @@ Public Class Ponder
         End Set
     End Property
 
-    <Category("连接线"), DefaultValue(GetType(Color), "235, 255, 255, 255")>
+    <Category("外观"), DefaultValue(GetType(Color), "235, 255, 255, 255")>
     Public Property ConnectorColor As Color
         Get
             Return _connectorColor
@@ -316,7 +316,7 @@ Public Class Ponder
         End Set
     End Property
 
-    <Category("连接线"), DefaultValue(1.5F)>
+    <Category("布局"), DefaultValue(1.5F)>
     Public Property ConnectorWidth As Single
         Get
             Return _connectorWidth
@@ -326,7 +326,7 @@ Public Class Ponder
         End Set
     End Property
 
-    <Category("连接线"), DefaultValue(GetType(ConnectorStyleEnum), "Elbow")>
+    <Category("外观"), DefaultValue(GetType(ConnectorStyleEnum), "Elbow")>
     Public Property ConnectorStyle As ConnectorStyleEnum
         Get
             Return _connectorStyle
@@ -336,7 +336,7 @@ Public Class Ponder
         End Set
     End Property
 
-    <Category("按钮"), DefaultValue(GetType(ButtonCornerEnum), "TopRight")>
+    <Category("布局"), DefaultValue(GetType(ButtonCornerEnum), "TopRight")>
     Public Property ButtonCorner As ButtonCornerEnum
         Get
             Return _buttonCorner
@@ -347,7 +347,7 @@ Public Class Ponder
         End Set
     End Property
 
-    <Category("按钮"), DefaultValue(GetType(Padding), "10, 10, 10, 10")>
+    <Category("布局"), DefaultValue(GetType(Padding), "10, 10, 10, 10")>
     Public Property ButtonPadding As Padding
         Get
             Return _buttonPadding
@@ -358,7 +358,7 @@ Public Class Ponder
         End Set
     End Property
 
-    <Category("按钮"), DefaultValue(4)>
+    <Category("布局"), DefaultValue(4)>
     Public Property ButtonSpacing As Integer
         Get
             Return _buttonSpacing
@@ -369,7 +369,7 @@ Public Class Ponder
         End Set
     End Property
 
-    <Category("按钮"), DefaultValue(GetType(Size), "34, 30")>
+    <Category("布局"), DefaultValue(GetType(Size), "34, 30")>
     Public Property ButtonSize As Size
         Get
             Return _buttonSize
@@ -380,7 +380,7 @@ Public Class Ponder
         End Set
     End Property
 
-    <Category("按钮"), DefaultValue(GetType(Color), "Transparent")>
+    <Category("外观"), DefaultValue(GetType(Color), "Transparent")>
     Public Property CloseButtonBackColor As Color
         Get
             Return _closeButtonBackColor
@@ -390,7 +390,7 @@ Public Class Ponder
         End Set
     End Property
 
-    <Category("按钮"), DefaultValue(GetType(Color), "232, 17, 35")>
+    <Category("外观"), DefaultValue(GetType(Color), "232, 17, 35")>
     Public Property CloseButtonHoverBackColor As Color
         Get
             Return _closeButtonHoverBackColor
@@ -400,7 +400,7 @@ Public Class Ponder
         End Set
     End Property
 
-    <Category("按钮"), DefaultValue(GetType(Color), "White")>
+    <Category("外观"), DefaultValue(GetType(Color), "White")>
     Public Property CloseButtonGlyphColor As Color
         Get
             Return _closeButtonGlyphColor
@@ -410,7 +410,7 @@ Public Class Ponder
         End Set
     End Property
 
-    <Category("按钮"), DefaultValue(2.0F)>
+    <Category("布局"), DefaultValue(2.0F)>
     Public Property CloseButtonGlyphWidth As Single
         Get
             Return _closeButtonGlyphWidth

@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Drawing.Drawing2D
 Imports System.Numerics
 Imports System.Reflection
@@ -1431,7 +1431,7 @@ Public Class ThisIsYourWindow
     Private _useSystemBorder As Boolean
     ''' <summary>请求由 Windows 11 DWM 绘制系统默认边框。仅在使用 DWM 阴影且 BorderSize 大于 0 时生效，保留原有布局。</summary>
     ''' <remarks>系统决定边框的颜色、宽度和可见性。系统不支持或拒绝请求时仍使用 LakeUI 描边。全屏不绘制边框。</remarks>
-    <Category("LakeUI"), Description("使用 DWM 系统默认边框（仅 DWM 阴影模式）。"), DefaultValue(False)>
+    <Category("外观"), Description("使用 DWM 系统默认边框（仅 DWM 阴影模式）。"), DefaultValue(False)>
     Public Property UseSystemBorder As Boolean
         Get
             Return _useSystemBorder
@@ -1450,7 +1450,7 @@ Public Class ThisIsYourWindow
 
     Private _边框颜色 As Color = Color.FromArgb(60, 60, 60)
     ''' <summary>窗口处于激活状态时的边框绘制颜色。</summary>
-    <Category("LakeUI"), Description("窗口边框颜色。"), DefaultValue(GetType(Color), "60,60,60")>
+    <Category("外观"), Description("窗口边框颜色。"), DefaultValue(GetType(Color), "60,60,60")>
     Public Property BorderColor As Color
         Get
             Return _边框颜色
@@ -1469,7 +1469,7 @@ Public Class ThisIsYourWindow
 
     Private _边框失焦颜色 As Color = Color.FromArgb(40, 40, 40)
     ''' <summary>窗口失去焦点时的边框绘制颜色。</summary>
-    <Category("LakeUI"), Description("窗口失去焦点时的边框颜色。"), DefaultValue(GetType(Color), "40,40,40")>
+    <Category("外观"), Description("窗口失去焦点时的边框颜色。"), DefaultValue(GetType(Color), "40,40,40")>
     Public Property BorderInactiveColor As Color
         Get
             Return _边框失焦颜色
@@ -1488,7 +1488,7 @@ Public Class ThisIsYourWindow
 
     Private _边框厚度 As Integer = 1
     ''' <summary>窗口边框的绘制厚度（逻辑像素）。设为 0 表示不绘制边框；该值会同步影响窗体内边距以避免内容被边框遮挡。</summary>
-    <Category("LakeUI"), Description("窗口边框的绘制厚度（逻辑像素）。0 = 不绘制边框。"), DefaultValue(1)>
+    <Category("布局"), Description("窗口边框的绘制厚度（逻辑像素）。0 = 不绘制边框。"), DefaultValue(1)>
     Public Property BorderSize As Integer
         Get
             Return _边框厚度
@@ -1525,7 +1525,7 @@ Public Class ThisIsYourWindow
     ''' 布局宽度读取控件自身的 <see cref="Control.Width"/>，并随宿主窗体 DPI 缩放。
     ''' 一个组件同时附加多个窗体时，该控件只显示在第一个附加的窗体中。
     ''' </summary>
-    <Category("LakeUI"), Description("标题栏左侧绑定的界面控件。只显示在第一个附加的窗体中。"),
+    <Category("文本"), Description("标题栏左侧绑定的界面控件。只显示在第一个附加的窗体中。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property CaptionControl As Control
         Get
@@ -1556,7 +1556,7 @@ Public Class ThisIsYourWindow
 
     Private _标题栏高度 As Integer = 32
     ''' <summary>标题栏区域的高度（逻辑像素）。改变此值会同步重算按钮布局并调整窗体内边距。</summary>
-    <Category("LakeUI"), Description("标题栏区域的高度（逻辑像素）。"), DefaultValue(32)>
+    <Category("文本"), Description("标题栏区域的高度（逻辑像素）。"), DefaultValue(32)>
     Public Property CaptionHeight As Integer
         Get
             Return _标题栏高度
@@ -1577,7 +1577,7 @@ Public Class ThisIsYourWindow
 
     Private _标题栏底部横线高度 As Integer = 1
     ''' <summary>标题栏底部横线的高度（逻辑像素）。横线占用标题栏高度且不受 <see cref="CaptionPadding"/> 影响；设为 0 表示不绘制。</summary>
-    <Category("LakeUI"), Description("标题栏底部横线的高度（逻辑像素）。0 = 不绘制横线。"), DefaultValue(1)>
+    <Category("文本"), Description("标题栏底部横线的高度（逻辑像素）。0 = 不绘制横线。"), DefaultValue(1)>
     Public Property CaptionBottomLineHeight As Integer
         Get
             Return _标题栏底部横线高度
@@ -1593,7 +1593,7 @@ Public Class ThisIsYourWindow
 
     Private _标题栏底部横线颜色 As Color = Color.FromArgb(40, 220, 220, 220)
     ''' <summary>标题栏底部横线的颜色。</summary>
-    <Category("LakeUI"), Description("标题栏底部横线的颜色。"), DefaultValue(GetType(Color), "40, 220, 220, 220")>
+    <Category("文本"), Description("标题栏底部横线的颜色。"), DefaultValue(GetType(Color), "40, 220, 220, 220")>
     Public Property CaptionBottomLineColor As Color
         Get
             Return _标题栏底部横线颜色
@@ -1607,7 +1607,7 @@ Public Class ThisIsYourWindow
 
     Private _标题栏背景颜色 As Color = Color.FromArgb(32, 32, 32)
     ''' <summary>标题栏在窗口激活时的背景填充颜色。</summary>
-    <Category("LakeUI"), Description("标题栏的背景颜色。"), DefaultValue(GetType(Color), "32,32,32")>
+    <Category("外观"), Description("标题栏的背景颜色。"), DefaultValue(GetType(Color), "32,32,32")>
     Public Property CaptionBackColor As Color
         Get
             Return _标题栏背景颜色
@@ -1620,7 +1620,7 @@ Public Class ThisIsYourWindow
 
     Private _标题栏失焦背景颜色 As Color = Color.FromArgb(28, 28, 28)
     ''' <summary>窗口失去焦点时标题栏的背景填充颜色。</summary>
-    <Category("LakeUI"), Description("窗口失去焦点时标题栏的背景颜色。"), DefaultValue(GetType(Color), "28,28,28")>
+    <Category("外观"), Description("窗口失去焦点时标题栏的背景颜色。"), DefaultValue(GetType(Color), "28,28,28")>
     Public Property CaptionInactiveBackColor As Color
         Get
             Return _标题栏失焦背景颜色
@@ -1637,7 +1637,7 @@ Public Class ThisIsYourWindow
     ''' 保持比例缩放至撑满标题栏区域，超出部分从中心裁切。
     ''' 设为 Nothing 则不绘制背景图片。
     ''' </summary>
-    <Category("LakeUI"), Description("标题栏背景图片（居中裁切模式）。"), DefaultValue(GetType(Image), Nothing)>
+    <Category("文本"), Description("标题栏背景图片（居中裁切模式）。"), DefaultValue(GetType(Image), Nothing)>
     Public Property CaptionBackgroundImage As Image
         Get
             Return _标题栏背景图片
@@ -1655,7 +1655,7 @@ Public Class ThisIsYourWindow
     ''' 可使用半透明颜色为背景图片添加色调或降低对比度，使标题文字更易读。
     ''' 设为 Transparent 则不绘制遮罩。
     ''' </summary>
-    <Category("LakeUI"), Description("标题栏半透明遮罩颜色，绘制在背景图片之上、图标与文字之下。"), DefaultValue(GetType(Color), "Transparent")>
+    <Category("文本"), Description("标题栏半透明遮罩颜色，绘制在背景图片之上、图标与文字之下。"), DefaultValue(GetType(Color), "Transparent")>
     Public Property CaptionOverlayColor As Color
         Get
             Return _标题栏遮罩颜色
@@ -1673,7 +1673,7 @@ Public Class ThisIsYourWindow
     Private Const TitleTextPrivateProtocolTitleToken As String = "<Title>"
     Private _标题文字私有协议 As String = String.Empty
     ''' <summary>标题栏文本私有协议。仅对第一个调用 <see cref="Attach"/> 接入的窗体生效；为空时直接使用窗体 Text。</summary>
-    <Category("LakeUI"), Description("标题栏文本私有协议。仅对第一个接入的窗体生效；非空时将 <Title> 替换为该窗体真实 Text 后渲染。"), DefaultValue("")>
+    <Category("渲染"), Description("标题栏文本私有协议。仅对第一个接入的窗体生效；非空时将 <Title> 替换为该窗体真实 Text 后渲染。"), DefaultValue("")>
     Public Property TitleTextPrivateProtocol As String
         Get
             Return _标题文字私有协议
@@ -1688,7 +1688,7 @@ Public Class ThisIsYourWindow
 
     Private _标题文字颜色 As Color = Color.FromArgb(230, 230, 230)
     ''' <summary>窗口激活时的标题文字颜色。</summary>
-    <Category("LakeUI"), Description("标题文字颜色。"), DefaultValue(GetType(Color), "230,230,230")>
+    <Category("外观"), Description("标题文字颜色。"), DefaultValue(GetType(Color), "230,230,230")>
     Public Property TitleForeColor As Color
         Get
             Return _标题文字颜色
@@ -1702,7 +1702,7 @@ Public Class ThisIsYourWindow
 
     Private _标题文字失焦颜色 As Color = Color.FromArgb(140, 140, 140)
     ''' <summary>窗口失去焦点时的标题文字颜色。</summary>
-    <Category("LakeUI"), Description("窗口失去焦点时标题文字颜色。"), DefaultValue(GetType(Color), "140,140,140")>
+    <Category("外观"), Description("窗口失去焦点时标题文字颜色。"), DefaultValue(GetType(Color), "140,140,140")>
     Public Property TitleInactiveForeColor As Color
         Get
             Return _标题文字失焦颜色
@@ -1716,7 +1716,7 @@ Public Class ThisIsYourWindow
 
     Private _标题文字对齐 As TitleAlignEnum = TitleAlignEnum.Left
     ''' <summary>标题文字在可用区域内的水平对齐方式（左 / 居中 / 右）。</summary>
-    <Category("LakeUI"), Description("标题文字的水平对齐方式。"), DefaultValue(GetType(TitleAlignEnum), "Left")>
+    <Category("布局"), Description("标题文字的水平对齐方式。"), DefaultValue(GetType(TitleAlignEnum), "Left")>
     Public Property TitleAlign As TitleAlignEnum
         Get
             Return _标题文字对齐
@@ -1729,7 +1729,7 @@ Public Class ThisIsYourWindow
 
     Private _标题文字字体 As Font = Nothing
     ''' <summary>标题文字使用的字体。设为 Nothing 时使用宿主窗体的 <see cref="Control.Font"/>。</summary>
-    <Category("LakeUI"), Description("标题文字的字体。留空则使用宿主窗口的 Font。"), DefaultValue(GetType(Font), "")>
+    <Category("文本"), Description("标题文字的字体。留空则使用宿主窗口的 Font。"), DefaultValue(GetType(Font), "")>
     Public Property TitleFont As Font
         Get
             Return _标题文字字体
@@ -1744,7 +1744,7 @@ Public Class ThisIsYourWindow
 
     Private _标题文字左边距 As Integer = 10
     ''' <summary>标题文字距离其左侧元素（图标右边缘或窗口左边缘）的水平间距（逻辑像素）。</summary>
-    <Category("LakeUI"), Description("标题文字距离左侧（或图标右侧）的间距。"), DefaultValue(10)>
+    <Category("布局"), Description("标题文字距离左侧（或图标右侧）的间距。"), DefaultValue(10)>
     Public Property TitlePaddingLeft As Integer
         Get
             Return _标题文字左边距
@@ -1760,7 +1760,7 @@ Public Class ThisIsYourWindow
 
     Private _标题栏内容内边距 As Padding = Padding.Empty
     ''' <summary>标题栏内所有内容距离标题栏四周的内边距（逻辑像素）。</summary>
-    <Category("LakeUI"), Description("标题栏整体内容的四周内边距。"), DefaultValue(GetType(Padding), "0, 0, 0, 0")>
+    <Category("文本"), Description("标题栏整体内容的四周内边距。"), DefaultValue(GetType(Padding), "0, 0, 0, 0")>
     Public Property CaptionPadding As Padding
         Get
             Return _标题栏内容内边距
@@ -1776,7 +1776,7 @@ Public Class ThisIsYourWindow
 
     Private _标题文字右边距 As Integer = 10
     ''' <summary>标题文字距离其右侧元素（按钮左边缘或窗口右边缘）的水平间距（逻辑像素）。</summary>
-    <Category("LakeUI"), Description("标题文字距离右侧（或按钮左侧）的间距。"), DefaultValue(10)>
+    <Category("布局"), Description("标题文字距离右侧（或按钮左侧）的间距。"), DefaultValue(10)>
     Public Property TitlePaddingRight As Integer
         Get
             Return _标题文字右边距
@@ -1794,7 +1794,7 @@ Public Class ThisIsYourWindow
 
     Private _图标来源 As IconSourceEnum = IconSourceEnum.FormIcon
     ''' <summary>标题栏图标的来源：None 不显示、FormIcon 使用窗体 <see cref="Form.Icon"/>、Custom 使用 <see cref="CustomIcon"/>。</summary>
-    <Category("LakeUI"), Description("标题栏图标来源。"), DefaultValue(GetType(IconSourceEnum), "FormIcon")>
+    <Category("外观"), Description("标题栏图标来源。"), DefaultValue(GetType(IconSourceEnum), "FormIcon")>
     Public Property IconSource As IconSourceEnum
         Get
             Return _图标来源
@@ -1809,7 +1809,7 @@ Public Class ThisIsYourWindow
 
     Private _自定义图标 As Image = Nothing
     ''' <summary>当 <see cref="IconSource"/> 设为 Custom 时使用的自定义图像；其它来源下被忽略。</summary>
-    <Category("LakeUI"), Description("IconSource 为 Custom 时使用的图像。"), DefaultValue(GetType(Image), "")>
+    <Category("外观"), Description("IconSource 为 Custom 时使用的图像。"), DefaultValue(GetType(Image), "")>
     Public Property CustomIcon As Image
         Get
             Return _自定义图标
@@ -1823,7 +1823,7 @@ Public Class ThisIsYourWindow
 
     Private _图标大小 As Integer = 16
     ''' <summary>图标显示尺寸（正方形，逻辑像素）。</summary>
-    <Category("LakeUI"), Description("图标的显示尺寸（逻辑像素，正方形）。"), DefaultValue(16)>
+    <Category("布局"), Description("图标的显示尺寸（逻辑像素，正方形）。"), DefaultValue(16)>
     Public Property IconSize As Integer
         Get
             Return _图标大小
@@ -1839,7 +1839,7 @@ Public Class ThisIsYourWindow
 
     Private _图标内边距 As New Padding(8, 0, 0, 0)
     ''' <summary>图标四周的内边距（逻辑像素）。左右值同时决定图标与相邻内容的间距，上下值限定图标的纵向布局区域。</summary>
-    <Category("LakeUI"), Description("图标四周的内边距。"), DefaultValue(GetType(Padding), "8, 0, 0, 0")>
+    <Category("布局"), Description("图标四周的内边距。"), DefaultValue(GetType(Padding), "8, 0, 0, 0")>
     Public Property IconPadding As Padding
         Get
             Return _图标内边距
@@ -1859,7 +1859,7 @@ Public Class ThisIsYourWindow
 
     Private _按钮位置 As ButtonPositionEnum = ButtonPositionEnum.Right
     ''' <summary>最小化 / 最大化 / 关闭按钮组在标题栏中的水平位置。</summary>
-    <Category("LakeUI"), Description("控制按钮的布局位置。"), DefaultValue(GetType(ButtonPositionEnum), "Right")>
+    <Category("布局"), Description("控制按钮的布局位置。"), DefaultValue(GetType(ButtonPositionEnum), "Right")>
     Public Property ButtonPosition As ButtonPositionEnum
         Get
             Return _按钮位置
@@ -1874,7 +1874,7 @@ Public Class ThisIsYourWindow
 
     Private _按钮宽度 As Integer = 46
     ''' <summary>每个控制按钮的命中与绘制宽度（逻辑像素），最小为 16。</summary>
-    <Category("LakeUI"), Description("每个控制按钮的宽度（逻辑像素）。"), DefaultValue(46)>
+    <Category("布局"), Description("每个控制按钮的宽度（逻辑像素）。"), DefaultValue(46)>
     Public Property ButtonWidth As Integer
         Get
             Return _按钮宽度
@@ -1890,7 +1890,7 @@ Public Class ThisIsYourWindow
 
     Private _按钮符号大小 As Integer = 10
     ''' <summary>按钮内绘制的符号（×、□、—）的边长（逻辑像素），最小为 4。</summary>
-    <Category("LakeUI"), Description("按钮符号的逻辑尺寸。"), DefaultValue(10)>
+    <Category("布局"), Description("按钮符号的逻辑尺寸。"), DefaultValue(10)>
     Public Property ButtonGlyphSize As Integer
         Get
             Return _按钮符号大小
@@ -1904,7 +1904,7 @@ Public Class ThisIsYourWindow
 
     Private _按钮符号线宽 As Single = 1.0F
     ''' <summary>按钮符号线条的画笔宽度（逻辑像素），最小为 0.5。</summary>
-    <Category("LakeUI"), Description("按钮符号线条宽度。"), DefaultValue(1.0F)>
+    <Category("布局"), Description("按钮符号线条宽度。"), DefaultValue(1.0F)>
     Public Property ButtonGlyphLineWidth As Single
         Get
             Return _按钮符号线宽
@@ -1918,7 +1918,7 @@ Public Class ThisIsYourWindow
 
     Private _按钮内边距 As Padding
     ''' <summary>每个控制按钮内部的留白；可视化背景与符号绘制区域将在按钮命中区基础上向内收缩。</summary>
-    <Category("LakeUI"), Description("控制按钮的内边距。"), DefaultValue(GetType(Padding), "0, 0, 0, 0")>
+    <Category("布局"), Description("控制按钮的内边距。"), DefaultValue(GetType(Padding), "0, 0, 0, 0")>
     Public Property ButtonPadding As Padding
         Get
             Return _按钮内边距
@@ -1933,7 +1933,7 @@ Public Class ThisIsYourWindow
 
     Private _按钮圆角半径 As Integer = 0
     ''' <summary>控制按钮背景填充的圆角半径（逻辑像素）；0 表示矩形填充。</summary>
-    <Category("LakeUI"), Description("控制按钮背景圆角半径。"), DefaultValue(0)>
+    <Category("布局"), Description("控制按钮背景圆角半径。"), DefaultValue(0)>
     Public Property ButtonCornerRadius As Integer
         Get
             Return _按钮圆角半径
@@ -1947,7 +1947,7 @@ Public Class ThisIsYourWindow
 
     Private _按钮间距 As Integer = 0
     ''' <summary>相邻控制按钮之间的水平间隔（逻辑像素）。</summary>
-    <Category("LakeUI"), Description("控制按钮之间的间距。"), DefaultValue(0)>
+    <Category("布局"), Description("控制按钮之间的间距。"), DefaultValue(0)>
     Public Property ButtonSpacing As Integer
         Get
             Return _按钮间距
@@ -1963,7 +1963,7 @@ Public Class ThisIsYourWindow
 
     Private _显示全屏按钮 As Boolean = False
     ''' <summary>是否在首个附加窗体的标题栏显示全屏按钮。F11 仅对首个附加窗体生效。</summary>
-    <Category("LakeUI"), Description("是否在首个附加窗体显示全屏按钮。显示后可通过按钮或 F11 进入全屏。"), DefaultValue(False)>
+    <Category("行为"), Description("是否在首个附加窗体显示全屏按钮。显示后可通过按钮或 F11 进入全屏。"), DefaultValue(False)>
     Public Property ShowFullScreenButton As Boolean
         Get
             Return _显示全屏按钮
@@ -1982,7 +1982,7 @@ Public Class ThisIsYourWindow
 
     Private _关闭按钮背景颜色 As Color = Color.Transparent
     ''' <summary>关闭按钮默认（非悬停 / 非按下）状态下的背景颜色。</summary>
-    <Category("LakeUI"), Description("关闭按钮默认状态背景颜色。"), DefaultValue(GetType(Color), "Transparent")>
+    <Category("外观"), Description("关闭按钮默认状态背景颜色。"), DefaultValue(GetType(Color), "Transparent")>
     Public Property CloseButtonBackColor As Color
         Get
             Return _关闭按钮背景颜色
@@ -1995,7 +1995,7 @@ Public Class ThisIsYourWindow
 
     Private _关闭按钮悬停背景颜色 As Color = Color.FromArgb(232, 17, 35)
     ''' <summary>关闭按钮鼠标悬停状态下的背景颜色。</summary>
-    <Category("LakeUI"), Description("关闭按钮悬停状态背景颜色。"), DefaultValue(GetType(Color), "232,17,35")>
+    <Category("外观"), Description("关闭按钮悬停状态背景颜色。"), DefaultValue(GetType(Color), "232,17,35")>
     Public Property CloseButtonHoverBackColor As Color
         Get
             Return _关闭按钮悬停背景颜色
@@ -2008,7 +2008,7 @@ Public Class ThisIsYourWindow
 
     Private _关闭按钮按下背景颜色 As Color = Color.FromArgb(200, 15, 30)
     ''' <summary>关闭按钮被鼠标按下且仍处于悬停状态时的背景颜色。</summary>
-    <Category("LakeUI"), Description("关闭按钮按下状态背景颜色。"), DefaultValue(GetType(Color), "200,15,30")>
+    <Category("外观"), Description("关闭按钮按下状态背景颜色。"), DefaultValue(GetType(Color), "200,15,30")>
     Public Property CloseButtonPressedBackColor As Color
         Get
             Return _关闭按钮按下背景颜色
@@ -2021,7 +2021,7 @@ Public Class ThisIsYourWindow
 
     Private _关闭按钮符号颜色 As Color = Color.FromArgb(200, 200, 200)
     ''' <summary>关闭按钮默认状态下的“×”符号线条颜色。</summary>
-    <Category("LakeUI"), Description("关闭按钮默认状态符号颜色。"), DefaultValue(GetType(Color), "200,200,200")>
+    <Category("外观"), Description("关闭按钮默认状态符号颜色。"), DefaultValue(GetType(Color), "200,200,200")>
     Public Property CloseButtonGlyphColor As Color
         Get
             Return _关闭按钮符号颜色
@@ -2034,7 +2034,7 @@ Public Class ThisIsYourWindow
 
     Private _关闭按钮悬停符号颜色 As Color = Color.White
     ''' <summary>关闭按钮悬停 / 按下状态下的符号颜色。</summary>
-    <Category("LakeUI"), Description("关闭按钮悬停状态符号颜色。"), DefaultValue(GetType(Color), "White")>
+    <Category("外观"), Description("关闭按钮悬停状态符号颜色。"), DefaultValue(GetType(Color), "White")>
     Public Property CloseButtonHoverGlyphColor As Color
         Get
             Return _关闭按钮悬停符号颜色
@@ -2051,7 +2051,7 @@ Public Class ThisIsYourWindow
 
     Private _功能按钮背景颜色 As Color = Color.Transparent
     ''' <summary>最小化 / 最大化 / 还原按钮默认状态下的背景颜色。</summary>
-    <Category("LakeUI"), Description("最小化/最大化按钮默认背景颜色。"), DefaultValue(GetType(Color), "Transparent")>
+    <Category("外观"), Description("最小化/最大化按钮默认背景颜色。"), DefaultValue(GetType(Color), "Transparent")>
     Public Property CaptionButtonBackColor As Color
         Get
             Return _功能按钮背景颜色
@@ -2064,7 +2064,7 @@ Public Class ThisIsYourWindow
 
     Private _功能按钮悬停背景颜色 As Color = Color.FromArgb(55, 55, 55)
     ''' <summary>最小化/最大化按钮鼠标悬停状态下的背景颜色。</summary>
-    <Category("LakeUI"), Description("最小化/最大化按钮悬停状态背景颜色。"), DefaultValue(GetType(Color), "55,55,55")>
+    <Category("外观"), Description("最小化/最大化按钮悬停状态背景颜色。"), DefaultValue(GetType(Color), "55,55,55")>
     Public Property CaptionButtonHoverBackColor As Color
         Get
             Return _功能按钮悬停背景颜色
@@ -2077,7 +2077,7 @@ Public Class ThisIsYourWindow
 
     Private _功能按钮按下背景颜色 As Color = Color.FromArgb(70, 70, 70)
     ''' <summary>最小化/最大化按钮被按下且处于悬停状态时的背景颜色。</summary>
-    <Category("LakeUI"), Description("最小化/最大化按钮按下状态背景颜色。"), DefaultValue(GetType(Color), "70,70,70")>
+    <Category("外观"), Description("最小化/最大化按钮按下状态背景颜色。"), DefaultValue(GetType(Color), "70,70,70")>
     Public Property CaptionButtonPressedBackColor As Color
         Get
             Return _功能按钮按下背景颜色
@@ -2090,7 +2090,7 @@ Public Class ThisIsYourWindow
 
     Private _功能按钮符号颜色 As Color = Color.FromArgb(200, 200, 200)
     ''' <summary>最小化/最大化按钮默认状态下的符号线条颜色。</summary>
-    <Category("LakeUI"), Description("最小化/最大化按钮默认状态符号颜色。"), DefaultValue(GetType(Color), "200,200,200")>
+    <Category("文本"), Description("最小化/最大化按钮默认状态符号颜色。"), DefaultValue(GetType(Color), "200,200,200")>
     Public Property CaptionButtonGlyphColor As Color
         Get
             Return _功能按钮符号颜色
@@ -2103,7 +2103,7 @@ Public Class ThisIsYourWindow
 
     Private _功能按钮悬停符号颜色 As Color = Color.White
     ''' <summary>最小化/最大化按钮悬停 / 按下状态下的符号颜色。</summary>
-    <Category("LakeUI"), Description("最小化/最大化按钮悬停状态符号颜色。"), DefaultValue(GetType(Color), "White")>
+    <Category("文本"), Description("最小化/最大化按钮悬停状态符号颜色。"), DefaultValue(GetType(Color), "White")>
     Public Property CaptionButtonHoverGlyphColor As Color
         Get
             Return _功能按钮悬停符号颜色
@@ -2120,7 +2120,7 @@ Public Class ThisIsYourWindow
 
     Private _调整边框宽度 As Integer = 6
     ''' <summary>窗口边缘可触发拖拽改变大小的热区宽度（逻辑像素）。</summary>
-    <Category("LakeUI"), Description("窗口边缘的调整大小热区宽度。"), DefaultValue(6)>
+    <Category("布局"), Description("窗口边缘的调整大小热区宽度。"), DefaultValue(6)>
     Public Property ResizeBorderWidth As Integer
         Get
             Return _调整边框宽度
@@ -2132,7 +2132,7 @@ Public Class ThisIsYourWindow
 
     Private _允许调整大小 As Boolean = True
     ''' <summary>是否允许通过拖拽窗口边缘调整大小。设为 False 时禁用所有 Resize 命中测试。</summary>
-    <Category("LakeUI"), Description("是否允许通过拖拽窗口边缘调整大小。"), DefaultValue(True)>
+    <Category("布局"), Description("是否允许通过拖拽窗口边缘调整大小。"), DefaultValue(True)>
     Public Property AllowResize As Boolean
         Get
             Return _允许调整大小
@@ -2144,7 +2144,7 @@ Public Class ThisIsYourWindow
 
     Private _最大化时隐藏调整边框 As Boolean = True
     ''' <summary>窗口最大化时是否禁用边缘调整大小热区（推荐 True，避免最大化下边缘穿透到次屏）。</summary>
-    <Category("LakeUI"), Description("窗口最大化时是否禁用调整大小边框。"), DefaultValue(True)>
+    <Category("布局"), Description("窗口最大化时是否禁用调整大小边框。"), DefaultValue(True)>
     Public Property HideResizeBorderWhenMaximized As Boolean
         Get
             Return _最大化时隐藏调整边框
@@ -2163,7 +2163,7 @@ Public Class ThisIsYourWindow
     ''' 窗口圆角首选项。默认 Square 以保持既有行为；Windows 11 Build 22000+ 支持 Default、Round 和 RoundSmall。
     ''' 全屏期间始终使用直角，退出全屏后恢复当前设置。
     ''' </summary>
-    <Category("LakeUI"), Description("窗口圆角首选项。Windows 11 Build 22000+ 生效；全屏期间始终为直角。"), DefaultValue(GetType(DwmWindowStyle.CornerMode), "Square")>
+    <Category("布局"), Description("窗口圆角首选项。Windows 11 Build 22000+ 生效；全屏期间始终为直角。"), DefaultValue(GetType(DwmWindowStyle.CornerMode), "Square")>
     Public Property WindowCornerMode As DwmWindowStyle.CornerMode
         Get
             Return _窗口圆角模式
@@ -2217,7 +2217,7 @@ Public Class ThisIsYourWindow
     ''' DWM — 保留 WS_CAPTION 以获取 DWM 原生窗口阴影（可能在角落产生透明圆角伪影）。
     ''' Layer — 移除 WS_CAPTION，使用自定义分层窗口阴影。
     ''' </summary>
-    <Category("LakeUI"), Description("窗口阴影模式：None 无阴影、DWM 原生阴影、Layer 自定义分层窗口阴影。"), DefaultValue(GetType(ShadowModeEnum), "None")>
+    <Category("外观"), Description("窗口阴影模式：None 无阴影、DWM 原生阴影、Layer 自定义分层窗口阴影。"), DefaultValue(GetType(ShadowModeEnum), "None")>
     Public Property ShadowMode As ShadowModeEnum
         Get
             Return _阴影模式
@@ -2261,7 +2261,7 @@ Public Class ThisIsYourWindow
     End Property
 
     Private _分层阴影深度 As Integer = 15
-    <Category("LakeUI"), Description("分层阴影的扩展范围（逻辑像素）。值越大阴影越宽越深。仅 ShadowMode = Layer 时生效。"), DefaultValue(15)>
+    <Category("布局"), Description("分层阴影的扩展范围（逻辑像素）。值越大阴影越宽越深。仅 ShadowMode = Layer 时生效。"), DefaultValue(15)>
     Public Property LayerShadowDepth As Integer
         Get
             Return _分层阴影深度
@@ -2278,7 +2278,7 @@ Public Class ThisIsYourWindow
     End Property
 
     Private _分层阴影颜色 As Color = Color.Black
-    <Category("LakeUI"), Description("分层阴影颜色。仅 ShadowMode = Layer 时生效。"), DefaultValue(GetType(Color), "Black")>
+    <Category("外观"), Description("分层阴影颜色。仅 ShadowMode = Layer 时生效。"), DefaultValue(GetType(Color), "Black")>
     Public Property LayerShadowColor As Color
         Get
             Return _分层阴影颜色
@@ -2294,7 +2294,7 @@ Public Class ThisIsYourWindow
     End Property
 
     Private _分层阴影不透明度 As Byte = 80
-    <Category("LakeUI"), Description("分层阴影的最大不透明度 (0-255)。仅 ShadowMode = Layer 时生效。"), DefaultValue(CByte(80))>
+    <Category("外观"), Description("分层阴影的最大不透明度 (0-255)。仅 ShadowMode = Layer 时生效。"), DefaultValue(CByte(80))>
     Public Property LayerShadowOpacity As Byte
         Get
             Return _分层阴影不透明度
@@ -2315,7 +2315,7 @@ Public Class ThisIsYourWindow
     ''' 表示从窗口本体边缘向外延伸多少像素的阴影区域可以拖动调整大小。
     ''' 0 = 阴影区域不可调整大小（鼠标穿透）。仅 ShadowMode = Layer 时生效。
     ''' </summary>
-    <Category("LakeUI"), Description("分层阴影中可触发大小调整的热区宽度（逻辑像素）。0 = 阴影不可调整大小。仅 ShadowMode = Layer 时生效。"), DefaultValue(0)>
+    <Category("布局"), Description("分层阴影中可触发大小调整的热区宽度（逻辑像素）。0 = 阴影不可调整大小。仅 ShadowMode = Layer 时生效。"), DefaultValue(0)>
     Public Property LayerShadowResizeWidth As Integer
         Get
             Return _分层阴影调整宽度
@@ -2340,7 +2340,7 @@ Public Class ThisIsYourWindow
     ''' 启用后阴影绘制范围内的任意位置都可触发尺寸调整，<see cref="LayerShadowResizeWidth"/> 上限被忽略。
     ''' 仅 ShadowMode = Layer 时生效。
     ''' </summary>
-    <Category("LakeUI"), Description("是否将整个分层阴影绘制区域作为窗口大小调整热区。仅 ShadowMode = Layer 时生效。"), DefaultValue(False)>
+    <Category("布局"), Description("是否将整个分层阴影绘制区域作为窗口大小调整热区。仅 ShadowMode = Layer 时生效。"), DefaultValue(False)>
     Public Property LayerShadowResizeFullArea As Boolean
         Get
             Return _分层阴影整区可调
@@ -2444,7 +2444,7 @@ Public Class ThisIsYourWindow
     ''' 毛玻璃 / 亚克力背景模式。启用后窗体背景将由"源 + 模糊 + tint + 噪点"组成。
     ''' 该模式（非 None）下 <see cref="CaptionBackColor"/> / <see cref="CaptionInactiveBackColor"/> 不再生效。
     ''' </summary>
-    <Category("LakeUI - Backdrop"), Description("毛玻璃 / 亚克力背景模式。"), DefaultValue(GetType(BackdropModeEnum), "None")>
+    <Category("外观"), Description("毛玻璃 / 亚克力背景模式。"), DefaultValue(GetType(BackdropModeEnum), "None")>
     Public Property BackdropMode As BackdropModeEnum
         Get
             Return _毛玻璃模式
@@ -2465,7 +2465,7 @@ Public Class ThisIsYourWindow
     ''' 多个窗体共享同一个 ThisIsYourWindow 实例时，是否仅允许第一个成功 <see cref="Attach"/> 的窗体启用毛玻璃背景。
     ''' 该开关只限制 BackdropMode 非 None 时的 Renderer / WDA / 定时刷新，不影响标题栏、按钮、边框和阴影等窗口样式。
     ''' </summary>
-    <Category("LakeUI - Backdrop"), Description("是否仅允许第一个接入的窗体启用毛玻璃背景。"), DefaultValue(False)>
+    <Category("外观"), Description("是否仅允许第一个接入的窗体启用毛玻璃背景。"), DefaultValue(False)>
     Public Property BackdropFirstWindowOnly As Boolean
         Get
             Return _毛玻璃仅首个窗口
@@ -2489,7 +2489,7 @@ Public Class ThisIsYourWindow
     ''' 仅在尺寸移动结束或鼠标抬起后提交一次重绘。关闭后恢复常规 WinForms 刷新节奏。
     ''' 带有 GPU 圆角边框的窗口仍实时更新尺寸，以保证底边和内容不会使用旧坐标。
     ''' </summary>
-    <Category("LakeUI"), Description("移动/调整大小期间延迟大多数客户区刷新；带有 GPU 圆角边框的窗口仍实时更新尺寸。"), DefaultValue(True)>
+    <Category("布局"), Description("移动/调整大小期间延迟大多数客户区刷新；带有 GPU 圆角边框的窗口仍实时更新尺寸。"), DefaultValue(True)>
     Public Property SizeMoveRefreshOptimization As Boolean
         Get
             Return _尺寸移动刷新优化启用
@@ -2506,7 +2506,7 @@ Public Class ThisIsYourWindow
     ''' 当 <see cref="BackdropMode"/> = <see cref="BackdropModeEnum.Image"/> 时使用的虚拟背景图。
     ''' 图片以 cover 模式（保持比例放大撑满后居中裁切）适配窗口尺寸，再做模糊。
     ''' </summary>
-    <Category("LakeUI - Backdrop"), Description("Image 模式下作为模糊源的图片（cover 撑满窗口）。"), DefaultValue(GetType(Image), Nothing)>
+    <Category("外观"), Description("Image 模式下作为模糊源的图片（cover 撑满窗口）。"), DefaultValue(GetType(Image), Nothing)>
     Public Property BackdropImage As Image
         Get
             Return _毛玻璃图片
@@ -2525,7 +2525,7 @@ Public Class ThisIsYourWindow
     End Property
 
     Private _毛玻璃Tint颜色 As Color = Color.FromArgb(120, 32, 32, 32)
-    <Category("LakeUI - Backdrop"), Description("毛玻璃模式下激活窗口的 tint 叠加颜色（含 Alpha）。"), DefaultValue(GetType(Color), "120, 32, 32, 32")>
+    <Category("外观"), Description("毛玻璃模式下激活窗口的 tint 叠加颜色（含 Alpha）。"), DefaultValue(GetType(Color), "120, 32, 32, 32")>
     Public Property BackdropTintColor As Color
         Get
             Return _毛玻璃Tint颜色
@@ -2538,7 +2538,7 @@ Public Class ThisIsYourWindow
     End Property
 
     Private _毛玻璃Tint失焦颜色 As Color = Color.Empty
-    <Category("LakeUI - Backdrop"), Description("毛玻璃模式下失活窗口的 tint 叠加颜色。"), DefaultValue(GetType(Color), "")>
+    <Category("外观"), Description("毛玻璃模式下失活窗口的 tint 叠加颜色。"), DefaultValue(GetType(Color), "")>
     Public Property BackdropTintInactiveColor As Color
         Get
             Return _毛玻璃Tint失焦颜色
@@ -2551,7 +2551,7 @@ Public Class ThisIsYourWindow
     End Property
 
     Private _毛玻璃模糊半径 As Integer = 24
-    <Category("LakeUI - Backdrop"), Description("毛玻璃模糊半径（逻辑像素）。1 - 96。"), DefaultValue(24)>
+    <Category("布局"), Description("毛玻璃模糊半径（逻辑像素）。1 - 96。"), DefaultValue(24)>
     Public Property BackdropBlurRadius As Integer
         Get
             Return _毛玻璃模糊半径
@@ -2565,7 +2565,7 @@ Public Class ThisIsYourWindow
     End Property
 
     Private _毛玻璃模糊次数 As Integer = 3
-    <Category("LakeUI - Backdrop"), Description("box blur 通过次数（0=不模糊，直出源图后仅叠加 Tint；1=方框，3≈高斯）。"), DefaultValue(3)>
+    <Category("交互"), Description("box blur 通过次数（0=不模糊，直出源图后仅叠加 Tint；1=方框，3≈高斯）。"), DefaultValue(3)>
     Public Property BackdropBlurPasses As Integer
         Get
             Return _毛玻璃模糊次数
@@ -2579,7 +2579,7 @@ Public Class ThisIsYourWindow
     End Property
 
     Private _毛玻璃下采样 As Integer = 4
-    <Category("LakeUI - Backdrop"), Description("下采样倍率（建议 1/2/4/6/8，越大越快越糊；BackdropBlurPasses=0 时忽略）。"), DefaultValue(4)>
+    <Category("交互"), Description("下采样倍率（建议 1/2/4/6/8，越大越快越糊；BackdropBlurPasses=0 时忽略）。"), DefaultValue(4)>
     Public Property BackdropDownsampleFactor As Integer
         Get
             Return _毛玻璃下采样
@@ -2593,7 +2593,7 @@ Public Class ThisIsYourWindow
     End Property
 
     Private _毛玻璃噪点不透明度 As Byte = 18
-    <Category("LakeUI - Backdrop"), Description("噪点叠加层不透明度 (0-255)。0 = 关闭噪点。"), DefaultValue(CByte(18))>
+    <Category("外观"), Description("噪点叠加层不透明度 (0-255)。0 = 关闭噪点。"), DefaultValue(CByte(18))>
     Public Property BackdropNoiseOpacity As Byte
         Get
             Return _毛玻璃噪点不透明度
@@ -2606,7 +2606,7 @@ Public Class ThisIsYourWindow
     End Property
 
     Private _毛玻璃噪点缩放 As Single = 1.0F
-    <Category("LakeUI - Backdrop"), Description("噪点 tile 缩放（>1 颗粒变粗）。"), DefaultValue(1.0F)>
+    <Category("交互"), Description("噪点 tile 缩放（>1 颗粒变粗）。"), DefaultValue(1.0F)>
     Public Property BackdropNoiseScale As Single
         Get
             Return _毛玻璃噪点缩放
@@ -2620,7 +2620,7 @@ Public Class ThisIsYourWindow
     End Property
 
     Private _毛玻璃帧率 As Integer = 15
-    <Category("LakeUI - Backdrop"), Description("Auto 模式常态刷新帧率 (0-60)。0 = 仅事件驱动（移动或调整大小结束 / 显示）。仅在 BackdropExcludeFromCapture=True 时生效；关闭该开关时强制纯事件驱动。"), DefaultValue(15)>
+    <Category("交互"), Description("Auto 模式常态刷新帧率 (0-60)。0 = 仅事件驱动（移动或调整大小结束 / 显示）。仅在 BackdropExcludeFromCapture=True 时生效；关闭该开关时强制纯事件驱动。"), DefaultValue(15)>
     Public Property BackdropFrameRate As Integer
         Get
             Return _毛玻璃帧率
@@ -2641,7 +2641,7 @@ Public Class ThisIsYourWindow
     ''' 强制使用纯事件驱动刷新（移动或调整大小结束 / 显示），<see cref="BackdropFrameRate"/> 被忽略。
     ''' Image 模式与本属性无关：永远不抓屏、永远不启用 WDA。
     ''' </summary>
-    <Category("LakeUI - Backdrop"), Description("Auto 模式下启用 WDA_EXCLUDEFROMCAPTURE 防自照（True 才允许周期刷新；副作用：系统截图截不到本窗口）。"), DefaultValue(False)>
+    <Category("交互"), Description("Auto 模式下启用 WDA_EXCLUDEFROMCAPTURE 防自照（True 才允许周期刷新；副作用：系统截图截不到本窗口）。"), DefaultValue(False)>
     Public Property BackdropExcludeFromCapture As Boolean
         Get
             Return _毛玻璃排除截屏
@@ -2656,7 +2656,7 @@ Public Class ThisIsYourWindow
     End Property
 
     Private _边框自动颜色 As Boolean = False
-    <Category("LakeUI - Backdrop"), Description("是否在毛玻璃模式下从背景平均色自动派生边框颜色（覆盖 BorderColor / BorderInactiveColor）。"), DefaultValue(False)>
+    <Category("外观"), Description("是否在毛玻璃模式下从背景平均色自动派生边框颜色（覆盖 BorderColor / BorderInactiveColor）。"), DefaultValue(False)>
     Public Property BorderAutoColor As Boolean
         Get
             Return _边框自动颜色
@@ -2669,7 +2669,7 @@ Public Class ThisIsYourWindow
     End Property
 
     Private _分层阴影自动颜色 As Boolean = False
-    <Category("LakeUI - Backdrop"), Description("是否在毛玻璃模式下从背景平均色自动派生分层阴影颜色（覆盖 LayerShadowColor）。"), DefaultValue(False)>
+    <Category("外观"), Description("是否在毛玻璃模式下从背景平均色自动派生分层阴影颜色（覆盖 LayerShadowColor）。"), DefaultValue(False)>
     Public Property LayerShadowAutoColor As Boolean
         Get
             Return _分层阴影自动颜色
@@ -2825,7 +2825,7 @@ Public Class ThisIsYourWindow
     ''' Win32 — 禁止 DWM 过渡，使用自定义分层窗口透明度渐入动画。
     ''' None — 无动画，禁止 DWM 过渡以避免白屏闪烁。
     ''' </summary>
-    <Category("LakeUI"), Description("窗口出现时的动画方式：DWM 原生动画、Win32 自定义渐入或无动画。"), DefaultValue(GetType(WindowShowAnimationMode), "DWM")>
+    <Category("动画"), Description("窗口出现时的动画方式：DWM 原生动画、Win32 自定义渐入或无动画。"), DefaultValue(GetType(WindowShowAnimationMode), "DWM")>
     Public Property ShowAnimation As WindowShowAnimationMode
         Get
             Return _显示动画模式
@@ -2842,7 +2842,7 @@ Public Class ThisIsYourWindow
     ''' Win32 — 禁止 DWM 过渡，使用自定义透明度渐出动画。
     ''' None — 无动画，禁止 DWM 过渡以避免白屏闪烁。
     ''' </summary>
-    <Category("LakeUI"), Description("窗口关闭时的动画方式：DWM 原生动画、Win32 自定义渐出或无动画。"), DefaultValue(GetType(WindowCloseAnimationMode), "DWM")>
+    <Category("动画"), Description("窗口关闭时的动画方式：DWM 原生动画、Win32 自定义渐出或无动画。"), DefaultValue(GetType(WindowCloseAnimationMode), "DWM")>
     Public Property CloseAnimation As WindowCloseAnimationMode
         Get
             Return _关闭动画模式
@@ -2854,7 +2854,7 @@ Public Class ThisIsYourWindow
 
     Private _动画持续时间 As Integer = 200
     ''' <summary>Win32 自定义渐入 / 渐出动画的持续时间（毫秒），最小 50 毫秒。</summary>
-    <Category("LakeUI"), Description("渐入/渐出动画的持续时间（毫秒）。"), DefaultValue(200)>
+    <Category("动画"), Description("渐入/渐出动画的持续时间（毫秒）。"), DefaultValue(200)>
     Public Property AnimationDuration As Integer
         Get
             Return _动画持续时间

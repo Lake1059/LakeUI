@@ -51,14 +51,14 @@ internal static class RenderingRegression
             pixels = Read(context, bitmap, region);
         };
 
-        Require(content.Render(control, new Rectangle(30, 20, 12, 10), null), "首帧内容准备失败。");
+        Require(content.Render(control, new Rectangle(30, 20, 12, 10)), "首帧内容准备失败。");
         Require(content.LastRenderedDirtyRegion == bounds, "首个内容表面必须完整初始化。");
         Require(presenter.Present(content, 0), "首帧发布失败。");
         Require(actualRegion.Size == bounds.Size, "首个 Composition surface 必须完整初始化。");
 
         var patch = new Rectangle(33, 27, 19, 13);
         control.Patches.Add((patch, Color.FromArgb(180, 210, 30, 90)));
-        Require(content.Render(control, patch, null) && presenter.Present(content, 0), "局部更新失败。");
+        Require(content.Render(control, patch) && presenter.Present(content, 0), "局部更新失败。");
         Require(actualRegion.Width < bounds.Width && actualRegion.Height < bounds.Height, "必须实际进入局部 DComp 更新。");
         var dirty = content.LastRenderedDirtyRegion;
         dirty.Inflate(2, 2);
@@ -66,41 +66,41 @@ internal static class RenderingRegression
         Require(actualRegion.Size == dirty.Size, "滤波扩展后的更新范围不匹配。");
         var partialPixels = pixels;
 
-        Require(content.Render(control, bounds, null) && presenter.Present(content, 0), "完整参考帧失败。");
+        Require(content.Render(control, bounds) && presenter.Present(content, 0), "完整参考帧失败。");
         var reference = Crop(pixels, bounds.Width, dirty, floatOutput ? 8 : 4);
         var difference = Array.FindIndex(partialPixels, index => index >= reference.Length || partialPixels[index] != reference[index]);
         Require(difference < 0, $"局部与整面像素不一致：SSAA={scale}, FP16={fp16}, dirty={dirty}, update={actualRegion}, byte={difference}, actual={(difference >= 0 && difference < partialPixels.Length ? partialPixels[difference] : -1)}, expected={(difference >= 0 && difference < reference.Length ? reference[difference] : -1)}。");
 
         control.Coverage = false;
-        content.Render(control, patch, null);
+        content.Render(control, patch);
         Require(content.LastRenderedDirtyRegion == bounds && presenter.Present(content, 0) && actualRegion.Size == bounds.Size,
             "未声明局部覆盖时必须沿用完整绘制。");
         control.Coverage = true;
         control.FailNextDraw = true;
-        try { content.Render(control, patch, null); throw new Exception("测试绘制故障没有发生。"); }
+        try { content.Render(control, patch); throw new Exception("测试绘制故障没有发生。"); }
         catch (TestDrawException) { }
-        content.Render(control, patch, null);
+        content.Render(control, patch);
         Require(content.LastRenderedDirtyRegion == bounds && presenter.Present(content, 0), "绘制中断后的内容必须完整重建。");
 
         control.Patches.Add((new Rectangle(8, 8, 8, 8), Color.Green));
-        content.Render(control, new Rectangle(8, 8, 8, 8), null);
+        content.Render(control, new Rectangle(8, 8, 8, 8));
         control.Patches.Add((new Rectangle(80, 60, 8, 8), Color.Blue));
-        content.Render(control, new Rectangle(80, 60, 8, 8), null);
+        content.Render(control, new Rectangle(80, 60, 8, 8));
         Require(presenter.Present(content, 0) && actualRegion.Size == bounds.Size, "跳过内容修订必须完整补交。");
 
         presenter.HandleDeviceLost();
         Require(presenter.Present(content, 0) && actualRegion.Size == bounds.Size, "呈现器重建必须完整补交。");
         content.ReleaseSurfaceResources();
-        content.Render(control, patch, null);
+        content.Render(control, patch);
         Require(content.LastRenderedDirtyRegion == bounds && presenter.Present(content, 0), "内容重建必须完整补交。");
         control.Size = new Size(140, 100);
-        content.Render(control, patch, null);
+        content.Render(control, patch);
         Require(presenter.Present(content, 0) && actualRegion.Size == control.Size, "尺寸变化必须完整补交。");
         control.RebuildHandle();
-        content.Render(control, patch, null);
+        content.Render(control, patch);
         Require(presenter.Present(content, 0) && actualRegion.Size == control.Size, "句柄重建必须完整补交。");
         D3D_RenderCore.DeviceManager.InvalidateDevice();
-        content.Render(control, patch, null);
+        content.Render(control, patch);
         Require(presenter.Present(content, 0) && actualRegion.Size == control.Size, "设备代次恢复失败。");
 
         long requestedPixels = 0;
@@ -109,7 +109,7 @@ internal static class RenderingRegression
         const int count = 60;
         for (var i = 0; i < count; i++)
         {
-            Require(content.Render(control, patch, null) && presenter.Present(content, 0), "连续局部发布失败。");
+            Require(content.Render(control, patch) && presenter.Present(content, 0), "连续局部发布失败。");
         }
         watch.Stop();
         var fullPixels = (long)control.Width * control.Height * count;
@@ -267,7 +267,7 @@ internal static class RenderingRegression
                 "Ponder close hover 必须局部更新而不重绘整窗。");
             partialRegion = updated;
 
-            var surface = D3D_ControlSurfaceRegistry.RenderControl(overlay, (D3D_IGpuRenderable)overlay, default, null);
+            var surface = D3D_ControlSurfaceRegistry.RenderControl(overlay, (D3D_IGpuRenderable)overlay);
             var dirty = surface!.LastRenderedDirtyRegion;
             dirty.Inflate(2, 2);
             dirty.Intersect(overlay.ClientRectangle);

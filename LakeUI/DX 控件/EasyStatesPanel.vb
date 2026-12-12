@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Numerics
 Imports Vortice.Direct2D1
 Imports Vortice.DirectWrite
@@ -37,7 +37,7 @@ Partial Public Class EasyStatesPanel
             End Set
         End Property
 
-        <Category("LakeUI"), Description("状态卡主文本。"), DefaultValue(GetType(String), "")>
+        <Category("文本"), Description("状态卡主文本。"), DefaultValue(GetType(String), "")>
         Public Property Text As String
             Get
                 Return _text
@@ -50,7 +50,7 @@ Partial Public Class EasyStatesPanel
             End Set
         End Property
 
-        <Category("LakeUI"), Description("状态卡副文本。"), DefaultValue(GetType(String), "")>
+        <Category("文本"), Description("状态卡副文本。"), DefaultValue(GetType(String), "")>
         Public Property SubText As String
             Get
                 Return _subText
@@ -63,7 +63,7 @@ Partial Public Class EasyStatesPanel
             End Set
         End Property
 
-        <Category("LakeUI"), Description("状态卡主文本独立颜色。留空时使用 EasyStatesPanel.ForeColor。"), DefaultValue(GetType(Color), "")>
+        <Category("外观"), Description("状态卡主文本独立颜色。留空时使用 EasyStatesPanel.ForeColor。"), DefaultValue(GetType(Color), "")>
         Public Property ForeColor As Color
             Get
                 Return _foreColor
@@ -291,7 +291,7 @@ Partial Public Class EasyStatesPanel
 
     <DesignerSerializationVisibility(DesignerSerializationVisibility.Content),
      Editor("System.ComponentModel.Design.CollectionEditor, System.Design", "System.Drawing.Design.UITypeEditor, System.Drawing"),
-     Category("LakeUI"), Description("状态卡集合。"), Browsable(True)>
+     Category("数据"), Description("状态卡集合。"), Browsable(True)>
     Public ReadOnly Property Items As StateItemCollection
         Get
             Return _items
@@ -303,7 +303,7 @@ Partial Public Class EasyStatesPanel
 #Region "公开属性 - 外观"
 
     Private _backgroundSource As Control = Nothing
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源。设置后记录关联源控件；GPU 渲染由窗口合成器统一调度。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -323,7 +323,7 @@ Partial Public Class EasyStatesPanel
     End Function
 
     Private _superSamplingScale As GlobalOptions.SuperSamplingScaleEnum = GlobalOptions.SuperSamplingScaleEnum.OFF
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return _superSamplingScale
@@ -334,7 +334,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _backColor1 As Color = Color.Transparent
-    <Category("LakeUI"), Description("主体背景颜色"), DefaultValue(GetType(Color), "Transparent"), Browsable(True)>
+    <Category("外观"), Description("主体背景颜色"), DefaultValue(GetType(Color), "Transparent"), Browsable(True)>
     Public Property BackColor1 As Color
         Get
             Return _backColor1
@@ -345,7 +345,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _borderColor As Color = Color.Transparent
-    <Category("LakeUI"), Description("主体边框颜色"), DefaultValue(GetType(Color), "Transparent"), Browsable(True)>
+    <Category("外观"), Description("主体边框颜色"), DefaultValue(GetType(Color), "Transparent"), Browsable(True)>
     Public Property BorderColor As Color
         Get
             Return _borderColor
@@ -356,7 +356,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _borderSize As Integer = 0
-    <Category("LakeUI"), Description("主体边框宽度"), DefaultValue(0), Browsable(True)>
+    <Category("布局"), Description("主体边框宽度"), DefaultValue(0), Browsable(True)>
     Public Property BorderSize As Integer
         Get
             Return _borderSize
@@ -367,7 +367,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _borderRadius As Integer = 0
-    <Category("LakeUI"), Description("主体边框圆角半径"), DefaultValue(0), Browsable(True)>
+    <Category("布局"), Description("主体边框圆角半径"), DefaultValue(0), Browsable(True)>
     Public Property BorderRadius As Integer
         Get
             Return _borderRadius
@@ -377,7 +377,7 @@ Partial Public Class EasyStatesPanel
         End Set
     End Property
 
-    <Category("LakeUI"), Description("默认主文本颜色"), DefaultValue(GetType(Color), "MediumPurple"), Browsable(True)>
+    <Category("外观"), Description("默认主文本颜色"), DefaultValue(GetType(Color), "MediumPurple"), Browsable(True)>
     Public Overrides Property ForeColor As Color
         Get
             Return MyBase.ForeColor
@@ -390,7 +390,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _subTextForeColor As Color = Color.Gray
-    <Category("LakeUI"), Description("副文本颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("副文本颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property SubTextForeColor As Color
         Get
             Return _subTextForeColor
@@ -401,7 +401,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _subTextSize As Integer = 9
-    <Category("LakeUI"), Description("副文本字号"), DefaultValue(9), Browsable(True)>
+    <Category("文本"), Description("副文本字号"), DefaultValue(9), Browsable(True)>
     Public Property SubTextSize As Integer
         Get
             Return _subTextSize
@@ -417,7 +417,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _mainSubTextSpacing As Integer = 3
-    <Category("LakeUI"), Description("主副文本间距"), DefaultValue(3), Browsable(True)>
+    <Category("文本"), Description("主副文本间距"), DefaultValue(3), Browsable(True)>
     Public Property MainSubTextSpacing As Integer
         Get
             Return _mainSubTextSpacing
@@ -428,7 +428,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _disabledOverlayColor As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property DisabledOverlayColor As Color
         Get
             Return _disabledOverlayColor
@@ -443,7 +443,7 @@ Partial Public Class EasyStatesPanel
 #Region "公开属性 - 状态卡"
 
     Private _cardBackColor As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI"), Description("状态卡背景颜色"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("状态卡背景颜色"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property CardBackColor As Color
         Get
             Return _cardBackColor
@@ -454,7 +454,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _cardBorderColor As Color = Color.Transparent
-    <Category("LakeUI"), Description("状态卡边框颜色"), DefaultValue(GetType(Color), "Transparent"), Browsable(True)>
+    <Category("外观"), Description("状态卡边框颜色"), DefaultValue(GetType(Color), "Transparent"), Browsable(True)>
     Public Property CardBorderColor As Color
         Get
             Return _cardBorderColor
@@ -465,7 +465,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _cardBorderSize As Integer = 0
-    <Category("LakeUI"), Description("状态卡边框宽度"), DefaultValue(0), Browsable(True)>
+    <Category("布局"), Description("状态卡边框宽度"), DefaultValue(0), Browsable(True)>
     Public Property CardBorderSize As Integer
         Get
             Return _cardBorderSize
@@ -476,7 +476,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _cardRadius As Integer = 10
-    <Category("LakeUI"), Description("状态卡圆角半径"), DefaultValue(10), Browsable(True)>
+    <Category("布局"), Description("状态卡圆角半径"), DefaultValue(10), Browsable(True)>
     Public Property CardRadius As Integer
         Get
             Return _cardRadius
@@ -487,7 +487,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _cardSpacing As Integer = 10
-    <Category("LakeUI"), Description("状态卡之间的水平和垂直间距"), DefaultValue(10), Browsable(True)>
+    <Category("布局"), Description("状态卡之间的水平和垂直间距"), DefaultValue(10), Browsable(True)>
     Public Property CardSpacing As Integer
         Get
             Return _cardSpacing
@@ -498,7 +498,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _cardHorizontalPadding As Integer = 10
-    <Category("LakeUI"), Description("状态卡文字左右留白"), DefaultValue(10), Browsable(True)>
+    <Category("布局"), Description("状态卡文字左右留白"), DefaultValue(10), Browsable(True)>
     Public Property CardHorizontalPadding As Integer
         Get
             Return _cardHorizontalPadding
@@ -509,7 +509,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _cardVerticalPadding As Integer = 6
-    <Category("LakeUI"), Description("状态卡文字上下留白"), DefaultValue(6), Browsable(True)>
+    <Category("布局"), Description("状态卡文字上下留白"), DefaultValue(6), Browsable(True)>
     Public Property CardVerticalPadding As Integer
         Get
             Return _cardVerticalPadding
@@ -520,7 +520,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _cardPreferredWidth As Integer = 176
-    <Category("LakeUI"), Description("状态卡首选宽度。实际宽度会根据可用区域和列数自动填充调整。"), DefaultValue(176), Browsable(True)>
+    <Category("布局"), Description("状态卡首选宽度。实际宽度会根据可用区域和列数自动填充调整。"), DefaultValue(176), Browsable(True)>
     Public Property CardPreferredWidth As Integer
         Get
             Return _cardPreferredWidth
@@ -531,7 +531,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _cardMinWidth As Integer = 120
-    <Category("LakeUI"), Description("状态卡最小宽度"), DefaultValue(120), Browsable(True)>
+    <Category("布局"), Description("状态卡最小宽度"), DefaultValue(120), Browsable(True)>
     Public Property CardMinWidth As Integer
         Get
             Return _cardMinWidth
@@ -542,7 +542,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _cardMinHeight As Integer = 55
-    <Category("LakeUI"), Description("状态卡最小高度"), DefaultValue(55), Browsable(True)>
+    <Category("布局"), Description("状态卡最小高度"), DefaultValue(55), Browsable(True)>
     Public Property CardMinHeight As Integer
         Get
             Return _cardMinHeight
@@ -557,7 +557,7 @@ Partial Public Class EasyStatesPanel
 #Region "公开属性 - 滚动"
 
     Private _scrollBarWidth As Integer = 8
-    <Category("LakeUI"), Description("滚动条宽度"), DefaultValue(8), Browsable(True)>
+    <Category("滚动"), Description("滚动条宽度"), DefaultValue(8), Browsable(True)>
     Public Property ScrollBarWidth As Integer
         Get
             Return _scrollBarWidth
@@ -568,7 +568,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _scrollStep As Integer = 48
-    <Category("LakeUI"), Description("鼠标滚轮每次滚动的像素步长"), DefaultValue(48), Browsable(True)>
+    <Category("滚动"), Description("鼠标滚轮每次滚动的像素步长"), DefaultValue(48), Browsable(True)>
     Public Property ScrollStep As Integer
         Get
             Return _scrollStep
@@ -579,7 +579,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _smoothScroll As Boolean = False
-    <Category("LakeUI"), Description("是否启用平滑滚动"), DefaultValue(False), Browsable(True)>
+    <Category("滚动"), Description("是否启用平滑滚动"), DefaultValue(False), Browsable(True)>
     Public Property SmoothScroll As Boolean
         Get
             Return _smoothScroll
@@ -591,7 +591,7 @@ Partial Public Class EasyStatesPanel
         End Set
     End Property
 
-    <Category("LakeUI"), Description("平滑滚动动画时长"), DefaultValue(220), Browsable(True)>
+    <Category("滚动"), Description("平滑滚动动画时长"), DefaultValue(220), Browsable(True)>
     Public Property SmoothScrollDuration As Integer
         Get
             Return _scrollAnimationHelper.Duration
@@ -601,7 +601,7 @@ Partial Public Class EasyStatesPanel
         End Set
     End Property
 
-    <Category("LakeUI"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
     Public Property AnimationFPS As Integer
         Get
             Return _scrollAnimationHelper.FPS
@@ -612,7 +612,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _scrollBarTrackColor As Color = Color.FromArgb(20, 220, 220, 220)
-    <Category("LakeUI"), Description("滚动条轨道颜色"), DefaultValue(GetType(Color), "20, 220, 220, 220"), Browsable(True)>
+    <Category("滚动"), Description("滚动条轨道颜色"), DefaultValue(GetType(Color), "20, 220, 220, 220"), Browsable(True)>
     Public Property ScrollBarTrackColor As Color
         Get
             Return _scrollBarTrackColor
@@ -623,7 +623,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _scrollBarThumbColor As Color = Color.FromArgb(80, 220, 220, 220)
-    <Category("LakeUI"), Description("滚动条滑块颜色"), DefaultValue(GetType(Color), "80, 220, 220, 220"), Browsable(True)>
+    <Category("滚动"), Description("滚动条滑块颜色"), DefaultValue(GetType(Color), "80, 220, 220, 220"), Browsable(True)>
     Public Property ScrollBarThumbColor As Color
         Get
             Return _scrollBarThumbColor
@@ -634,7 +634,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _scrollBarThumbHoverColor As Color = Color.FromArgb(120, 220, 220, 220)
-    <Category("LakeUI"), Description("滚动条滑块悬停颜色"), DefaultValue(GetType(Color), "120, 220, 220, 220"), Browsable(True)>
+    <Category("滚动"), Description("滚动条滑块悬停颜色"), DefaultValue(GetType(Color), "120, 220, 220, 220"), Browsable(True)>
     Public Property ScrollBarThumbHoverColor As Color
         Get
             Return _scrollBarThumbHoverColor

@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Drawing.Drawing2D
 Imports System.Numerics
 Imports System.Runtime.InteropServices
@@ -1096,7 +1096,7 @@ Public Class RamMonitor
 #Region "属性"
     ' ====== 运行控制 ======
     Private 正在运行 As Boolean = False
-    <Category("LakeUI"), Description("是否启动采样；默认不工作，需手动设为 True 以开始监控。"), DefaultValue(False), Browsable(True)>
+    <Category("行为"), Description("是否启动采样；默认不工作，需手动设为 True 以开始监控。"), DefaultValue(False), Browsable(True)>
     Public Property Running As Boolean
         Get
             Return 正在运行
@@ -1115,7 +1115,7 @@ Public Class RamMonitor
     End Property
 
     Private 采样间隔值 As Integer = 1000
-    <Category("LakeUI"), Description("采样间隔 (毫秒)，与任务管理器一致默认 1000。"), DefaultValue(1000), Browsable(True)>
+    <Category("行为"), Description("采样间隔 (毫秒)，与任务管理器一致默认 1000。"), DefaultValue(1000), Browsable(True)>
     Public Property SampleInterval As Integer
         Get
             Return 采样间隔值
@@ -1129,7 +1129,7 @@ Public Class RamMonitor
     End Property
 
     Private 当前语言值 As RamMonitorLanguage = RamMonitorLanguage.Chinese
-    <Category("LakeUI"), Description("显示语言。选择 Custom 时，控件不会覆盖 RamMonitorStrings 的共享字段，由开发者自行对接。"), DefaultValue(GetType(RamMonitorLanguage), "Chinese"), Browsable(True)>
+    <Category("选择"), Description("显示语言。选择 Custom 时，控件不会覆盖 RamMonitorStrings 的共享字段，由开发者自行对接。"), DefaultValue(GetType(RamMonitorLanguage), "Chinese"), Browsable(True)>
     Public Property Language As RamMonitorLanguage
         Get
             Return 当前语言值
@@ -1146,7 +1146,7 @@ Public Class RamMonitor
 
     ' ====== 布局 ======
     Private 核心内边距值 As Single = 0
-    <Category("LakeUI"), Description("控件内部内容距离边框的内边距。"), DefaultValue(0.0F), Browsable(True)>
+    <Category("布局"), Description("控件内部内容距离边框的内边距。"), DefaultValue(0.0F), Browsable(True)>
     Public Property ContentPadding As Single
         Get
             Return 核心内边距值
@@ -1157,7 +1157,7 @@ Public Class RamMonitor
     End Property
 
     Private 圆角半径值 As Single = 0
-    <Category("LakeUI"), Description("控件区域的圆角半径，0 = 直角。"), DefaultValue(0.0F), Browsable(True)>
+    <Category("布局"), Description("控件区域的圆角半径，0 = 直角。"), DefaultValue(0.0F), Browsable(True)>
     Public Property CornerRadius As Single
         Get
             Return 圆角半径值
@@ -1169,7 +1169,7 @@ Public Class RamMonitor
 
     ' ====== 颜色 - 容器 ======
     Private 主体背景颜色值 As Color = Color.FromArgb(48, 48, 48)
-    <Category("LakeUI"), Description("主体背景颜色。"), DefaultValue(GetType(Color), "48, 48, 48"), Browsable(True)>
+    <Category("外观"), Description("主体背景颜色。"), DefaultValue(GetType(Color), "48, 48, 48"), Browsable(True)>
     Public Property BackColor1 As Color
         Get
             Return 主体背景颜色值
@@ -1180,7 +1180,7 @@ Public Class RamMonitor
     End Property
 
     Private 禁用时遮罩颜色 As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property DisabledOverlayColor As Color
         Get
             Return 禁用时遮罩颜色
@@ -1212,7 +1212,7 @@ Public Class RamMonitor
         Return 字段配置(f).Order
     End Function
 
-    <Category("LakeUI 文字 - 总大小"), Description("『总』字段显示位置。"), DefaultValue(GetType(TextSlotPosition), "Top"), Browsable(True)>
+    <Category("布局"), Description("『总』字段显示位置。"), DefaultValue(GetType(TextSlotPosition), "Top"), Browsable(True)>
     Public Property TotalPosition As TextSlotPosition
         Get
             Return 取字段位置(RamTextField.Total)
@@ -1221,7 +1221,7 @@ Public Class RamMonitor
             设置字段位置(RamTextField.Total, value)
         End Set
     End Property
-    <Category("LakeUI 文字 - 总大小"), Description("『总』字段在槽内的排序（数值越小越靠前）。"), DefaultValue(0), Browsable(True)>
+    <Category("行为"), Description("『总』字段在槽内的排序（数值越小越靠前）。"), DefaultValue(0), Browsable(True)>
     Public Property TotalOrder As Integer
         Get
             Return 取字段顺序(RamTextField.Total)
@@ -1231,7 +1231,7 @@ Public Class RamMonitor
         End Set
     End Property
 
-    <Category("LakeUI 文字 - 已用"), Description("『已用』字段显示位置。"), DefaultValue(GetType(TextSlotPosition), "Top"), Browsable(True)>
+    <Category("布局"), Description("『已用』字段显示位置。"), DefaultValue(GetType(TextSlotPosition), "Top"), Browsable(True)>
     Public Property InUsePosition As TextSlotPosition
         Get
             Return 取字段位置(RamTextField.InUse)
@@ -1240,7 +1240,7 @@ Public Class RamMonitor
             设置字段位置(RamTextField.InUse, value)
         End Set
     End Property
-    <Category("LakeUI 文字 - 已用"), Description("『已用』字段顺序。"), DefaultValue(1), Browsable(True)>
+    <Category("行为"), Description("『已用』字段顺序。"), DefaultValue(1), Browsable(True)>
     Public Property InUseOrder As Integer
         Get
             Return 取字段顺序(RamTextField.InUse)
@@ -1250,7 +1250,7 @@ Public Class RamMonitor
         End Set
     End Property
 
-    <Category("LakeUI 文字 - 已修改"), Description("『已修改』字段显示位置。"), DefaultValue(GetType(TextSlotPosition), "Top"), Browsable(True)>
+    <Category("布局"), Description("『已修改』字段显示位置。"), DefaultValue(GetType(TextSlotPosition), "Top"), Browsable(True)>
     Public Property ModifiedPosition As TextSlotPosition
         Get
             Return 取字段位置(RamTextField.Modified)
@@ -1259,7 +1259,7 @@ Public Class RamMonitor
             设置字段位置(RamTextField.Modified, value)
         End Set
     End Property
-    <Category("LakeUI 文字 - 已修改"), Description("『已修改』字段顺序。"), DefaultValue(2), Browsable(True)>
+    <Category("行为"), Description("『已修改』字段顺序。"), DefaultValue(2), Browsable(True)>
     Public Property ModifiedOrder As Integer
         Get
             Return 取字段顺序(RamTextField.Modified)
@@ -1269,7 +1269,7 @@ Public Class RamMonitor
         End Set
     End Property
 
-    <Category("LakeUI 文字 - 备用"), Description("『备用』字段显示位置。"), DefaultValue(GetType(TextSlotPosition), "Top"), Browsable(True)>
+    <Category("布局"), Description("『备用』字段显示位置。"), DefaultValue(GetType(TextSlotPosition), "Top"), Browsable(True)>
     Public Property StandbyPosition As TextSlotPosition
         Get
             Return 取字段位置(RamTextField.Standby)
@@ -1278,7 +1278,7 @@ Public Class RamMonitor
             设置字段位置(RamTextField.Standby, value)
         End Set
     End Property
-    <Category("LakeUI 文字 - 备用"), Description("『备用』字段顺序。"), DefaultValue(3), Browsable(True)>
+    <Category("行为"), Description("『备用』字段顺序。"), DefaultValue(3), Browsable(True)>
     Public Property StandbyOrder As Integer
         Get
             Return 取字段顺序(RamTextField.Standby)
@@ -1288,7 +1288,7 @@ Public Class RamMonitor
         End Set
     End Property
 
-    <Category("LakeUI 文字 - 可用"), Description("『可用』字段显示位置。"), DefaultValue(GetType(TextSlotPosition), "Top"), Browsable(True)>
+    <Category("布局"), Description("『可用』字段显示位置。"), DefaultValue(GetType(TextSlotPosition), "Top"), Browsable(True)>
     Public Property AvailablePosition As TextSlotPosition
         Get
             Return 取字段位置(RamTextField.Available)
@@ -1297,7 +1297,7 @@ Public Class RamMonitor
             设置字段位置(RamTextField.Available, value)
         End Set
     End Property
-    <Category("LakeUI 文字 - 可用"), Description("『可用』字段顺序。"), DefaultValue(4), Browsable(True)>
+    <Category("行为"), Description("『可用』字段顺序。"), DefaultValue(4), Browsable(True)>
     Public Property AvailableOrder As Integer
         Get
             Return 取字段顺序(RamTextField.Available)
@@ -1307,7 +1307,7 @@ Public Class RamMonitor
         End Set
     End Property
 
-    <Category("LakeUI 文字 - 速度"), Description("『速度』字段显示位置。"), DefaultValue(GetType(TextSlotPosition), "Bottom"), Browsable(True)>
+    <Category("布局"), Description("『速度』字段显示位置。"), DefaultValue(GetType(TextSlotPosition), "Bottom"), Browsable(True)>
     Public Property SpeedPosition As TextSlotPosition
         Get
             Return 取字段位置(RamTextField.Speed)
@@ -1316,7 +1316,7 @@ Public Class RamMonitor
             设置字段位置(RamTextField.Speed, value)
         End Set
     End Property
-    <Category("LakeUI 文字 - 速度"), Description("『速度』字段顺序。"), DefaultValue(0), Browsable(True)>
+    <Category("行为"), Description("『速度』字段顺序。"), DefaultValue(0), Browsable(True)>
     Public Property SpeedOrder As Integer
         Get
             Return 取字段顺序(RamTextField.Speed)
@@ -1326,7 +1326,7 @@ Public Class RamMonitor
         End Set
     End Property
 
-    <Category("LakeUI 文字 - 已提交"), Description("『已提交』字段显示位置。"), DefaultValue(GetType(TextSlotPosition), "Bottom"), Browsable(True)>
+    <Category("布局"), Description("『已提交』字段显示位置。"), DefaultValue(GetType(TextSlotPosition), "Bottom"), Browsable(True)>
     Public Property CommittedPosition As TextSlotPosition
         Get
             Return 取字段位置(RamTextField.Committed)
@@ -1335,7 +1335,7 @@ Public Class RamMonitor
             设置字段位置(RamTextField.Committed, value)
         End Set
     End Property
-    <Category("LakeUI 文字 - 已提交"), Description("『已提交』字段顺序。"), DefaultValue(1), Browsable(True)>
+    <Category("行为"), Description("『已提交』字段顺序。"), DefaultValue(1), Browsable(True)>
     Public Property CommittedOrder As Integer
         Get
             Return 取字段顺序(RamTextField.Committed)
@@ -1345,7 +1345,7 @@ Public Class RamMonitor
         End Set
     End Property
 
-    <Category("LakeUI 文字 - 内存类型"), Description("『内存类型（DDR）』字段显示位置。"), DefaultValue(GetType(TextSlotPosition), "Bottom"), Browsable(True)>
+    <Category("布局"), Description("『内存类型（DDR）』字段显示位置。"), DefaultValue(GetType(TextSlotPosition), "Bottom"), Browsable(True)>
     Public Property DdrTypePosition As TextSlotPosition
         Get
             Return 取字段位置(RamTextField.DdrType)
@@ -1354,7 +1354,7 @@ Public Class RamMonitor
             设置字段位置(RamTextField.DdrType, value)
         End Set
     End Property
-    <Category("LakeUI 文字 - 内存类型"), Description("『内存类型』字段顺序。"), DefaultValue(2), Browsable(True)>
+    <Category("行为"), Description("『内存类型』字段顺序。"), DefaultValue(2), Browsable(True)>
     Public Property DdrTypeOrder As Integer
         Get
             Return 取字段顺序(RamTextField.DdrType)
@@ -1364,7 +1364,7 @@ Public Class RamMonitor
         End Set
     End Property
 
-    <Category("LakeUI 文字 - 插槽"), Description("『插槽使用情况』字段显示位置。"), DefaultValue(GetType(TextSlotPosition), "Bottom"), Browsable(True)>
+    <Category("布局"), Description("『插槽使用情况』字段显示位置。"), DefaultValue(GetType(TextSlotPosition), "Bottom"), Browsable(True)>
     Public Property SlotCountPosition As TextSlotPosition
         Get
             Return 取字段位置(RamTextField.SlotCount)
@@ -1373,7 +1373,7 @@ Public Class RamMonitor
             设置字段位置(RamTextField.SlotCount, value)
         End Set
     End Property
-    <Category("LakeUI 文字 - 插槽"), Description("『插槽』字段顺序。"), DefaultValue(3), Browsable(True)>
+    <Category("行为"), Description("『插槽』字段顺序。"), DefaultValue(3), Browsable(True)>
     Public Property SlotCountOrder As Integer
         Get
             Return 取字段顺序(RamTextField.SlotCount)
@@ -1384,7 +1384,7 @@ Public Class RamMonitor
     End Property
 
     Private 插槽总数值 As Integer = 0
-    <Category("LakeUI 文字 - 插槽"), Description("主板物理内存插槽总数；0 表示使用探测到的已用模块数。"), DefaultValue(0), Browsable(True)>
+    <Category("行为"), Description("主板物理内存插槽总数；0 表示使用探测到的已用模块数。"), DefaultValue(0), Browsable(True)>
     Public Property TotalSlotCount As Integer
         Get
             Return 插槽总数值
@@ -1395,7 +1395,7 @@ Public Class RamMonitor
     End Property
 
     Private 字段分隔符值 As String = "    "
-    <Category("LakeUI"), Description("同一槽内字段之间的分隔符（默认 4 空格）。"), DefaultValue("    "), Browsable(True)>
+    <Category("行为"), Description("同一槽内字段之间的分隔符（默认 4 空格）。"), DefaultValue("    "), Browsable(True)>
     Public Property FieldSeparator As String
         Get
             Return 字段分隔符值
@@ -1406,7 +1406,7 @@ Public Class RamMonitor
     End Property
 
     Private 顶部文字对齐值 As ContentAlignment = ContentAlignment.MiddleLeft
-    <Category("LakeUI"), Description("顶部文字对齐方式。"), DefaultValue(GetType(ContentAlignment), "MiddleLeft"), Browsable(True)>
+    <Category("文本"), Description("顶部文字对齐方式。"), DefaultValue(GetType(ContentAlignment), "MiddleLeft"), Browsable(True)>
     Public Property TopTextAlign As ContentAlignment
         Get
             Return 顶部文字对齐值
@@ -1417,7 +1417,7 @@ Public Class RamMonitor
     End Property
 
     Private 底部文字对齐值 As ContentAlignment = ContentAlignment.MiddleLeft
-    <Category("LakeUI"), Description("底部文字对齐方式。"), DefaultValue(GetType(ContentAlignment), "MiddleLeft"), Browsable(True)>
+    <Category("文本"), Description("底部文字对齐方式。"), DefaultValue(GetType(ContentAlignment), "MiddleLeft"), Browsable(True)>
     Public Property BottomTextAlign As ContentAlignment
         Get
             Return 底部文字对齐值
@@ -1428,7 +1428,7 @@ Public Class RamMonitor
     End Property
 
     Private 文字内边距值 As New Padding(10)
-    <Category("LakeUI"), Description("顶部与底部文字区域的内边距。"), Browsable(True)>
+    <Category("文本"), Description("顶部与底部文字区域的内边距。"), Browsable(True)>
     Public Property TextPadding As Padding
         Get
             Return 文字内边距值
@@ -1447,7 +1447,7 @@ Public Class RamMonitor
 
     ' ====== 历史图表 ======
     Private 启用历史记录 As Boolean = True
-    <Category("LakeUI"), Description("是否启用历史记录采样。"), DefaultValue(True), Browsable(True)>
+    <Category("行为"), Description("是否启用历史记录采样。"), DefaultValue(True), Browsable(True)>
     Public Property EnableHistory As Boolean
         Get
             Return 启用历史记录
@@ -1459,7 +1459,7 @@ Public Class RamMonitor
     End Property
 
     Private 记录长度值 As Integer = 60
-    <Category("LakeUI"), Description("历史记录长度（样本数，默认 60 ≈ 1 分钟）。"), DefaultValue(60), Browsable(True)>
+    <Category("行为"), Description("历史记录长度（样本数，默认 60 ≈ 1 分钟）。"), DefaultValue(60), Browsable(True)>
     Public Property HistoryLength As Integer
         Get
             Return 记录长度值
@@ -1485,7 +1485,7 @@ Public Class RamMonitor
     End Property
 
     Private 图表背景颜色值 As Color = Color.FromArgb(24, 24, 24)
-    <Category("LakeUI"), Description("历史图表背景色；Alpha=0 时不绘制。"), DefaultValue(GetType(Color), "24, 24, 24"), Browsable(True)>
+    <Category("外观"), Description("历史图表背景色；Alpha=0 时不绘制。"), DefaultValue(GetType(Color), "24, 24, 24"), Browsable(True)>
     Public Property GraphBackColor As Color
         Get
             Return 图表背景颜色值
@@ -1496,7 +1496,7 @@ Public Class RamMonitor
     End Property
 
     Private 图表线条颜色值 As Color = Color.FromArgb(0, 200, 255)
-    <Category("LakeUI"), Description("顶部轮廓线颜色（表示 已用+已修改+备用 的总体内存占用）。"), DefaultValue(GetType(Color), "0, 200, 255"), Browsable(True)>
+    <Category("外观"), Description("顶部轮廓线颜色（表示 已用+已修改+备用 的总体内存占用）。"), DefaultValue(GetType(Color), "0, 200, 255"), Browsable(True)>
     Public Property GraphLineColor As Color
         Get
             Return 图表线条颜色值
@@ -1507,7 +1507,7 @@ Public Class RamMonitor
     End Property
 
     Private 图表线条粗细值 As Single = 1
-    <Category("LakeUI"), Description("顶部轮廓线粗细。"), DefaultValue(1.0F), Browsable(True)>
+    <Category("布局"), Description("顶部轮廓线粗细。"), DefaultValue(1.0F), Browsable(True)>
     Public Property GraphLineThickness As Single
         Get
             Return 图表线条粗细值
@@ -1518,7 +1518,7 @@ Public Class RamMonitor
     End Property
 
     Private 已用填充颜色值 As Color = Color.FromArgb(200, 0, 120, 215)
-    <Category("LakeUI"), Description("已用（In Use）填充颜色。"), DefaultValue(GetType(Color), "200, 0, 120, 215"), Browsable(True)>
+    <Category("外观"), Description("已用（In Use）填充颜色。"), DefaultValue(GetType(Color), "200, 0, 120, 215"), Browsable(True)>
     Public Property InUseFillColor As Color
         Get
             Return 已用填充颜色值
@@ -1529,7 +1529,7 @@ Public Class RamMonitor
     End Property
 
     Private 已修改填充颜色值 As Color = Color.FromArgb(180, 215, 120, 60)
-    <Category("LakeUI"), Description("已修改（Modified）填充颜色。"), DefaultValue(GetType(Color), "180, 215, 120, 60"), Browsable(True)>
+    <Category("外观"), Description("已修改（Modified）填充颜色。"), DefaultValue(GetType(Color), "180, 215, 120, 60"), Browsable(True)>
     Public Property ModifiedFillColor As Color
         Get
             Return 已修改填充颜色值
@@ -1540,7 +1540,7 @@ Public Class RamMonitor
     End Property
 
     Private 备用填充颜色值 As Color = Color.FromArgb(120, 0, 200, 255)
-    <Category("LakeUI"), Description("备用（Standby）填充颜色。"), DefaultValue(GetType(Color), "120, 0, 200, 255"), Browsable(True)>
+    <Category("外观"), Description("备用（Standby）填充颜色。"), DefaultValue(GetType(Color), "120, 0, 200, 255"), Browsable(True)>
     Public Property StandbyFillColor As Color
         Get
             Return 备用填充颜色值
@@ -1552,7 +1552,7 @@ Public Class RamMonitor
 
     ' ====== 悬停读数 ======
     Private 启用悬停读数值 As Boolean = True
-    <Category("LakeUI 悬停"), Description("是否启用鼠标悬停读数：在图表上显示垂直刻度线与当前样本的 已用/备用/可用 读数。"), DefaultValue(True), Browsable(True)>
+    <Category("交互"), Description("是否启用鼠标悬停读数：在图表上显示垂直刻度线与当前样本的 已用/备用/可用 读数。"), DefaultValue(True), Browsable(True)>
     Public Property EnableHoverReadout As Boolean
         Get
             Return 启用悬停读数值
@@ -1565,7 +1565,7 @@ Public Class RamMonitor
     End Property
 
     Private 悬停线颜色值 As Color = Color.FromArgb(200, 255, 255, 255)
-    <Category("LakeUI 悬停"), Description("悬停垂直刻度线颜色。"), DefaultValue(GetType(Color), "200, 255, 255, 255"), Browsable(True)>
+    <Category("外观"), Description("悬停垂直刻度线颜色。"), DefaultValue(GetType(Color), "200, 255, 255, 255"), Browsable(True)>
     Public Property HoverLineColor As Color
         Get
             Return 悬停线颜色值
@@ -1576,7 +1576,7 @@ Public Class RamMonitor
     End Property
 
     Private 悬停线粗细值 As Single = 1
-    <Category("LakeUI 悬停"), Description("悬停垂直刻度线粗细。"), DefaultValue(1.0F), Browsable(True)>
+    <Category("布局"), Description("悬停垂直刻度线粗细。"), DefaultValue(1.0F), Browsable(True)>
     Public Property HoverLineThickness As Single
         Get
             Return 悬停线粗细值
@@ -1587,7 +1587,7 @@ Public Class RamMonitor
     End Property
 
     Private 悬停面板背景值 As Color = Color.FromArgb(220, 20, 20, 20)
-    <Category("LakeUI 悬停"), Description("悬停读数面板背景色。"), DefaultValue(GetType(Color), "220, 20, 20, 20"), Browsable(True)>
+    <Category("外观"), Description("悬停读数面板背景色。"), DefaultValue(GetType(Color), "220, 20, 20, 20"), Browsable(True)>
     Public Property HoverPanelBackColor As Color
         Get
             Return 悬停面板背景值
@@ -1598,7 +1598,7 @@ Public Class RamMonitor
     End Property
 
     Private 悬停面板边框值 As Color = Color.FromArgb(120, 255, 255, 255)
-    <Category("LakeUI 悬停"), Description("悬停读数面板边框色。"), DefaultValue(GetType(Color), "120, 255, 255, 255"), Browsable(True)>
+    <Category("外观"), Description("悬停读数面板边框色。"), DefaultValue(GetType(Color), "120, 255, 255, 255"), Browsable(True)>
     Public Property HoverPanelBorderColor As Color
         Get
             Return 悬停面板边框值
@@ -1609,7 +1609,7 @@ Public Class RamMonitor
     End Property
 
     Private 悬停面板前景值 As Color = Color.Silver
-    <Category("LakeUI 悬停"), Description("悬停读数面板前景（文字）色。"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("悬停读数面板前景（文字）色。"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property HoverPanelForeColor As Color
         Get
             Return 悬停面板前景值
@@ -1621,7 +1621,7 @@ Public Class RamMonitor
 
     ' ====== SSAA ======
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率
@@ -1635,7 +1635,7 @@ Public Class RamMonitor
     ''' <summary>
     ''' 背景采样源（超容器背景映射）。透明背景模式下用于采样父级或指定控件作为底图。
     ''' </summary>
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源（超容器背景映射）。设置后将跨越任意层级直接采样此控件的绘制内容作为透明背景；为空时不进行背景采样。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control

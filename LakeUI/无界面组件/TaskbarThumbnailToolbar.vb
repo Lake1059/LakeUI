@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Runtime.InteropServices
 
 ''' <summary>
@@ -137,7 +137,7 @@ Public Class TaskbarThumbnailToolbar
     ''' 获取缩略图工具栏的按钮集合（最多 7 个按钮）。
     ''' 修改按钮属性后需调用 <see cref="UpdateButtons"/> 以应用更改。
     ''' </summary>
-    <Category("LakeUI"), Description("缩略图工具栏按钮集合，最多支持 7 个按钮。"),
+    <Category("行为"), Description("缩略图工具栏按钮集合，最多支持 7 个按钮。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Content), Browsable(True)>
     Public ReadOnly Property Buttons As List(Of ThumbnailToolbarButton)
         Get

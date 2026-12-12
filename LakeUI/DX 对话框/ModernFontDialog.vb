@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Drawing.Text
 Imports System.Globalization
 Imports System.Numerics
@@ -53,7 +53,7 @@ Public Class ModernFontDialog
 #Region "D2D 公共接口"
 
     Private _d2dElementBackColor As Color = Color.FromArgb(40, 220, 220, 220)
-    <Category("LakeUI"), Description("按钮、输入框和列表的基础背景色。"),
+    <Category("外观"), Description("按钮、输入框和列表的基础背景色。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property D2DElementBackColor As Color
         Get
@@ -67,7 +67,7 @@ Public Class ModernFontDialog
     End Property
 
     Private _d2dElementHoverBackColor As Color = Color.FromArgb(60, 220, 220, 220)
-    <Category("LakeUI"), Description("按钮和列表项等元素的悬停背景色。"),
+    <Category("外观"), Description("按钮和列表项等元素的悬停背景色。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property D2DElementHoverBackColor As Color
         Get
@@ -81,7 +81,7 @@ Public Class ModernFontDialog
     End Property
 
     Private _d2dElementPressedBackColor As Color = Color.FromArgb(80, 220, 220, 220)
-    <Category("LakeUI"), Description("按钮按下和列表项选中时的背景色。"),
+    <Category("选择"), Description("按钮按下和列表项选中时的背景色。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property D2DElementPressedBackColor As Color
         Get
@@ -95,7 +95,7 @@ Public Class ModernFontDialog
     End Property
 
     Private _d2dElementBorderColor As Color = Color.FromArgb(120, 220, 220, 220)
-    <Category("LakeUI"), Description("输入框获得焦点时的边框色。"),
+    <Category("外观"), Description("输入框获得焦点时的边框色。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property D2DElementBorderColor As Color
         Get
@@ -134,7 +134,7 @@ Public Class ModernFontDialog
     End Sub
 
     Private _d2dKeepWindowBackdropTransparent As Boolean = True
-    <Category("LakeUI"), Description("挂接 ThisIsYourWindow 等窗口级背景时，客户区底色保持透明，只绘制 D2D 交互元素。"),
+    <Category("外观"), Description("挂接 ThisIsYourWindow 等窗口级背景时，客户区底色保持透明，只绘制 D2D 交互元素。"),
      DefaultValue(True)>
     Public Property D2DKeepWindowBackdropTransparent As Boolean
         Get

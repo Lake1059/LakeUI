@@ -1,4 +1,5 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
+Imports System.Diagnostics
 Imports System.Drawing.Drawing2D
 Imports System.Numerics
 Imports Vortice.Direct2D1
@@ -63,7 +64,7 @@ Public Class ModernListBox
             _toolTipText = If(toolTipText, "")
         End Sub
 
-        <Category("LakeUI"), Description("对应的项文本")>
+        <Category("文本"), Description("对应的项文本")>
         Public Property ItemText As String
             Get
                 Return _itemText
@@ -73,7 +74,7 @@ Public Class ModernListBox
             End Set
         End Property
 
-        <Category("LakeUI"), Description("工具提示内容")>
+        <Category("文本"), Description("工具提示内容")>
         Public Property ToolTipText As String
             Get
                 Return _toolTipText
@@ -144,7 +145,7 @@ Public Class ModernListBox
             _icon = icon
         End Sub
 
-        <Category("LakeUI"), Description("对应的项文本")>
+        <Category("文本"), Description("对应的项文本")>
         Public Property ItemText As String
             Get
                 Return _itemText
@@ -154,7 +155,7 @@ Public Class ModernListBox
             End Set
         End Property
 
-        <Category("LakeUI"), Description("图标")>
+        <Category("外观"), Description("图标")>
         Public Property Icon As Image
             Get
                 Return _icon
@@ -295,7 +296,7 @@ Public Class ModernListBox
 #Region "字段"
     Private _backgroundSource As Control = Nothing
 
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源（GPU 背景图）。设置后将跨越任意层级直接采样此控件的绘制内容作为透明背景。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -321,13 +322,22 @@ Public Class ModernListBox
     Private _selectedIndices As New HashSet(Of Integer)
     Private _selectionAnchor As Integer = -1
     Private _scrollOffset As Integer = 0
+    Private ReadOnly _scrollAnimationHelper As New D3D_AnimationHelper(Me) With {.Duration = 300, .FPS = 0, .FrameLoopUsesExternalDeadline = True, .FrameLoopRequestsInvalidate = False}
+    Private ReadOnly _scrollFrameClock As New D3D_CompositionFrameClock()
+    Private _scrollAnimationRunning As Boolean
+    Private _scrollPosition As Single
+    Private _scrollTarget As Single
+    Private _thumbTargetOffset As Integer
+    Private _thumbFrameDeadline As Long
+    Private ReadOnly _thumbFrameHelper As New D3D_AnimationHelper(Me) With {.FrameLoopUsesExternalDeadline = True, .FrameLoopRequestsInvalidate = False}
+    Private ReadOnly _thumbFrameClock As New D3D_CompositionFrameClock()
     Private ReadOnly _scrollBar As New D3D_ScrollBarRenderer()
     Private _hoverIndex As Integer = -1
     Private _itemToolTips As ToolTipEntryCollection
     Private _itemIcons As IconEntryCollection
 
     ' 高亮位置动画
-    Private 动画帧率 As Integer = 60
+    Private 动画帧率 As Integer = 0
     Private _动画计时器 As D3D_AnimationHelper
     Private _动画驱动中 As Boolean = False
 
@@ -383,7 +393,7 @@ Public Class ModernListBox
 
     <DesignerSerializationVisibility(DesignerSerializationVisibility.Content),
      Editor("System.Windows.Forms.Design.StringCollectionEditor, System.Design", "System.Drawing.Design.UITypeEditor, System.Drawing"),
-     Category("LakeUI"), Description("列表项集合"), Browsable(True)>
+     Category("数据"), Description("列表项集合"), Browsable(True)>
     Public ReadOnly Property Items As ItemCollection
         Get
             Return _items
@@ -392,7 +402,7 @@ Public Class ModernListBox
 
     <DesignerSerializationVisibility(DesignerSerializationVisibility.Content),
      Editor("System.ComponentModel.Design.CollectionEditor, System.Design", "System.Drawing.Design.UITypeEditor, System.Drawing"),
-     Category("LakeUI"), Description("项工具提示映射（ItemText → ToolTipText）"), Browsable(True)>
+     Category("数据"), Description("项工具提示映射（ItemText → ToolTipText）"), Browsable(True)>
     Public ReadOnly Property ItemToolTips As ToolTipEntryCollection
         Get
             Return _itemToolTips
@@ -401,7 +411,7 @@ Public Class ModernListBox
 
     <DesignerSerializationVisibility(DesignerSerializationVisibility.Content),
      Editor("System.ComponentModel.Design.CollectionEditor, System.Design", "System.Drawing.Design.UITypeEditor, System.Drawing"),
-     Category("LakeUI"), Description("项图标映射（ItemText → Icon）"), Browsable(True)>
+     Category("数据"), Description("项图标映射（ItemText → Icon）"), Browsable(True)>
     Public ReadOnly Property ItemIcons As IconEntryCollection
         Get
             Return _itemIcons
@@ -558,7 +568,7 @@ Public Class ModernListBox
 #Region "属性 - 背景"
 
     Private 背景颜色 As Color = Color.FromArgb(36, 36, 36)
-    <Category("LakeUI"), Description("背景基础颜色"), DefaultValue(GetType(Color), "36,36,36"), Browsable(True)>
+    <Category("外观"), Description("背景基础颜色"), DefaultValue(GetType(Color), "36,36,36"), Browsable(True)>
     Public Property BackColor1 As Color
         Get
             Return 背景颜色
@@ -569,7 +579,7 @@ Public Class ModernListBox
     End Property
 
     Private 禁用时遮罩颜色 As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property DisabledOverlayColor As Color
         Get
             Return 禁用时遮罩颜色
@@ -584,7 +594,7 @@ Public Class ModernListBox
 #Region "属性 - 文本"
 
     Private 文本颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Overrides Property ForeColor As Color
         Get
             Return 文本颜色
@@ -599,7 +609,7 @@ Public Class ModernListBox
 #Region "属性 - 边框"
 
     Private 边框颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property BorderColor As Color
         Get
             Return 边框颜色
@@ -610,7 +620,7 @@ Public Class ModernListBox
     End Property
 
     Private 有焦点时边框颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("有焦点时边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("有焦点时边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property BorderColorFocus As Color
         Get
             Return 有焦点时边框颜色
@@ -621,7 +631,7 @@ Public Class ModernListBox
     End Property
 
     Private 边框宽度 As Integer = 1
-    <Category("LakeUI"), Description("边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
+    <Category("布局"), Description("边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
     Public Property BorderSize As Integer
         Get
             Return 边框宽度
@@ -632,7 +642,7 @@ Public Class ModernListBox
     End Property
 
     Private 边框圆角半径 As Integer = 0
-    <Category("LakeUI"), Description("边框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("边框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property BorderRadius As Integer
         Get
             Return 边框圆角半径
@@ -647,7 +657,7 @@ Public Class ModernListBox
 #Region "属性 - 项"
 
     Private 行高 As Integer = 30
-    <Category("LakeUI"), Description("行高"), DefaultValue(GetType(Integer), "30"), Browsable(True)>
+    <Category("布局"), Description("行高"), DefaultValue(GetType(Integer), "30"), Browsable(True)>
     Public Property ItemHeight As Integer
         Get
             Return 行高
@@ -662,7 +672,7 @@ Public Class ModernListBox
     End Property
 
     Private 项悬停颜色 As Color = Color.FromArgb(60, 60, 60)
-    <Category("LakeUI"), Description("项悬停背景颜色"), DefaultValue(GetType(Color), "60,60,60"), Browsable(True)>
+    <Category("外观"), Description("项悬停背景颜色"), DefaultValue(GetType(Color), "60,60,60"), Browsable(True)>
     Public Property ItemHoverColor As Color
         Get
             Return 项悬停颜色
@@ -673,7 +683,7 @@ Public Class ModernListBox
     End Property
 
     Private 项选中颜色 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI"), Description("项选中背景颜色"), DefaultValue(GetType(Color), "80,80,80"), Browsable(True)>
+    <Category("选择"), Description("项选中背景颜色"), DefaultValue(GetType(Color), "80,80,80"), Browsable(True)>
     Public Property ItemSelectedColor As Color
         Get
             Return 项选中颜色
@@ -684,7 +694,7 @@ Public Class ModernListBox
     End Property
 
     Private 项左内边距 As Integer = 5
-    <Category("LakeUI"), Description("项文本左内边距"), DefaultValue(GetType(Integer), "5"), Browsable(True)>
+    <Category("布局"), Description("项文本左内边距"), DefaultValue(GetType(Integer), "5"), Browsable(True)>
     Public Property ItemPaddingLeft As Integer
         Get
             Return 项左内边距
@@ -699,7 +709,7 @@ Public Class ModernListBox
 #Region "属性 - 复选框"
 
     Private 显示复选框 As Boolean = False
-    <Category("LakeUI"), Description("是否显示复选框"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
+    <Category("行为"), Description("是否显示复选框"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
     Public Property ShowCheckBox As Boolean
         Get
             Return 显示复选框
@@ -710,7 +720,7 @@ Public Class ModernListBox
     End Property
 
     Private 复选框大小 As Integer = 20
-    <Category("LakeUI"), Description("复选框大小"), DefaultValue(GetType(Integer), "20"), Browsable(True)>
+    <Category("布局"), Description("复选框大小"), DefaultValue(GetType(Integer), "20"), Browsable(True)>
     Public Property CheckBoxSize As Integer
         Get
             Return 复选框大小
@@ -722,7 +732,7 @@ Public Class ModernListBox
     End Property
 
     Private 复选框左边距 As Integer = 5
-    <Category("LakeUI"), Description("复选框左边距"), DefaultValue(GetType(Integer), "5"), Browsable(True)>
+    <Category("布局"), Description("复选框左边距"), DefaultValue(GetType(Integer), "5"), Browsable(True)>
     Public Property CheckBoxMarginLeft As Integer
         Get
             Return 复选框左边距
@@ -733,7 +743,7 @@ Public Class ModernListBox
     End Property
 
     Private 复选框右边距 As Integer = 10
-    <Category("LakeUI"), Description("复选框右边距"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
+    <Category("布局"), Description("复选框右边距"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
     Public Property CheckBoxMarginRight As Integer
         Get
             Return 复选框右边距
@@ -744,7 +754,7 @@ Public Class ModernListBox
     End Property
 
     Private 复选框边框颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("复选框边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("复选框边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property CheckBoxBorderColor As Color
         Get
             Return 复选框边框颜色
@@ -755,7 +765,7 @@ Public Class ModernListBox
     End Property
 
     Private 复选框边框宽度 As Integer = 1
-    <Category("LakeUI"), Description("复选框边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
+    <Category("布局"), Description("复选框边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
     Public Property CheckBoxBorderWidth As Integer
         Get
             Return 复选框边框宽度
@@ -766,7 +776,7 @@ Public Class ModernListBox
     End Property
 
     Private 复选框圆角半径 As Integer = 0
-    <Category("LakeUI"), Description("复选框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("复选框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property CheckBoxBorderRadius As Integer
         Get
             Return 复选框圆角半径
@@ -777,7 +787,7 @@ Public Class ModernListBox
     End Property
 
     Private 复选框背景颜色 As Color = Color.FromArgb(56, 56, 56)
-    <Category("LakeUI"), Description("复选框背景颜色"), DefaultValue(GetType(Color), "56, 56, 56"), Browsable(True)>
+    <Category("外观"), Description("复选框背景颜色"), DefaultValue(GetType(Color), "56, 56, 56"), Browsable(True)>
     Public Property CheckBoxBackColor As Color
         Get
             Return 复选框背景颜色
@@ -788,7 +798,7 @@ Public Class ModernListBox
     End Property
 
     Private 复选框勾选颜色 As Color = Color.LimeGreen
-    <Category("LakeUI"), Description("复选框勾选标记颜色"), DefaultValue(GetType(Color), "LimeGreen"), Browsable(True)>
+    <Category("选择"), Description("复选框勾选标记颜色"), DefaultValue(GetType(Color), "LimeGreen"), Browsable(True)>
     Public Property CheckBoxCheckedColor As Color
         Get
             Return 复选框勾选颜色
@@ -799,7 +809,7 @@ Public Class ModernListBox
     End Property
 
     Private 复选框叉选颜色 As Color = Color.IndianRed
-    <Category("LakeUI"), Description("复选框叉选标记颜色"), DefaultValue(GetType(Color), "IndianRed"), Browsable(True)>
+    <Category("外观"), Description("复选框叉选标记颜色"), DefaultValue(GetType(Color), "IndianRed"), Browsable(True)>
     Public Property CheckBoxCrossedColor As Color
         Get
             Return 复选框叉选颜色
@@ -810,7 +820,7 @@ Public Class ModernListBox
     End Property
 
     Private 复选框标记线宽 As Integer = 2
-    <Category("LakeUI"), Description("复选框内部标记线宽"), DefaultValue(GetType(Integer), "2"), Browsable(True)>
+    <Category("布局"), Description("复选框内部标记线宽"), DefaultValue(GetType(Integer), "2"), Browsable(True)>
     Public Property CheckBoxMarkWidth As Integer
         Get
             Return 复选框标记线宽
@@ -826,7 +836,7 @@ Public Class ModernListBox
 #Region "属性 - 图标"
 
     Private 图标尺寸 As New Size(20, 20)
-    <Category("LakeUI"), Description("项图标绘制尺寸"), DefaultValue(GetType(Size), "20, 20"), Browsable(True)>
+    <Category("布局"), Description("项图标绘制尺寸"), DefaultValue(GetType(Size), "20, 20"), Browsable(True)>
     Public Property IconSize As Size
         Get
             Return 图标尺寸
@@ -837,7 +847,7 @@ Public Class ModernListBox
     End Property
 
     Private 图标右边距 As Integer = 10
-    <Category("LakeUI"), Description("图标右边距"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
+    <Category("布局"), Description("图标右边距"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
     Public Property IconMarginRight As Integer
         Get
             Return 图标右边距
@@ -852,7 +862,7 @@ Public Class ModernListBox
 #Region "属性 - 滚动条"
 
     Private 滚动条宽度 As Integer = 10
-    <Category("LakeUI"), Description("滚动条宽度"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
+    <Category("滚动"), Description("滚动条宽度"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
     Public Property ScrollBarWidth As Integer
         Get
             Return 滚动条宽度
@@ -865,7 +875,7 @@ Public Class ModernListBox
 
     Private Shared ReadOnly 默认滚动条颜色 As Color = Color.FromArgb(140, 140, 140)
     Private 滚动条颜色 As Color = 默认滚动条颜色
-    <Category("LakeUI"), Description("滚动条滑块颜色"), Browsable(True)>
+    <Category("滚动"), Description("滚动条滑块颜色"), Browsable(True)>
     Public Property ScrollBarColor As Color
         Get
             Return 滚动条颜色
@@ -885,7 +895,7 @@ Public Class ModernListBox
 
     Private Shared ReadOnly 默认滚动条悬停颜色 As Color = Color.FromArgb(200, 200, 200)
     Private 滚动条悬停颜色 As Color = 默认滚动条悬停颜色
-    <Category("LakeUI"), Description("滚动条滑块悬停/拖拽颜色"), Browsable(True)>
+    <Category("滚动"), Description("滚动条滑块悬停/拖拽颜色"), Browsable(True)>
     Public Property ScrollBarHoverColor As Color
         Get
             Return 滚动条悬停颜色
@@ -905,7 +915,7 @@ Public Class ModernListBox
 
     Private Shared ReadOnly 默认滚动条轨道颜色 As Color = Color.FromArgb(20, 255, 255, 255)
     Private 滚动条轨道颜色 As Color = 默认滚动条轨道颜色
-    <Category("LakeUI"), Description("滚动条轨道颜色"), Browsable(True)>
+    <Category("滚动"), Description("滚动条轨道颜色"), Browsable(True)>
     Public Property ScrollBarTrackColor As Color
         Get
             Return 滚动条轨道颜色
@@ -928,7 +938,7 @@ Public Class ModernListBox
 #Region "属性 - 工具提示"
 
     Private 提示背景颜色 As Color = Color.FromArgb(50, 50, 50)
-    <Category("LakeUI"), Description("工具提示背景颜色"), DefaultValue(GetType(Color), "50,50,50"), Browsable(True)>
+    <Category("外观"), Description("工具提示背景颜色"), DefaultValue(GetType(Color), "50,50,50"), Browsable(True)>
     Public Property ToolTipBackColor As Color
         Get
             Return 提示背景颜色
@@ -939,7 +949,7 @@ Public Class ModernListBox
     End Property
 
     Private 提示文本颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("工具提示文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("工具提示文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property ToolTipForeColor As Color
         Get
             Return 提示文本颜色
@@ -950,7 +960,7 @@ Public Class ModernListBox
     End Property
 
     Private 提示边框颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("工具提示边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("工具提示边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property ToolTipBorderColor As Color
         Get
             Return 提示边框颜色
@@ -961,7 +971,7 @@ Public Class ModernListBox
     End Property
 
     Private 提示边框宽度 As Integer = 1
-    <Category("LakeUI"), Description("工具提示边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
+    <Category("布局"), Description("工具提示边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
     Public Property ToolTipBorderSize As Integer
         Get
             Return 提示边框宽度
@@ -972,7 +982,7 @@ Public Class ModernListBox
     End Property
 
     Private 提示圆角半径 As Integer = 0
-    <Category("LakeUI"), Description("工具提示圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("工具提示圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property ToolTipBorderRadius As Integer
         Get
             Return 提示圆角半径
@@ -983,7 +993,7 @@ Public Class ModernListBox
     End Property
 
     Private 提示内边距 As New Padding(10, 10, 10, 10)
-    <Category("LakeUI"), Description("工具提示内边距"), DefaultValue(GetType(Padding), "10, 10, 10, 10"), Browsable(True)>
+    <Category("布局"), Description("工具提示内边距"), DefaultValue(GetType(Padding), "10, 10, 10, 10"), Browsable(True)>
     Public Property ToolTipPadding As Padding
         Get
             Return 提示内边距
@@ -994,7 +1004,7 @@ Public Class ModernListBox
     End Property
 
     Private 提示最大宽度 As Integer = 300
-    <Category("LakeUI"), Description("工具提示最大宽度"), DefaultValue(GetType(Integer), "300"), Browsable(True)>
+    <Category("布局"), Description("工具提示最大宽度"), DefaultValue(GetType(Integer), "300"), Browsable(True)>
     Public Property ToolTipMaxWidth As Integer
         Get
             Return 提示最大宽度
@@ -1005,7 +1015,7 @@ Public Class ModernListBox
     End Property
 
     Private 提示间距 As Integer = 0
-    <Category("LakeUI"), Description("工具提示与列表框的水平间距（逻辑像素，可为负数）"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("工具提示与列表框的水平间距（逻辑像素，可为负数）"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property ToolTipGap As Integer
         Get
             Return 提示间距
@@ -1016,7 +1026,7 @@ Public Class ModernListBox
     End Property
 
     Private 提示默认侧 As ToolTipSideEnum = ToolTipSideEnum.Right
-    <Category("LakeUI"), Description("工具提示默认显示在列表框左侧还是右侧"), DefaultValue(GetType(ToolTipSideEnum), "Right"), Browsable(True)>
+    <Category("交互"), Description("工具提示默认显示在列表框左侧还是右侧"), DefaultValue(GetType(ToolTipSideEnum), "Right"), Browsable(True)>
     Public Property ToolTipSide As ToolTipSideEnum
         Get
             Return 提示默认侧
@@ -1031,7 +1041,7 @@ Public Class ModernListBox
 #Region "属性 - 行为"
 
     Private 允许多选 As Boolean = True
-    <Category("LakeUI"), Description("是否允许多选"), DefaultValue(True), Browsable(True)>
+    <Category("选择"), Description("是否允许多选"), DefaultValue(True), Browsable(True)>
     Public Property MultiSelect As Boolean
         Get
             Return 允许多选
@@ -1051,7 +1061,7 @@ Public Class ModernListBox
     End Property
 
     Private 启用叉选 As Boolean = False
-    <Category("LakeUI"), Description("是否启用叉选状态（三态循环），False 时复选框只在勾选和空之间切换"), DefaultValue(False), Browsable(True)>
+    <Category("行为"), Description("是否启用叉选状态（三态循环），False 时复选框只在勾选和空之间切换"), DefaultValue(False), Browsable(True)>
     Public Property EnableCrossState As Boolean
         Get
             Return 启用叉选
@@ -1062,7 +1072,7 @@ Public Class ModernListBox
     End Property
 
     Private 拖选区域宽度 As Integer = 30
-    <Category("LakeUI"), Description("同时启用多选和拖动排序时，控件右侧强制框选区域的宽度（96 DPI 逻辑像素；DragSelectZoneRatio 为 0 时生效）"), DefaultValue(GetType(Integer), "30"), Browsable(True)>
+    <Category("选择"), Description("同时启用多选和拖动排序时，控件右侧强制框选区域的宽度（96 DPI 逻辑像素；DragSelectZoneRatio 为 0 时生效）"), DefaultValue(GetType(Integer), "30"), Browsable(True)>
     Public Property DragSelectZoneWidth As Integer
         Get
             Return 拖选区域宽度
@@ -1073,7 +1083,7 @@ Public Class ModernListBox
     End Property
 
     Private 拖选区域比例 As Single = 0.0F
-    <Category("LakeUI"), Description("右侧强制框选区域占可见内容宽度的比例（0 到 1）；0 使用 DragSelectZoneWidth，0.5 表示左右各半，自动适应尺寸和 DPI"), DefaultValue(0.0F), Browsable(True)>
+    <Category("选择"), Description("右侧强制框选区域占可见内容宽度的比例（0 到 1）；0 使用 DragSelectZoneWidth，0.5 表示左右各半，自动适应尺寸和 DPI"), DefaultValue(0.0F), Browsable(True)>
     Public Property DragSelectZoneRatio As Single
         Get
             Return 拖选区域比例
@@ -1085,7 +1095,7 @@ Public Class ModernListBox
     End Property
 
     Private 允许拖动排序 As Boolean = False
-    <Category("LakeUI"), Description("是否允许拖动排序"), DefaultValue(False), Browsable(True)>
+    <Category("交互"), Description("是否允许拖动排序"), DefaultValue(False), Browsable(True)>
     Public Property AllowDragReorder As Boolean
         Get
             Return 允许拖动排序
@@ -1096,7 +1106,7 @@ Public Class ModernListBox
     End Property
 
     Private 拖动排序指示线颜色 As Color = Color.CornflowerBlue
-    <Category("LakeUI"), Description("拖动排序时的插入位置指示线颜色"), DefaultValue(GetType(Color), "CornflowerBlue"), Browsable(True)>
+    <Category("布局"), Description("拖动排序时的插入位置指示线颜色"), DefaultValue(GetType(Color), "CornflowerBlue"), Browsable(True)>
     Public Property DragReorderLineColor As Color
         Get
             Return 拖动排序指示线颜色
@@ -1107,7 +1117,7 @@ Public Class ModernListBox
     End Property
 
     Private 拖动排序指示线宽 As Integer = 2
-    <Category("LakeUI"), Description("拖动排序指示线宽"), DefaultValue(GetType(Integer), "2"), Browsable(True)>
+    <Category("布局"), Description("拖动排序指示线宽"), DefaultValue(GetType(Integer), "2"), Browsable(True)>
     Public Property DragReorderLineWidth As Integer
         Get
             Return 拖动排序指示线宽
@@ -1122,7 +1132,7 @@ Public Class ModernListBox
 #Region "属性 - 拖选框"
 
     Private 选框填充颜色 As Color = Color.FromArgb(64, 255, 255, 255)
-    <Category("LakeUI"), Description("拖选框填充颜色"), DefaultValue(GetType(Color), "64, 255, 255, 255"), Browsable(True)>
+    <Category("选择"), Description("拖选框填充颜色"), DefaultValue(GetType(Color), "64, 255, 255, 255"), Browsable(True)>
     Public Property SelectionRectFillColor As Color
         Get
             Return 选框填充颜色
@@ -1133,7 +1143,7 @@ Public Class ModernListBox
     End Property
 
     Private 选框边框颜色 As Color = Color.CornflowerBlue
-    <Category("LakeUI"), Description("拖选框边框颜色"), DefaultValue(GetType(Color), "CornflowerBlue"), Browsable(True)>
+    <Category("选择"), Description("拖选框边框颜色"), DefaultValue(GetType(Color), "CornflowerBlue"), Browsable(True)>
     Public Property SelectionRectBorderColor As Color
         Get
             Return 选框边框颜色
@@ -1148,7 +1158,7 @@ Public Class ModernListBox
 #Region "属性 - 动画"
 
     Private 动画时长 As Integer = 0
-    <Category("LakeUI"), Description(GlobalOptions.动画时长描述词), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画时长描述词), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property AnimationDuration As Integer
         Get
             Return 动画时长
@@ -1163,14 +1173,37 @@ Public Class ModernListBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
+    <Category("滚动"), Description("0 跟随合成刷新率（默认）；正数限制滚动及其他动画帧率。"), DefaultValue(0), Browsable(True)>
     Public Property AnimationFPS As Integer
         Get
             Return 动画帧率
         End Get
         Set(value As Integer)
             动画帧率 = Math.Max(0, value)
+            _scrollAnimationHelper.FPS = 动画帧率
             If _动画计时器 IsNot Nothing Then _动画计时器.FPS = 动画帧率
+            If _scrollAnimationRunning Then 重启平滑滚动帧循环()
+        End Set
+    End Property
+
+    Private _allowSmoothScroll As Boolean
+    <Category("滚动"), Description("启用垂直平滑滚动，默认关闭。"), DefaultValue(False), Browsable(True)>
+    Public Property AllowSmoothScroll As Boolean
+        Get
+            Return _allowSmoothScroll
+        End Get
+        Set(value As Boolean)
+            If _allowSmoothScroll = value Then Return
+            _allowSmoothScroll = value
+            If Not value Then
+                停止平滑滚动()
+                _scrollPosition = _scrollOffset
+                _scrollTarget = _scrollPosition
+                请求GPU渲染()
+            Else
+                _scrollPosition = _scrollOffset
+                _scrollTarget = _scrollPosition
+            End If
         End Set
     End Property
 
@@ -1179,7 +1212,7 @@ Public Class ModernListBox
 #Region "属性 - SSAA"
 
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率
@@ -1255,6 +1288,8 @@ Public Class ModernListBox
         Dim oldOffset As Integer = _scrollOffset
         If _items.Count = 0 Then
             _scrollOffset = 0
+            _scrollPosition = 0
+            _scrollTarget = 0
             If oldOffset <> _scrollOffset Then
                 停止悬停动画()
                 停止选中动画()
@@ -1264,6 +1299,14 @@ Public Class ModernListBox
         Dim visCount As Integer = 估算可见行数()
         Dim maxOff As Integer = Math.Max(0, _items.Count - visCount)
         _scrollOffset = Math.Max(0, Math.Min(_scrollOffset, maxOff))
+        _scrollTarget = Math.Max(0.0F, Math.Min(maxOff, _scrollTarget))
+        _scrollPosition = Math.Max(0.0F, Math.Min(maxOff, _scrollPosition))
+        If Not _scrollAnimationRunning Then
+            _scrollPosition = _scrollOffset
+            _scrollTarget = _scrollPosition
+        Else
+            _scrollOffset = CInt(Math.Floor(_scrollPosition))
+        End If
         If oldOffset <> _scrollOffset Then
             停止悬停动画()
             停止选中动画()
@@ -1271,9 +1314,9 @@ Public Class ModernListBox
     End Sub
 
     Private Function 获取项Y坐标(index As Integer) As Integer
-        If index < _scrollOffset OrElse index >= _items.Count Then Return -1
+        If index < 0 OrElse index >= _items.Count Then Return -1
         Dim contentRect = 获取内容区域()
-        Return contentRect.Y + (index - _scrollOffset) * CInt(Math.Round(行高 * DpiScale()))
+        Return CInt(Math.Round(contentRect.Y + (index - 当前视觉滚动偏移()) * CInt(Math.Round(行高 * DpiScale()))))
     End Function
 
     Private Function 获取项矩形(index As Integer) As Rectangle
@@ -1407,10 +1450,13 @@ Public Class ModernListBox
         End If
 
         Dim visCount As Integer = 估算可见行数()
-        For i As Integer = 0 To visCount - 1
-            Dim idx As Integer = i + _scrollOffset
+        Dim visualOffset As Single = 当前视觉滚动偏移()
+        Dim firstIndex As Integer = CInt(Math.Floor(visualOffset))
+        Dim fractionalY As Single = (visualOffset - firstIndex) * scaledH
+        For i As Integer = 0 To visCount
+            Dim idx As Integer = i + firstIndex
             If idx >= _items.Count Then Exit For
-            Dim itemY As Integer = contentRect.Y + i * scaledH
+            Dim itemY As Integer = CInt(Math.Round(contentRect.Y + i * scaledH - fractionalY))
             If itemY + scaledH > contentRect.Bottom Then Exit For
 
             Dim itemRect As New RectangleF(contentRect.X, itemY, availW, scaledH)
@@ -1456,10 +1502,13 @@ Public Class ModernListBox
         Dim availW As Integer = contentRect.Width - scrollW
 
         Dim visCount As Integer = 估算可见行数()
-        For i As Integer = 0 To visCount - 1
-            Dim idx As Integer = i + _scrollOffset
+        Dim visualOffset As Single = 当前视觉滚动偏移()
+        Dim firstIndex As Integer = CInt(Math.Floor(visualOffset))
+        Dim fractionalY As Single = (visualOffset - firstIndex) * scaledH
+        For i As Integer = 0 To visCount
+            Dim idx As Integer = i + firstIndex
             If idx >= _items.Count Then Exit For
-            Dim itemY As Integer = contentRect.Y + i * scaledH
+            Dim itemY As Integer = CInt(Math.Round(contentRect.Y + i * scaledH - fractionalY))
             If itemY + scaledH > contentRect.Bottom Then Exit For
 
             Dim itemText As String = _items(idx)
@@ -1557,6 +1606,120 @@ Public Class ModernListBox
         context.DrawRoundedRectangle(rect, radius, brush, strokeWidth)
     End Sub
 
+    Private Function 当前视觉滚动偏移() As Single
+        Return If(_scrollAnimationRunning OrElse _allowSmoothScroll, _scrollPosition, CSng(_scrollOffset))
+    End Function
+
+    Private Sub 停止平滑滚动()
+        _scrollAnimationRunning = False
+        _scrollAnimationHelper.StopFrameLoop()
+        _scrollFrameClock.Reset()
+    End Sub
+
+    Private Sub 设置即时滚动偏移(value As Integer)
+        停止平滑滚动()
+        _scrollOffset = Math.Max(0, Math.Min(Math.Max(0, _items.Count - 估算可见行数()), value))
+        _scrollPosition = _scrollOffset
+        _scrollTarget = _scrollPosition
+    End Sub
+
+    Private Sub 设置平滑滚动目标(value As Single)
+        Dim maxOffset = Math.Max(0, _items.Count - 估算可见行数())
+        value = Math.Max(0.0F, Math.Min(maxOffset, value))
+        If Not IsHandleCreated OrElse _scrollAnimationHelper.Duration <= 0 Then
+            设置即时滚动偏移(CInt(Math.Round(value)))
+            Return
+        End If
+        If Not _scrollAnimationRunning Then _scrollPosition = CSng(_scrollOffset)
+        _scrollTarget = value
+        _scrollAnimationRunning = True
+        Dim now = Stopwatch.GetTimestamp()
+        _scrollAnimationLastTicks = now
+        Dim due = _scrollFrameClock.NextDeadline(Me, now, _scrollAnimationHelper.FPS)
+        平滑滚动步进(now, _scrollFrameClock.StartupLeadSeconds())
+        If _scrollAnimationRunning Then
+            _scrollAnimationHelper.SetFrameLoopNotBefore(due)
+            _scrollAnimationHelper.StartFrameLoop(AddressOf 平滑滚动帧)
+        End If
+    End Sub
+
+    Private Sub 平滑滚动帧(sender As Object, e As EventArgs)
+        If Not _scrollAnimationRunning Then Return
+        Dim now = Stopwatch.GetTimestamp()
+        Dim stepTicks = _scrollFrameClock.ScrollStepTicks(now - _scrollAnimationLastTicks, _scrollAnimationHelper.FPS)
+        平滑滚动步进(now, CSng(stepTicks / CDbl(Stopwatch.Frequency)))
+        If _scrollAnimationRunning Then
+            _scrollAnimationHelper.SetFrameLoopNotBefore(_scrollFrameClock.NextDeadline(Me, now, _scrollAnimationHelper.FPS))
+        End If
+    End Sub
+
+    Private _scrollAnimationLastTicks As Long
+
+    Private Sub 平滑滚动步进(now As Long, dt As Single)
+        If Not _scrollAnimationRunning Then Return
+        If dt < 0.001F Then dt = 0.001F
+        _scrollAnimationLastTicks = now
+        Dim coefficient As Double = Math.Max(1.0R, 4200.0R / Math.Max(1, _scrollAnimationHelper.Duration))
+        Dim remaining = (_scrollTarget - _scrollPosition) * CSng(Math.Exp(-coefficient * dt))
+        If Math.Abs(remaining) <= 0.02F Then
+            _scrollPosition = _scrollTarget
+            _scrollOffset = CInt(Math.Floor(_scrollPosition))
+            停止平滑滚动()
+        Else
+            _scrollPosition = _scrollTarget - remaining
+            _scrollOffset = CInt(Math.Floor(_scrollPosition))
+        End If
+        停止悬停动画()
+        停止选中动画()
+        _hoverIndex = -1
+        更新悬停(命中测试(PointToClient(Control.MousePosition).Y))
+        请求GPU渲染()
+    End Sub
+
+    Private Sub 重启平滑滚动帧循环()
+        If Not _scrollAnimationRunning Then Return
+        _scrollAnimationHelper.StopFrameLoop()
+        _scrollFrameClock.Reset()
+        Dim now = Stopwatch.GetTimestamp()
+        _scrollAnimationLastTicks = now
+        _scrollAnimationHelper.SetFrameLoopNotBefore(_scrollFrameClock.NextDeadline(Me, now, _scrollAnimationHelper.FPS))
+        _scrollAnimationHelper.StartFrameLoop(AddressOf 平滑滚动帧)
+    End Sub
+
+    Private Sub UpdateThumbDrag(y As Integer)
+        _thumbTargetOffset = _scrollBar.DragMove(y, _items.Count, 估算可见行数())
+        If _thumbTargetOffset = CInt(Math.Round(_scrollPosition)) OrElse _thumbFrameHelper.IsFrameLoopRunning Then Return
+        Dim now = Stopwatch.GetTimestamp()
+        If now >= _thumbFrameDeadline Then
+            ApplyThumbOffset()
+            _thumbFrameDeadline = _thumbFrameClock.NextDeadline(Me, now, 0)
+        Else
+            _thumbFrameHelper.SetFrameLoopNotBefore(_thumbFrameDeadline)
+            _thumbFrameHelper.StartFrameLoop(AddressOf ThumbFrameTick)
+        End If
+    End Sub
+
+    Private Sub ThumbFrameTick(sender As Object, e As EventArgs)
+        _thumbFrameHelper.StopFrameLoop()
+        If Not _scrollBar.IsDragging Then Return
+        ApplyThumbOffset()
+        _thumbFrameDeadline = _thumbFrameClock.NextDeadline(Me, Stopwatch.GetTimestamp(), 0)
+    End Sub
+
+    Private Sub ApplyThumbOffset()
+        If _thumbTargetOffset = CInt(Math.Round(_scrollPosition)) Then Return
+        设置即时滚动偏移(_thumbTargetOffset)
+        请求GPU渲染()
+    End Sub
+
+    Private Sub EndThumbDrag()
+        _thumbFrameHelper.StopFrameLoop()
+        ApplyThumbOffset()
+        _scrollBar.EndDrag()
+        If Capture Then Capture = False
+        请求GPU渲染(_scrollBar.TrackRect)
+    End Sub
+
     Private Sub 预计算滚动条布局()
         If _items.Count = 0 Then
             _scrollBar.ThumbRect = Rectangle.Empty
@@ -1571,7 +1734,7 @@ Public Class ModernListBox
             Dim s As Single = DpiScale()
             _scrollBar.ComputeLayout(Width, Height, CInt(Math.Round(边框宽度 * s)), CInt(Math.Round(边框圆角半径 * s)),
                 contentRect.Y - inset, Height - contentRect.Bottom, CInt(Math.Round(滚动条宽度 * s)),
-                _items.Count, visCount, _scrollOffset)
+                _items.Count, visCount, CSng(当前视觉滚动偏移()))
         Else
             _scrollBar.ThumbRect = Rectangle.Empty
             _scrollBar.TrackRect = Rectangle.Empty
@@ -1603,12 +1766,23 @@ Public Class ModernListBox
 
         If e.Button = MouseButtons.Left Then
             ' 滚动条拖拽
-            If _scrollBar.BeginDrag(e.Location, _scrollOffset) Then Return
+            If _scrollBar.BeginDrag(e.Location, CInt(Math.Round(_scrollPosition))) Then
+                停止平滑滚动()
+                _thumbTargetOffset = CInt(Math.Round(_scrollPosition))
+                _thumbFrameClock.Reset()
+                _thumbFrameDeadline = 0
+                Capture = True
+                Return
+            End If
             If Not _scrollBar.TrackRect.IsEmpty Then
                 Dim visCount = 估算可见行数()
                 Dim newOff = _scrollBar.TrackClick(e.Location, _scrollOffset, _items.Count, visCount)
                 If newOff <> _scrollOffset Then
-                    _scrollOffset = newOff
+                    If _allowSmoothScroll Then
+                        设置平滑滚动目标(newOff)
+                    Else
+                        设置即时滚动偏移(newOff)
+                    End If
                     停止悬停动画()
                     停止选中动画()
                     请求GPU渲染()
@@ -1668,10 +1842,9 @@ Public Class ModernListBox
 
         If _scrollBar.IsDragging Then
             关闭工具提示()
-            Dim visCount = 估算可见行数()
-            Dim newOff = _scrollBar.DragMove(e.Y, _items.Count, visCount)
+            UpdateThumbDrag(e.Y)
+            Dim newOff = _thumbTargetOffset
             If newOff <> _scrollOffset Then
-                _scrollOffset = newOff
                 停止悬停动画()
                 停止选中动画()
                 _hoverIndex = -1
@@ -1777,8 +1950,17 @@ Public Class ModernListBox
             处理点击选择(hitIdx, e)
         End If
 
+        If _scrollBar.IsDragging Then
+            EndThumbDrag()
+            Return
+        End If
         _scrollBar.EndDrag()
         请求GPU渲染()
+    End Sub
+
+    Protected Overrides Sub OnMouseCaptureChanged(e As EventArgs)
+        MyBase.OnMouseCaptureChanged(e)
+        If Not Capture AndAlso _scrollBar IsNot Nothing AndAlso _scrollBar.IsDragging Then EndThumbDrag()
     End Sub
 
     Protected Overrides Sub OnMouseDoubleClick(e As MouseEventArgs)
@@ -1798,16 +1980,33 @@ Public Class ModernListBox
         MyBase.OnMouseWheel(e)
         关闭工具提示()
         If _items.Count = 0 Then Return
+        If e.Delta = 0 Then Return
         Dim visCount = 估算可见行数()
-        Dim newOff = D3D_ScrollBarRenderer.HandleWheel(e.Delta, _scrollOffset, _items.Count, visCount, 3)
-        If newOff <> _scrollOffset Then
-            _scrollOffset = newOff
-            停止悬停动画()
-            停止选中动画()
-            _hoverIndex = -1
-            Dim hitIdx = 命中测试(e.Y)
-            更新悬停(hitIdx)
-            请求GPU渲染()
+        Dim wheelLines = SystemInformation.MouseWheelScrollLines
+        If wheelLines = 0 Then Return
+        Dim scrollStep As Integer = If(wheelLines < 0, visCount, wheelLines)
+        If _allowSmoothScroll Then
+            Dim baseOffset As Single = If(_scrollAnimationRunning, _scrollTarget, CSng(_scrollOffset))
+            Dim target = Math.Max(0.0F, Math.Min(Math.Max(0, _items.Count - visCount), baseOffset - CSng(e.Delta) / 120.0F * scrollStep))
+            If target <> baseOffset Then
+                设置平滑滚动目标(target)
+                停止悬停动画()
+                停止选中动画()
+                _hoverIndex = -1
+                更新悬停(命中测试(e.Y))
+                请求GPU渲染()
+            End If
+        Else
+            Dim newOff = D3D_ScrollBarRenderer.HandleWheel(e.Delta, _scrollOffset, _items.Count, visCount, scrollStep)
+            If newOff <> _scrollOffset Then
+                设置即时滚动偏移(newOff)
+                停止悬停动画()
+                停止选中动画()
+                _hoverIndex = -1
+                Dim hitIdx = 命中测试(e.Y)
+                更新悬停(hitIdx)
+                请求GPU渲染()
+            End If
         End If
     End Sub
 
@@ -1821,7 +2020,7 @@ Public Class ModernListBox
         Dim relY As Integer = mouseY - contentRect.Y
         Dim scaledH As Integer = CInt(Math.Round(行高 * DpiScale()))
         If scaledH <= 0 Then Return -1
-        Dim idx As Integer = relY \ scaledH + _scrollOffset
+        Dim idx As Integer = CInt(Math.Floor(relY / CDbl(scaledH) + 当前视觉滚动偏移()))
         If idx < 0 OrElse idx >= _items.Count Then Return -1
         Return idx
     End Function
@@ -2419,12 +2618,12 @@ Public Class ModernListBox
         If index < 0 OrElse index >= _items.Count Then Return
         Dim visCount = 估算可见行数()
         If index < _scrollOffset Then
-            _scrollOffset = index
+            设置即时滚动偏移(index)
             停止悬停动画()
             停止选中动画()
             请求GPU渲染()
         ElseIf index >= _scrollOffset + visCount Then
-            _scrollOffset = index - visCount + 1
+            设置即时滚动偏移(index - visCount + 1)
             校正滚动偏移()
             停止悬停动画()
             停止选中动画()

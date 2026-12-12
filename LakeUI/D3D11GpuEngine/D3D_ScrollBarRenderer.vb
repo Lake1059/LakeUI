@@ -60,6 +60,23 @@ Public Class D3D_ScrollBarRenderer
                              paddingTop As Integer, paddingBottom As Integer,
                              scrollBarWidth As Integer,
                              totalCount As Integer, visibleCount As Integer, scrollOffset As Integer)
+        ComputeLayoutCore(containerW, containerH, borderWidth, borderRadius, paddingTop, paddingBottom,
+                          scrollBarWidth, totalCount, visibleCount, CSng(scrollOffset))
+    End Sub
+
+    Public Sub ComputeLayout(containerW As Integer, containerH As Integer,
+                             borderWidth As Integer, borderRadius As Integer,
+                             paddingTop As Integer, paddingBottom As Integer,
+                             scrollBarWidth As Integer,
+                             totalCount As Integer, visibleCount As Integer, scrollOffset As Single)
+        ComputeLayoutCore(containerW, containerH, borderWidth, borderRadius, paddingTop, paddingBottom,
+                          scrollBarWidth, totalCount, visibleCount, scrollOffset)
+    End Sub
+
+    Private Sub ComputeLayoutCore(containerW As Integer, containerH As Integer,
+                                  borderWidth As Integer, borderRadius As Integer,
+                                  paddingTop As Integer, paddingBottom As Integer,
+                                  scrollBarWidth As Integer, totalCount As Integer, visibleCount As Integer, scrollOffset As Single)
         Dim inset As Integer = Math.Max(borderWidth, If(borderRadius > 0, borderRadius \ 2, 0))
         Dim sbX As Integer = containerW - scrollBarWidth - inset - Margin
         Dim sbY As Integer = inset + Margin + paddingTop
@@ -78,7 +95,7 @@ Public Class D3D_ScrollBarRenderer
         Dim thumbH As Integer = Math.Max(20, CInt(sbH * visibleCount / Math.Max(1, totalCount)))
         Dim thumbY As Integer = sbY
         If maxOff > 0 Then
-            thumbY = sbY + CInt((sbH - thumbH) * scrollOffset / maxOff)
+            thumbY = sbY + CInt(Math.Round((sbH - thumbH) * scrollOffset / maxOff))
         End If
         ThumbRect = New Rectangle(sbX - Margin, thumbY, scrollBarWidth + Margin * 2, thumbH)
     End Sub

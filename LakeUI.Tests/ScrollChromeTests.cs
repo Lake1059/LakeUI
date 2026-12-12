@@ -1041,7 +1041,7 @@ internal static class ScrollChromeTests
                 Pump(() => dx12.RenderCount > revision && Published(box, backend), "dirty-row DX12 frame");
                 return TabBackdropRegressionTests.ReadDx12Pixels(box, box.ClientRectangle);
             }
-            var surface = D3D_ControlSurfaceRegistry.RenderControl(box, box, default, null);
+            var surface = D3D_ControlSurfaceRegistry.RenderControl(box, box);
             Require((surface.LastRenderedDirtyRegion == box.ClientRectangle) == (patch == box.ClientRectangle),
                 "DX11 did not use the expected dirty region.");
             return RenderingRegression.Read(dc!, surface.Bitmap, box.ClientRectangle);
@@ -2408,7 +2408,7 @@ internal static class ScrollChromeTests
         {
             // The public batch flusher intentionally yields to an open composition batch.
             D3D_ControlSurfaceRegistry.MarkDirty(box, box.ClientRectangle, false);
-            var surface = D3D_ControlSurfaceRegistry.RenderControl(box, box, box.ClientRectangle, null);
+            var surface = D3D_ControlSurfaceRegistry.RenderControl(box, box, box.ClientRectangle);
             Require(presenter.Present(surface, 0), "Could not stage the DX11 surface.");
             Require(D3D_ControlSurfaceRegistry.GetRevision(box) > revision && PublishedRevision() == revision,
                 "Did not stage a new DX11 surface without committing it.");

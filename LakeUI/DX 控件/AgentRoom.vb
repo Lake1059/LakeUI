@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Drawing.Drawing2D
 Imports System.Numerics
 Imports System.Text.RegularExpressions
@@ -89,7 +89,7 @@ Public Class AgentRoom
             End If
         End Sub
 
-        <Category("LakeUI"), Description("条目类型"), DefaultValue(ChatItemKind.AssistantMessage)>
+        <Category("行为"), Description("条目类型"), DefaultValue(ChatItemKind.AssistantMessage)>
         Public Property Kind As ChatItemKind
             Get
                 Return _kind
@@ -103,7 +103,7 @@ Public Class AgentRoom
             End Set
         End Property
 
-        <Category("LakeUI"), Description("供宿主定位条目的稳定标识"), DefaultValue("")>
+        <Category("行为"), Description("供宿主定位条目的稳定标识"), DefaultValue("")>
         Public Property Key As String
             Get
                 Return _key
@@ -113,7 +113,7 @@ Public Class AgentRoom
             End Set
         End Property
 
-        <Category("LakeUI"), Description("折叠行显示的标题"), DefaultValue("")>
+        <Category("行为"), Description("折叠行显示的标题"), DefaultValue("")>
         Public Property Title As String
             Get
                 Return _title
@@ -131,7 +131,7 @@ Public Class AgentRoom
             End Set
         End Property
 
-        <Category("LakeUI"), Description("所属轮次标识；为空表示不受轮次折叠影响"), DefaultValue("")>
+        <Category("行为"), Description("所属轮次标识；为空表示不受轮次折叠影响"), DefaultValue("")>
         Public Property ParentTurnId As String
             Get
                 Return _parentTurnId
@@ -144,7 +144,7 @@ Public Class AgentRoom
             End Set
         End Property
 
-        <Category("LakeUI"), Description("轮次或工具详情是否展开"), DefaultValue(False)>
+        <Category("行为"), Description("轮次或工具详情是否展开"), DefaultValue(False)>
         Public Property IsExpanded As Boolean
             Get
                 Return _isExpanded
@@ -157,7 +157,7 @@ Public Class AgentRoom
             End Set
         End Property
 
-        <Category("LakeUI"), Description("条目是否处于运行状态"), DefaultValue(False)>
+        <Category("行为"), Description("条目是否处于运行状态"), DefaultValue(False)>
         Public Property IsRunning As Boolean
             Get
                 Return _isRunning
@@ -169,7 +169,7 @@ Public Class AgentRoom
             End Set
         End Property
 
-        <Category("LakeUI"), Description("条目是否表示错误"), DefaultValue(False)>
+        <Category("行为"), Description("条目是否表示错误"), DefaultValue(False)>
         Public Property IsError As Boolean
             Get
                 Return _isError
@@ -215,7 +215,7 @@ Public Class AgentRoom
             NeedsRelayout = True
         End Sub
 
-        <Category("LakeUI"), Description("文本内容"), DefaultValue("")>
+        <Category("文本"), Description("文本内容"), DefaultValue("")>
         <Editor("System.ComponentModel.Design.MultilineStringEditor, System.Design", GetType(System.Drawing.Design.UITypeEditor))>
         Public Property Text As String
             Get
@@ -415,6 +415,8 @@ Public Class AgentRoom
     Friend ReadOnly _items As New ChatItemCollection(Me)
     Friend ReadOnly _scrollBar As New D3D_ScrollBarRenderer()
     Friend _滚动偏移 As Integer = 0
+    Private ReadOnly _smoothScrollAnimator As New D3D_SmoothScrollAnimator(Me)
+    Private _allowSmoothScroll As Boolean
     Friend _contentHeight As Integer = 0
     Friend _contentHeightDirty As Boolean = True
     Friend _scrollBarVisible As Boolean = False
@@ -546,6 +548,11 @@ Public Class AgentRoom
         AddHandler _streamIdleTimer.Tick, AddressOf StreamIdleTimerTick
     End Sub
 
+    Protected Overrides Sub OnHandleDestroyed(e As EventArgs)
+        _smoothScrollAnimator.StopAnimation()
+        MyBase.OnHandleDestroyed(e)
+    End Sub
+
     Protected Overrides Sub Dispose(disposing As Boolean)
         If disposing Then
             Try
@@ -553,6 +560,7 @@ Public Class AgentRoom
                 RemoveHandler _streamIdleTimer.Tick, AddressOf StreamIdleTimerTick
                 _streamLayoutTimer.Stop()
                 _streamIdleTimer.Stop()
+                _smoothScrollAnimator.Dispose()
                 _streamLayoutTimer.Dispose()
                 _streamIdleTimer.Dispose()
             Catch
@@ -570,7 +578,7 @@ Public Class AgentRoom
 #End Region
 #Region "属性"
     Friend _superSamplingScale As GlobalOptions.SuperSamplingScaleEnum = GlobalOptions.SuperSamplingScaleEnum.OFF
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF")>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF")>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return _superSamplingScale
@@ -581,7 +589,7 @@ Public Class AgentRoom
     End Property
 
     Private _backgroundSource As Control = Nothing
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源（GPU 背景图）。设置后将跨越任意层级直接采样此控件的绘制内容作为透明背景；为空时按 BackColor 协议处理。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -602,7 +610,7 @@ Public Class AgentRoom
     End Function
 
     Friend _backColor1 As Color = Color.FromArgb(30, 30, 30)
-    <Category("LakeUI"), Description("主体背景颜色"), DefaultValue(GetType(Color), "30, 30, 30"), Browsable(True)>
+    <Category("外观"), Description("主体背景颜色"), DefaultValue(GetType(Color), "30, 30, 30"), Browsable(True)>
     Public Property BackColor1 As Color
         Get
             Return _backColor1
@@ -613,7 +621,7 @@ Public Class AgentRoom
     End Property
 
     Friend _borderRadius As Integer = 0
-    <Category("LakeUI"), Description("控件外框圆角半径"), DefaultValue(0)>
+    <Category("布局"), Description("控件外框圆角半径"), DefaultValue(0)>
     Public Property BorderRadius As Integer
         Get
             Return _borderRadius
@@ -624,7 +632,7 @@ Public Class AgentRoom
     End Property
 
     Friend _borderColor As Color = Color.FromArgb(63, 63, 70)
-    <Category("LakeUI"), Description("控件外框边框颜色"), DefaultValue(GetType(Color), "63, 63, 70")>
+    <Category("外观"), Description("控件外框边框颜色"), DefaultValue(GetType(Color), "63, 63, 70")>
     Public Property BorderColor As Color
         Get
             Return _borderColor
@@ -635,7 +643,7 @@ Public Class AgentRoom
     End Property
 
     Friend _borderSize As Integer = 0
-    <Category("LakeUI"), Description("控件外框边框宽度"), DefaultValue(0)>
+    <Category("布局"), Description("控件外框边框宽度"), DefaultValue(0)>
     Public Property BorderSize As Integer
         Get
             Return _borderSize
@@ -645,7 +653,7 @@ Public Class AgentRoom
         End Set
     End Property
 
-    <Category("LakeUI"), Description("聊天条目集合"),
+    <Category("数据"), Description("聊天条目集合"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Content)>
     Public ReadOnly Property Items As ChatItemCollection
         Get
@@ -654,7 +662,7 @@ Public Class AgentRoom
     End Property
 
     Friend _itemSpacing As Integer = 10
-    <Category("LakeUI"), Description("两条消息之间的垂直间距"), DefaultValue(10)>
+    <Category("布局"), Description("两条消息之间的垂直间距"), DefaultValue(10)>
     Public Property ItemSpacing As Integer
         Get
             Return _itemSpacing
@@ -670,7 +678,7 @@ Public Class AgentRoom
     End Property
 
     Friend _bubblePadding As New Padding(10, 6, 10, 6)
-    <Category("LakeUI"), Description("气泡内边距"), DefaultValue(GetType(Padding), "10, 6, 10, 6")>
+    <Category("布局"), Description("气泡内边距"), DefaultValue(GetType(Padding), "10, 6, 10, 6")>
     Public Property BubblePadding As Padding
         Get
             Return _bubblePadding
@@ -684,7 +692,7 @@ Public Class AgentRoom
     End Property
 
     Friend _bubbleRadius As Integer = 8
-    <Category("LakeUI"), Description("气泡圆角半径"), DefaultValue(8)>
+    <Category("布局"), Description("气泡圆角半径"), DefaultValue(8)>
     Public Property BubbleRadius As Integer
         Get
             Return _bubbleRadius
@@ -695,7 +703,7 @@ Public Class AgentRoom
     End Property
 
     Friend _bubbleWidthMode As BubbleWidthMode = BubbleWidthMode.Auto
-    <Category("LakeUI"), Description("气泡宽度模式"), DefaultValue(BubbleWidthMode.Auto)>
+    <Category("布局"), Description("气泡宽度模式"), DefaultValue(BubbleWidthMode.Auto)>
     Public Property BubbleWidth As BubbleWidthMode
         Get
             Return _bubbleWidthMode
@@ -709,7 +717,7 @@ Public Class AgentRoom
     End Property
 
     Friend _bubbleMaxWidthRatio As Single = 0.7F
-    <Category("LakeUI"), Description("气泡最大宽度占可用宽度的比例（Auto 模式生效）"), DefaultValue(0.7F)>
+    <Category("布局"), Description("气泡最大宽度占可用宽度的比例（Auto 模式生效）"), DefaultValue(0.7F)>
     Public Property BubbleMaxWidthRatio As Single
         Get
             Return _bubbleMaxWidthRatio
@@ -724,7 +732,7 @@ Public Class AgentRoom
     End Property
 
     Friend _bubbleFixedWidth As Integer = 240
-    <Category("LakeUI"), Description("Fixed 模式下的固定气泡宽度"), DefaultValue(240)>
+    <Category("布局"), Description("Fixed 模式下的固定气泡宽度"), DefaultValue(240)>
     Public Property BubbleFixedWidth As Integer
         Get
             Return _bubbleFixedWidth
@@ -739,7 +747,7 @@ Public Class AgentRoom
     End Property
 
     Friend _assistantBubbleBackColor As Color = Color.FromArgb(51, 51, 55)
-    <Category("LakeUI"), Description("助手气泡背景色"), DefaultValue(GetType(Color), "51, 51, 55")>
+    <Category("外观"), Description("助手气泡背景色"), DefaultValue(GetType(Color), "51, 51, 55")>
     Public Property AssistantBubbleBackColor As Color
         Get
             Return _assistantBubbleBackColor
@@ -750,7 +758,7 @@ Public Class AgentRoom
     End Property
 
     Friend _assistantBubbleForeColor As Color = Color.FromArgb(220, 220, 220)
-    <Category("LakeUI"), Description("助手气泡文字颜色"), DefaultValue(GetType(Color), "220, 220, 220")>
+    <Category("外观"), Description("助手气泡文字颜色"), DefaultValue(GetType(Color), "220, 220, 220")>
     Public Property AssistantBubbleForeColor As Color
         Get
             Return _assistantBubbleForeColor
@@ -761,7 +769,7 @@ Public Class AgentRoom
     End Property
 
     Friend _userBubbleBackColor As Color = Color.FromArgb(14, 99, 156)
-    <Category("LakeUI"), Description("用户气泡背景色"), DefaultValue(GetType(Color), "14, 99, 156")>
+    <Category("外观"), Description("用户气泡背景色"), DefaultValue(GetType(Color), "14, 99, 156")>
     Public Property UserBubbleBackColor As Color
         Get
             Return _userBubbleBackColor
@@ -772,7 +780,7 @@ Public Class AgentRoom
     End Property
 
     Friend _userBubbleForeColor As Color = Color.White
-    <Category("LakeUI"), Description("用户气泡文字颜色"), DefaultValue(GetType(Color), "White")>
+    <Category("外观"), Description("用户气泡文字颜色"), DefaultValue(GetType(Color), "White")>
     Public Property UserBubbleForeColor As Color
         Get
             Return _userBubbleForeColor
@@ -783,7 +791,7 @@ Public Class AgentRoom
     End Property
 
     Friend _linkColor As Color = MarkdownViewerCore.DefaultMarkdownLinkColor
-    <Category("LakeUI"), Description("链接颜色"), DefaultValue(GetType(Color), "86, 156, 214")>
+    <Category("外观"), Description("链接颜色"), DefaultValue(GetType(Color), "86, 156, 214")>
     Public Property LinkColor As Color
         Get
             Return _linkColor
@@ -794,7 +802,7 @@ Public Class AgentRoom
     End Property
 
     Friend _linkHoverColor As Color = Color.FromArgb(120, 180, 230)
-    <Category("LakeUI"), Description("链接悬停颜色"), DefaultValue(GetType(Color), "120, 180, 230")>
+    <Category("外观"), Description("链接悬停颜色"), DefaultValue(GetType(Color), "120, 180, 230")>
     Public Property LinkHoverColor As Color
         Get
             Return _linkHoverColor
@@ -805,7 +813,7 @@ Public Class AgentRoom
     End Property
 
     Friend _linkUnderline As Boolean = True
-    <Category("LakeUI"), Description("链接是否绘制下划线"), DefaultValue(True)>
+    <Category("交互"), Description("链接是否绘制下划线"), DefaultValue(True)>
     Public Property LinkUnderline As Boolean
         Get
             Return _linkUnderline
@@ -816,7 +824,7 @@ Public Class AgentRoom
     End Property
 
     Friend _linkUnderlineThickness As Integer = MarkdownViewerCore.DefaultMarkdownLinkUnderlineThickness
-    <Category("LakeUI"), Description("链接下划线粗细"), DefaultValue(1)>
+    <Category("布局"), Description("链接下划线粗细"), DefaultValue(1)>
     Public Property LinkUnderlineThickness As Integer
         Get
             Return _linkUnderlineThickness
@@ -827,7 +835,7 @@ Public Class AgentRoom
     End Property
 
     Friend _linkUnderlineOffset As Integer = MarkdownViewerCore.DefaultMarkdownLinkUnderlineOffset
-    <Category("LakeUI"), Description("链接下划线距离文本行底部的偏移"), DefaultValue(3)>
+    <Category("布局"), Description("链接下划线距离文本行底部的偏移"), DefaultValue(3)>
     Public Property LinkUnderlineOffset As Integer
         Get
             Return _linkUnderlineOffset
@@ -838,7 +846,7 @@ Public Class AgentRoom
     End Property
 
     Friend _cardBackColor As Color = Color.FromArgb(40, 40, 43)
-    <Category("LakeUI"), Description("卡片背景色"), DefaultValue(GetType(Color), "40, 40, 43")>
+    <Category("外观"), Description("卡片背景色"), DefaultValue(GetType(Color), "40, 40, 43")>
     Public Property CardBackColor As Color
         Get
             Return _cardBackColor
@@ -849,7 +857,7 @@ Public Class AgentRoom
     End Property
 
     Friend _cardForeColor As Color = Color.FromArgb(220, 220, 220)
-    <Category("LakeUI"), Description("卡片文字颜色"), DefaultValue(GetType(Color), "220, 220, 220")>
+    <Category("外观"), Description("卡片文字颜色"), DefaultValue(GetType(Color), "220, 220, 220")>
     Public Property CardForeColor As Color
         Get
             Return _cardForeColor
@@ -860,7 +868,7 @@ Public Class AgentRoom
     End Property
 
     Friend _cardBorderColor As Color = Color.FromArgb(63, 63, 70)
-    <Category("LakeUI"), Description("卡片边框颜色"), DefaultValue(GetType(Color), "63, 63, 70")>
+    <Category("外观"), Description("卡片边框颜色"), DefaultValue(GetType(Color), "63, 63, 70")>
     Public Property CardBorderColor As Color
         Get
             Return _cardBorderColor
@@ -871,7 +879,7 @@ Public Class AgentRoom
     End Property
 
     Friend _cardBorderSize As Integer = 1
-    <Category("LakeUI"), Description("卡片边框宽度"), DefaultValue(1)>
+    <Category("布局"), Description("卡片边框宽度"), DefaultValue(1)>
     Public Property CardBorderSize As Integer
         Get
             Return _cardBorderSize
@@ -882,7 +890,7 @@ Public Class AgentRoom
     End Property
 
     Friend _cardRadius As Integer = 6
-    <Category("LakeUI"), Description("卡片圆角半径"), DefaultValue(6)>
+    <Category("布局"), Description("卡片圆角半径"), DefaultValue(6)>
     Public Property CardRadius As Integer
         Get
             Return _cardRadius
@@ -893,7 +901,7 @@ Public Class AgentRoom
     End Property
 
     Friend _cardPadding As New Padding(8, 6, 8, 6)
-    <Category("LakeUI"), Description("卡片内边距"), DefaultValue(GetType(Padding), "8, 6, 8, 6")>
+    <Category("布局"), Description("卡片内边距"), DefaultValue(GetType(Padding), "8, 6, 8, 6")>
     Public Property CardPadding As Padding
         Get
             Return _cardPadding
@@ -907,7 +915,7 @@ Public Class AgentRoom
     End Property
 
     Friend _cardMaxWidthRatio As Single = 0.92F
-    <Category("LakeUI"), Description("卡片最大宽度占可用宽度的比例"), DefaultValue(0.92F)>
+    <Category("布局"), Description("卡片最大宽度占可用宽度的比例"), DefaultValue(0.92F)>
     Public Property CardMaxWidthRatio As Single
         Get
             Return _cardMaxWidthRatio
@@ -922,7 +930,39 @@ Public Class AgentRoom
     End Property
 
     Friend _scrollBarWidth As Integer = 6
-    <Category("LakeUI"), Description("滚动条宽度"), DefaultValue(6)>
+    <Category("滚动"), Description("启用滚轮平滑滚动。默认关闭。"), DefaultValue(False), Browsable(True)>
+    Public Property AllowSmoothScroll As Boolean
+        Get
+            Return _allowSmoothScroll
+        End Get
+        Set(value As Boolean)
+            If _allowSmoothScroll = value Then Return
+            _allowSmoothScroll = value
+            If Not value Then _smoothScrollAnimator.StopAnimation()
+        End Set
+    End Property
+
+    <Category("动画"), Description("平滑滚动动画时长（毫秒）。"), DefaultValue(260), Browsable(True)>
+    Public Property AnimationDuration As Integer
+        Get
+            Return _smoothScrollAnimator.Duration
+        End Get
+        Set(value As Integer)
+            _smoothScrollAnimator.Duration = value
+        End Set
+    End Property
+
+    <Category("动画"), Description("平滑滚动动画帧率上限；0 表示跟随合成刷新率。"), DefaultValue(0), Browsable(True)>
+    Public Property AnimationFPS As Integer
+        Get
+            Return _smoothScrollAnimator.FPS
+        End Get
+        Set(value As Integer)
+            _smoothScrollAnimator.FPS = value
+        End Set
+    End Property
+
+    <Category("滚动"), Description("滚动条宽度"), DefaultValue(6)>
     Public Property ScrollBarWidth As Integer
         Get
             Return _scrollBarWidth
@@ -934,7 +974,7 @@ Public Class AgentRoom
 
     Friend Shared ReadOnly 默认ScrollBarTrackColor As Color = Color.Transparent
     Friend _scrollBarTrackColor As Color = 默认ScrollBarTrackColor
-    <Category("LakeUI"), Description("滚动条轨道颜色")>
+    <Category("滚动"), Description("滚动条轨道颜色")>
     Public Property ScrollBarTrackColor As Color
         Get
             Return _scrollBarTrackColor
@@ -954,7 +994,7 @@ Public Class AgentRoom
 
     Friend Shared ReadOnly 默认ScrollBarThumbColor As Color = Color.FromArgb(80, 80, 84)
     Friend _scrollBarThumbColor As Color = 默认ScrollBarThumbColor
-    <Category("LakeUI"), Description("滚动条滑块颜色")>
+    <Category("滚动"), Description("滚动条滑块颜色")>
     Public Property ScrollBarThumbColor As Color
         Get
             Return _scrollBarThumbColor
@@ -974,7 +1014,7 @@ Public Class AgentRoom
 
     Friend Shared ReadOnly 默认ScrollBarThumbHoverColor As Color = Color.FromArgb(120, 120, 124)
     Friend _scrollBarThumbHoverColor As Color = 默认ScrollBarThumbHoverColor
-    <Category("LakeUI"), Description("滚动条滑块悬停颜色")>
+    <Category("滚动"), Description("滚动条滑块悬停颜色")>
     Public Property ScrollBarThumbHoverColor As Color
         Get
             Return _scrollBarThumbHoverColor
@@ -993,7 +1033,7 @@ Public Class AgentRoom
     End Sub
 
     Friend _autoScrollToBottom As Boolean = True
-    <Category("LakeUI"), Description("新消息时是否自动贴底"), DefaultValue(True)>
+    <Category("滚动"), Description("新消息时是否自动贴底"), DefaultValue(True)>
     Public Property AutoScrollToBottom As Boolean
         Get
             Return _autoScrollToBottom
@@ -1004,7 +1044,7 @@ Public Class AgentRoom
     End Property
 
     Friend _wheelStep As Integer = 40
-    <Category("LakeUI"), Description("鼠标滚轮单步像素"), DefaultValue(40)>
+    <Category("滚动"), Description("鼠标滚轮单步像素"), DefaultValue(40)>
     Public Property WheelStep As Integer
         Get
             Return _wheelStep
@@ -1015,7 +1055,7 @@ Public Class AgentRoom
     End Property
 
     Friend _selectionBackColor As Color = Color.FromArgb(120, 38, 79, 120)
-    <Category("LakeUI"), Description("选中背景色"), DefaultValue(GetType(Color), "120, 38, 79, 120")>
+    <Category("选择"), Description("选中背景色"), DefaultValue(GetType(Color), "120, 38, 79, 120")>
     Public Property SelectionBackColor As Color
         Get
             Return _selectionBackColor
@@ -1026,7 +1066,7 @@ Public Class AgentRoom
     End Property
 
     Friend _selectableText As Boolean = True
-    <Category("LakeUI"), Description("是否允许选中消息文字"), DefaultValue(True)>
+    <Category("选择"), Description("是否允许选中消息文字"), DefaultValue(True)>
     Public Property SelectableText As Boolean
         Get
             Return _selectableText
@@ -1037,7 +1077,7 @@ Public Class AgentRoom
         End Set
     End Property
 
-    <Category("LakeUI - Markdown"), Description("助手消息是否按 Markdown 渲染"), DefaultValue(True)>
+    <Category("渲染"), Description("助手消息是否按 Markdown 渲染"), DefaultValue(True)>
     Public Property EnableMarkdownForAssistant As Boolean
         Get
             Return _enableMarkdownForAssistant
@@ -1050,7 +1090,7 @@ Public Class AgentRoom
         End Set
     End Property
 
-    <Category("LakeUI - Markdown"), Description("卡片消息固定按普通文本渲染"), DefaultValue(False)>
+    <Category("渲染"), Description("卡片消息固定按普通文本渲染"), DefaultValue(False)>
     <Browsable(False), EditorBrowsable(EditorBrowsableState.Never)>
     Public Property EnableMarkdownForCard As Boolean
         Get
@@ -1060,7 +1100,7 @@ Public Class AgentRoom
         End Set
     End Property
 
-    <Category("LakeUI - Markdown"), Description("用户消息固定按普通文本渲染"), DefaultValue(False)>
+    <Category("渲染"), Description("用户消息固定按普通文本渲染"), DefaultValue(False)>
     <Browsable(False), EditorBrowsable(EditorBrowsableState.Never)>
     Public Property EnableMarkdownForUser As Boolean
         Get
@@ -1070,7 +1110,7 @@ Public Class AgentRoom
         End Set
     End Property
 
-    <Category("LakeUI - Markdown"), Description("AgentRoom 内部 Markdown 解析器"), Browsable(False),
+    <Category("数据"), Description("AgentRoom 内部 Markdown 解析器"), Browsable(False),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property MarkdownParser As MarkdownViewerCore.MarkdownParser
         Get
@@ -1084,7 +1124,7 @@ Public Class AgentRoom
         End Set
     End Property
 
-    <Category("LakeUI - Markdown"), Description("Markdown 图片相对路径的基准目录"), DefaultValue(GetType(String), "")>
+    <Category("行为"), Description("Markdown 图片相对路径的基准目录"), DefaultValue(GetType(String), "")>
     Public Property MarkdownBasePath As String
         Get
             Return _markdownBasePath
@@ -1098,7 +1138,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownHeadingColor As Color = MarkdownViewerCore.DefaultMarkdownHeadingColor
-    <Category("LakeUI - Markdown"), Description("Markdown 标题颜色"), DefaultValue(GetType(Color), "Silver")>
+    <Category("外观"), Description("Markdown 标题颜色"), DefaultValue(GetType(Color), "Silver")>
     Public Property HeadingColor As Color
         Get
             Return _markdownHeadingColor
@@ -1109,7 +1149,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownHeadingSeparatorColor As Color = MarkdownViewerCore.DefaultMarkdownHeadingSeparatorColor
-    <Category("LakeUI - Markdown"), Description("Markdown H1/H2 标题下方分隔线颜色"), DefaultValue(GetType(Color), "80, 220, 220, 220")>
+    <Category("外观"), Description("Markdown H1/H2 标题下方分隔线颜色"), DefaultValue(GetType(Color), "80, 220, 220, 220")>
     Public Property HeadingSeparatorColor As Color
         Get
             Return _markdownHeadingSeparatorColor
@@ -1120,7 +1160,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownHeadingSeparatorThickness As Integer = MarkdownViewerCore.DefaultMarkdownHeadingSeparatorThickness
-    <Category("LakeUI - Markdown"), Description("Markdown H1/H2 标题下方分隔线粗细"), DefaultValue(2)>
+    <Category("布局"), Description("Markdown H1/H2 标题下方分隔线粗细"), DefaultValue(2)>
     Public Property HeadingSeparatorThickness As Integer
         Get
             Return _markdownHeadingSeparatorThickness
@@ -1131,7 +1171,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownHeadingSeparatorGap As Integer = MarkdownViewerCore.DefaultMarkdownHeadingSeparatorGap
-    <Category("LakeUI - Markdown"), Description("Markdown H1/H2 标题文字与分隔线之间的间距"), DefaultValue(4)>
+    <Category("布局"), Description("Markdown H1/H2 标题文字与分隔线之间的间距"), DefaultValue(4)>
     Public Property HeadingSeparatorGap As Integer
         Get
             Return _markdownHeadingSeparatorGap
@@ -1142,7 +1182,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownBoldColor As Color = MarkdownViewerCore.DefaultMarkdownBoldColor
-    <Category("LakeUI - Markdown"), Description("Markdown 粗体颜色。Empty 时跟随当前文本颜色"), DefaultValue(GetType(Color), "")>
+    <Category("外观"), Description("Markdown 粗体颜色。Empty 时跟随当前文本颜色"), DefaultValue(GetType(Color), "")>
     Public Property BoldColor As Color
         Get
             Return _markdownBoldColor
@@ -1153,7 +1193,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownItalicColor As Color = MarkdownViewerCore.DefaultMarkdownItalicColor
-    <Category("LakeUI - Markdown"), Description("Markdown 斜体颜色。Empty 时跟随当前文本颜色"), DefaultValue(GetType(Color), "")>
+    <Category("外观"), Description("Markdown 斜体颜色。Empty 时跟随当前文本颜色"), DefaultValue(GetType(Color), "")>
     Public Property ItalicColor As Color
         Get
             Return _markdownItalicColor
@@ -1164,7 +1204,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownInlineCodeColor As Color = MarkdownViewerCore.DefaultMarkdownInlineCodeColor
-    <Category("LakeUI - Markdown"), Description("Markdown 行内代码文字颜色"), DefaultValue(GetType(Color), "206, 145, 120")>
+    <Category("外观"), Description("Markdown 行内代码文字颜色"), DefaultValue(GetType(Color), "206, 145, 120")>
     Public Property InlineCodeColor As Color
         Get
             Return _markdownInlineCodeColor
@@ -1176,7 +1216,7 @@ Public Class AgentRoom
 
     Friend _markdownInlineCodeBackColor As Color = MarkdownViewerCore.DefaultMarkdownCodeBackColor
     Friend _markdownCodeBlockBackColor As Color = MarkdownViewerCore.DefaultMarkdownCodeBackColor
-    <Category("LakeUI - Markdown"), Description("Markdown 行内代码 / 代码块背景颜色。Empty 时自动跟随当前气泡/卡片背景"), DefaultValue(GetType(Color), "120, 0, 0, 0")>
+    <Category("外观"), Description("Markdown 行内代码 / 代码块背景颜色。Empty 时自动跟随当前气泡/卡片背景"), DefaultValue(GetType(Color), "120, 0, 0, 0")>
     Public Property CodeBackColor As Color
         Get
             Return _markdownCodeBlockBackColor
@@ -1190,7 +1230,7 @@ Public Class AgentRoom
         End Set
     End Property
 
-    <Category("LakeUI - Markdown"), Description("Markdown 行内代码背景颜色。Empty 时自动跟随当前气泡/卡片背景"), DefaultValue(GetType(Color), "120, 0, 0, 0")>
+    <Category("外观"), Description("Markdown 行内代码背景颜色。Empty 时自动跟随当前气泡/卡片背景"), DefaultValue(GetType(Color), "120, 0, 0, 0")>
     Public Property InlineCodeBackColor As Color
         Get
             Return _markdownInlineCodeBackColor
@@ -1200,7 +1240,7 @@ Public Class AgentRoom
         End Set
     End Property
 
-    <Category("LakeUI - Markdown"), Description("Markdown 代码块背景颜色。Empty 时自动跟随当前气泡/卡片背景"), DefaultValue(GetType(Color), "120, 0, 0, 0")>
+    <Category("外观"), Description("Markdown 代码块背景颜色。Empty 时自动跟随当前气泡/卡片背景"), DefaultValue(GetType(Color), "120, 0, 0, 0")>
     Public Property CodeBlockBackColor As Color
         Get
             Return _markdownCodeBlockBackColor
@@ -1211,7 +1251,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownCodeBlockForeColor As Color = MarkdownViewerCore.DefaultMarkdownCodeBlockForeColor
-    <Category("LakeUI - Markdown"), Description("Markdown 代码块文字颜色"), DefaultValue(GetType(Color), "Silver")>
+    <Category("外观"), Description("Markdown 代码块文字颜色"), DefaultValue(GetType(Color), "Silver")>
     Public Property CodeBlockForeColor As Color
         Get
             Return _markdownCodeBlockForeColor
@@ -1222,7 +1262,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownInlineCodePadding As Padding = MarkdownViewerCore.DefaultMarkdownInlineCodePadding
-    <Category("LakeUI - Markdown"), Description("Markdown 行内代码内边距"), DefaultValue(GetType(Padding), "5, 3, 5, 3")>
+    <Category("布局"), Description("Markdown 行内代码内边距"), DefaultValue(GetType(Padding), "5, 3, 5, 3")>
     Public Property InlineCodePadding As Padding
         Get
             Return _markdownInlineCodePadding
@@ -1233,7 +1273,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownInlineCodeRadius As Integer = MarkdownViewerCore.DefaultMarkdownInlineCodeRadius
-    <Category("LakeUI - Markdown"), Description("Markdown 行内代码圆角半径"), DefaultValue(3)>
+    <Category("布局"), Description("Markdown 行内代码圆角半径"), DefaultValue(3)>
     Public Property InlineCodeRadius As Integer
         Get
             Return _markdownInlineCodeRadius
@@ -1244,7 +1284,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownCodeBlockPadding As Padding = MarkdownViewerCore.DefaultMarkdownCodeBlockPadding
-    <Category("LakeUI - Markdown"), Description("Markdown 代码块内边距"), DefaultValue(GetType(Padding), "7, 5, 7, 5")>
+    <Category("布局"), Description("Markdown 代码块内边距"), DefaultValue(GetType(Padding), "7, 5, 7, 5")>
     Public Property CodeBlockPadding As Padding
         Get
             Return _markdownCodeBlockPadding
@@ -1255,7 +1295,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownCodeFont As Font = Nothing
-    <Category("LakeUI - Markdown"), Description("Markdown 代码字体；Nothing 时代码块使用 Consolas，行内代码继承当前文本字体"), Browsable(True),
+    <Category("文本"), Description("Markdown 代码字体；Nothing 时代码块使用 Consolas，行内代码继承当前文本字体"), Browsable(True),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property CodeFont As Font
         Get
@@ -1267,7 +1307,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownBlockSpacing As Integer = MarkdownViewerCore.DefaultMarkdownBlockSpacing
-    <Category("LakeUI - Markdown"), Description("Markdown 段落间距"), DefaultValue(20)>
+    <Category("布局"), Description("Markdown 段落间距"), DefaultValue(20)>
     Public Property BlockSpacing As Integer
         Get
             Return _markdownBlockSpacing
@@ -1278,7 +1318,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownInlineLineSpacing As Integer = MarkdownViewerCore.DefaultMarkdownInlineLineSpacing
-    <Category("LakeUI - Markdown"), Description("Markdown 自动换行后的行内行距"), DefaultValue(4)>
+    <Category("布局"), Description("Markdown 自动换行后的行内行距"), DefaultValue(4)>
     Public Property InlineLineSpacing As Integer
         Get
             Return _markdownInlineLineSpacing
@@ -1289,7 +1329,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownTableCellPadding As Integer = MarkdownViewerCore.DefaultMarkdownTableCellPadding
-    <Category("LakeUI - Markdown"), Description("Markdown 表格单元格内边距"), DefaultValue(7)>
+    <Category("布局"), Description("Markdown 表格单元格内边距"), DefaultValue(7)>
     Public Property TableCellPadding As Integer
         Get
             Return _markdownTableCellPadding
@@ -1300,7 +1340,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownTableBorderThickness As Integer = MarkdownViewerCore.DefaultMarkdownTableBorderThickness
-    <Category("LakeUI - Markdown"), Description("Markdown 表格边框粗细"), DefaultValue(1)>
+    <Category("布局"), Description("Markdown 表格边框粗细"), DefaultValue(1)>
     Public Property TableBorderThickness As Integer
         Get
             Return _markdownTableBorderThickness
@@ -1311,7 +1351,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownTableBorderColor As Color = MarkdownViewerCore.DefaultMarkdownTableBorderColor
-    <Category("LakeUI - Markdown"), Description("Markdown 表格边框颜色。Empty 时自动跟随当前气泡/卡片背景"), DefaultValue(GetType(Color), "80, 220, 220, 220")>
+    <Category("外观"), Description("Markdown 表格边框颜色。Empty 时自动跟随当前气泡/卡片背景"), DefaultValue(GetType(Color), "80, 220, 220, 220")>
     Public Property TableBorderColor As Color
         Get
             Return _markdownTableBorderColor
@@ -1322,7 +1362,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownTableHeaderBackColor As Color = MarkdownViewerCore.DefaultMarkdownTableHeaderBackColor
-    <Category("LakeUI - Markdown"), Description("Markdown 表头背景颜色。Empty 时自动跟随当前气泡/卡片背景"), DefaultValue(GetType(Color), "40, 220, 220, 220")>
+    <Category("外观"), Description("Markdown 表头背景颜色。Empty 时自动跟随当前气泡/卡片背景"), DefaultValue(GetType(Color), "40, 220, 220, 220")>
     Public Property TableHeaderBackColor As Color
         Get
             Return _markdownTableHeaderBackColor
@@ -1333,7 +1373,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownBlockQuoteBarColor As Color = MarkdownViewerCore.DefaultMarkdownBlockQuoteBarColor
-    <Category("LakeUI - Markdown"), Description("Markdown 引用块竖条颜色"), DefaultValue(GetType(Color), "80, 220, 220, 220")>
+    <Category("外观"), Description("Markdown 引用块竖条颜色"), DefaultValue(GetType(Color), "80, 220, 220, 220")>
     Public Property BlockQuoteBarColor As Color
         Get
             Return _markdownBlockQuoteBarColor
@@ -1344,7 +1384,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownBlockQuoteForeColor As Color = MarkdownViewerCore.DefaultMarkdownBlockQuoteForeColor
-    <Category("LakeUI - Markdown"), Description("Markdown 引用块文字颜色"), DefaultValue(GetType(Color), "100, 255, 255, 255")>
+    <Category("外观"), Description("Markdown 引用块文字颜色"), DefaultValue(GetType(Color), "100, 255, 255, 255")>
     Public Property BlockQuoteForeColor As Color
         Get
             Return _markdownBlockQuoteForeColor
@@ -1355,7 +1395,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownBlockQuoteIndent As Integer = MarkdownViewerCore.DefaultMarkdownBlockQuoteIndent
-    <Category("LakeUI - Markdown"), Description("Markdown 引用块文字缩进"), DefaultValue(16)>
+    <Category("布局"), Description("Markdown 引用块文字缩进"), DefaultValue(16)>
     Public Property BlockQuoteIndent As Integer
         Get
             Return _markdownBlockQuoteIndent
@@ -1366,7 +1406,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownBlockQuoteBarOffset As Integer = MarkdownViewerCore.DefaultMarkdownBlockQuoteBarOffset
-    <Category("LakeUI - Markdown"), Description("Markdown 引用块竖条偏移"), DefaultValue(4)>
+    <Category("布局"), Description("Markdown 引用块竖条偏移"), DefaultValue(4)>
     Public Property BlockQuoteBarOffset As Integer
         Get
             Return _markdownBlockQuoteBarOffset
@@ -1377,7 +1417,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownBlockQuoteBarWidth As Integer = MarkdownViewerCore.DefaultMarkdownBlockQuoteBarWidth
-    <Category("LakeUI - Markdown"), Description("Markdown 引用块竖条宽度"), DefaultValue(3)>
+    <Category("布局"), Description("Markdown 引用块竖条宽度"), DefaultValue(3)>
     Public Property BlockQuoteBarWidth As Integer
         Get
             Return _markdownBlockQuoteBarWidth
@@ -1388,7 +1428,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownUnorderedListIndent As Integer = MarkdownViewerCore.DefaultMarkdownUnorderedListIndent
-    <Category("LakeUI - Markdown"), Description("Markdown 无序列表文字缩进"), DefaultValue(20)>
+    <Category("布局"), Description("Markdown 无序列表文字缩进"), DefaultValue(20)>
     Public Property UnorderedListIndent As Integer
         Get
             Return _markdownUnorderedListIndent
@@ -1399,7 +1439,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownOrderedListIndent As Integer = MarkdownViewerCore.DefaultMarkdownOrderedListIndent
-    <Category("LakeUI - Markdown"), Description("Markdown 有序列表文字缩进"), DefaultValue(24)>
+    <Category("布局"), Description("Markdown 有序列表文字缩进"), DefaultValue(24)>
     Public Property OrderedListIndent As Integer
         Get
             Return _markdownOrderedListIndent
@@ -1410,7 +1450,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownBulletRadius As Integer = MarkdownViewerCore.DefaultMarkdownBulletRadius
-    <Category("LakeUI - Markdown"), Description("Markdown 无序列表圆点半径"), DefaultValue(3)>
+    <Category("布局"), Description("Markdown 无序列表圆点半径"), DefaultValue(3)>
     Public Property BulletRadius As Integer
         Get
             Return _markdownBulletRadius
@@ -1421,7 +1461,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownBulletOffsetX As Integer = MarkdownViewerCore.DefaultMarkdownBulletOffsetX
-    <Category("LakeUI - Markdown"), Description("Markdown 无序列表圆点 X 偏移"), DefaultValue(6)>
+    <Category("布局"), Description("Markdown 无序列表圆点 X 偏移"), DefaultValue(6)>
     Public Property BulletOffsetX As Integer
         Get
             Return _markdownBulletOffsetX
@@ -1432,7 +1472,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownBulletOffsetY As Integer = MarkdownViewerCore.DefaultMarkdownBulletOffsetY
-    <Category("LakeUI - Markdown"), Description("Markdown 无序列表圆点 Y 偏移"), DefaultValue(-2)>
+    <Category("布局"), Description("Markdown 无序列表圆点 Y 偏移"), DefaultValue(-2)>
     Public Property BulletOffsetY As Integer
         Get
             Return _markdownBulletOffsetY
@@ -1443,7 +1483,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownOrderedListMarkerWidth As Integer = MarkdownViewerCore.DefaultMarkdownOrderedListMarkerWidth
-    <Category("LakeUI - Markdown"), Description("Markdown 有序列表序号标记宽度"), DefaultValue(22)>
+    <Category("布局"), Description("Markdown 有序列表序号标记宽度"), DefaultValue(22)>
     Public Property OrderedListMarkerWidth As Integer
         Get
             Return _markdownOrderedListMarkerWidth
@@ -1454,7 +1494,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownAlertNoteColor As Color = MarkdownViewerCore.DefaultMarkdownAlertNoteColor
-    <Category("LakeUI - Markdown"), Description("Markdown [!NOTE] 提示块颜色"), DefaultValue(GetType(Color), "83, 155, 245")>
+    <Category("外观"), Description("Markdown [!NOTE] 提示块颜色"), DefaultValue(GetType(Color), "83, 155, 245")>
     Public Property AlertNoteColor As Color
         Get
             Return _markdownAlertNoteColor
@@ -1465,7 +1505,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownAlertTipColor As Color = MarkdownViewerCore.DefaultMarkdownAlertTipColor
-    <Category("LakeUI - Markdown"), Description("Markdown [!TIP] 提示块颜色"), DefaultValue(GetType(Color), "87, 171, 90")>
+    <Category("外观"), Description("Markdown [!TIP] 提示块颜色"), DefaultValue(GetType(Color), "87, 171, 90")>
     Public Property AlertTipColor As Color
         Get
             Return _markdownAlertTipColor
@@ -1476,7 +1516,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownAlertImportantColor As Color = MarkdownViewerCore.DefaultMarkdownAlertImportantColor
-    <Category("LakeUI - Markdown"), Description("Markdown [!IMPORTANT] 提示块颜色"), DefaultValue(GetType(Color), "152, 110, 226")>
+    <Category("外观"), Description("Markdown [!IMPORTANT] 提示块颜色"), DefaultValue(GetType(Color), "152, 110, 226")>
     Public Property AlertImportantColor As Color
         Get
             Return _markdownAlertImportantColor
@@ -1487,7 +1527,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownAlertWarningColor As Color = MarkdownViewerCore.DefaultMarkdownAlertWarningColor
-    <Category("LakeUI - Markdown"), Description("Markdown [!WARNING] 提示块颜色"), DefaultValue(GetType(Color), "198, 144, 38")>
+    <Category("外观"), Description("Markdown [!WARNING] 提示块颜色"), DefaultValue(GetType(Color), "198, 144, 38")>
     Public Property AlertWarningColor As Color
         Get
             Return _markdownAlertWarningColor
@@ -1498,7 +1538,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownAlertCautionColor As Color = MarkdownViewerCore.DefaultMarkdownAlertCautionColor
-    <Category("LakeUI - Markdown"), Description("Markdown [!CAUTION] 提示块颜色"), DefaultValue(GetType(Color), "229, 83, 75")>
+    <Category("外观"), Description("Markdown [!CAUTION] 提示块颜色"), DefaultValue(GetType(Color), "229, 83, 75")>
     Public Property AlertCautionColor As Color
         Get
             Return _markdownAlertCautionColor
@@ -1509,7 +1549,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownHorizontalRuleColor As Color = MarkdownViewerCore.DefaultMarkdownHorizontalRuleColor
-    <Category("LakeUI - Markdown"), Description("Markdown 分隔线颜色"), DefaultValue(GetType(Color), "60, 60, 60")>
+    <Category("外观"), Description("Markdown 分隔线颜色"), DefaultValue(GetType(Color), "60, 60, 60")>
     Public Property HorizontalRuleColor As Color
         Get
             Return _markdownHorizontalRuleColor
@@ -1520,7 +1560,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownHorizontalRuleThickness As Integer = MarkdownViewerCore.DefaultMarkdownHorizontalRuleThickness
-    <Category("LakeUI - Markdown"), Description("Markdown 分隔线粗细"), DefaultValue(1)>
+    <Category("布局"), Description("Markdown 分隔线粗细"), DefaultValue(1)>
     Public Property HorizontalRuleThickness As Integer
         Get
             Return _markdownHorizontalRuleThickness
@@ -1531,7 +1571,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownHorizontalRulePadding As Integer = MarkdownViewerCore.DefaultMarkdownHorizontalRulePadding
-    <Category("LakeUI - Markdown"), Description("Markdown 分隔线上下内边距"), DefaultValue(4)>
+    <Category("布局"), Description("Markdown 分隔线上下内边距"), DefaultValue(4)>
     Public Property HorizontalRulePadding As Integer
         Get
             Return _markdownHorizontalRulePadding
@@ -1542,7 +1582,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownHorizontalRuleInset As Integer = MarkdownViewerCore.DefaultMarkdownHorizontalRuleInset
-    <Category("LakeUI - Markdown"), Description("Markdown 分隔线水平缩进"), DefaultValue(4)>
+    <Category("布局"), Description("Markdown 分隔线水平缩进"), DefaultValue(4)>
     Public Property HorizontalRuleInset As Integer
         Get
             Return _markdownHorizontalRuleInset
@@ -1553,7 +1593,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownImagePlaceholderBorderColor As Color = MarkdownViewerCore.DefaultMarkdownImagePlaceholderBorderColor
-    <Category("LakeUI - Markdown"), Description("Markdown 图片占位边框颜色"), DefaultValue(GetType(Color), "40, 220, 220, 220")>
+    <Category("外观"), Description("Markdown 图片占位边框颜色"), DefaultValue(GetType(Color), "40, 220, 220, 220")>
     Public Property ImagePlaceholderBorderColor As Color
         Get
             Return _markdownImagePlaceholderBorderColor
@@ -1564,7 +1604,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownImagePlaceholderTextColor As Color = MarkdownViewerCore.DefaultMarkdownImagePlaceholderTextColor
-    <Category("LakeUI - Markdown"), Description("Markdown 图片占位文字颜色"), DefaultValue(GetType(Color), "80, 220, 220, 220")>
+    <Category("外观"), Description("Markdown 图片占位文字颜色"), DefaultValue(GetType(Color), "80, 220, 220, 220")>
     Public Property ImagePlaceholderTextColor As Color
         Get
             Return _markdownImagePlaceholderTextColor
@@ -1575,7 +1615,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownImagePlaceholderWidth As Integer = MarkdownViewerCore.DefaultMarkdownImagePlaceholderWidth
-    <Category("LakeUI - Markdown"), Description("Markdown 图片占位宽度"), DefaultValue(300)>
+    <Category("布局"), Description("Markdown 图片占位宽度"), DefaultValue(300)>
     Public Property ImagePlaceholderWidth As Integer
         Get
             Return _markdownImagePlaceholderWidth
@@ -1586,7 +1626,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownImagePlaceholderHeightLines As Integer = MarkdownViewerCore.DefaultMarkdownImagePlaceholderHeightLines
-    <Category("LakeUI - Markdown"), Description("Markdown 图片占位高度行数"), DefaultValue(2)>
+    <Category("布局"), Description("Markdown 图片占位高度行数"), DefaultValue(2)>
     Public Property ImagePlaceholderHeightLines As Integer
         Get
             Return _markdownImagePlaceholderHeightLines
@@ -1597,7 +1637,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownStrikethroughColor As Color = MarkdownViewerCore.DefaultMarkdownStrikethroughColor
-    <Category("LakeUI - Markdown"), Description("Markdown 删除线颜色"), DefaultValue(GetType(Color), "Gray")>
+    <Category("外观"), Description("Markdown 删除线颜色"), DefaultValue(GetType(Color), "Gray")>
     Public Property StrikethroughColor As Color
         Get
             Return _markdownStrikethroughColor
@@ -1608,7 +1648,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownStrikethroughThickness As Integer = MarkdownViewerCore.DefaultMarkdownStrikethroughThickness
-    <Category("LakeUI - Markdown"), Description("Markdown 删除线粗细"), DefaultValue(1)>
+    <Category("布局"), Description("Markdown 删除线粗细"), DefaultValue(1)>
     Public Property StrikethroughThickness As Integer
         Get
             Return _markdownStrikethroughThickness
@@ -1628,7 +1668,7 @@ Public Class AgentRoom
     End Property
 
     Friend _markdownCodeIndentSize As Integer = MarkdownViewerCore.DefaultMarkdownCodeIndentSize
-    <Category("LakeUI - Markdown"), Description("启用代码语法高亮时每个语法缩进层级使用的空格数"), DefaultValue(4)>
+    <Category("布局"), Description("启用代码语法高亮时每个语法缩进层级使用的空格数"), DefaultValue(4)>
     Public Property CodeIndentSize As Integer
         Get
             Return _markdownCodeIndentSize
@@ -1638,7 +1678,7 @@ Public Class AgentRoom
         End Set
     End Property
 
-    <Category("LakeUI - Markdown"), Description("Markdown 代码块自定义语法高亮器。Nothing 时按围栏语言使用内置高亮器"), Browsable(False),
+    <Category("行为"), Description("Markdown 代码块自定义语法高亮器。Nothing 时按围栏语言使用内置高亮器"), Browsable(False),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property CodeSyntaxHighlighter As ICodeSyntaxHighlighter
         Get
@@ -1652,7 +1692,7 @@ Public Class AgentRoom
         End Set
     End Property
 
-    <Category("LakeUI - Markdown"), Description("沿用 ModernTextBox 的自定义语法高亮器接口"), Browsable(False),
+    <Category("文本"), Description("沿用 ModernTextBox 的自定义语法高亮器接口"), Browsable(False),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property TextBoxSyntaxHighlighter As ModernTextBox.ISyntaxHighlighter
         Get
@@ -1667,7 +1707,7 @@ Public Class AgentRoom
     End Property
 
     Friend _assistantPadding As New Padding(0, 4, 0, 4)
-    <Category("LakeUI - Agent"), Description("无气泡助手正文内边距"), DefaultValue(GetType(Padding), "0, 4, 0, 4")>
+    <Category("布局"), Description("无气泡助手正文内边距"), DefaultValue(GetType(Padding), "0, 4, 0, 4")>
     Public Property AssistantPadding As Padding
         Get
             Return _assistantPadding
@@ -1681,7 +1721,7 @@ Public Class AgentRoom
     End Property
 
     Friend _activityHorizontalMargin As Integer = 20
-    <Category("LakeUI - Agent"), Description("轮次过程内容两侧的额外边距（逻辑像素，会自动适配 DPI）"), DefaultValue(20)>
+    <Category("布局"), Description("轮次过程内容两侧的额外边距（逻辑像素，会自动适配 DPI）"), DefaultValue(20)>
     Public Property ActivityHorizontalMargin As Integer
         Get
             Return _activityHorizontalMargin
@@ -1702,7 +1742,7 @@ Public Class AgentRoom
     End Property
 
     Friend _turnHeaderHeight As Integer = 30
-    <Category("LakeUI - Agent"), Description("轮次折叠标题高度"), DefaultValue(30)>
+    <Category("布局"), Description("轮次折叠标题高度"), DefaultValue(30)>
     Public Property TurnHeaderHeight As Integer
         Get
             Return _turnHeaderHeight
@@ -1713,7 +1753,7 @@ Public Class AgentRoom
     End Property
 
     Friend _toolHeaderHeight As Integer = 34
-    <Category("LakeUI - Agent"), Description("工具调用折叠标题高度"), DefaultValue(34)>
+    <Category("布局"), Description("工具调用折叠标题高度"), DefaultValue(34)>
     Public Property ToolHeaderHeight As Integer
         Get
             Return _toolHeaderHeight
@@ -1724,7 +1764,7 @@ Public Class AgentRoom
     End Property
 
     Friend _toolCallExpandedMaxHeight As Integer = 500
-    <Category("LakeUI - Agent"), Description("工具调用展开后的最大总高度；0 表示不限制（逻辑像素，会自动适配 DPI）"), DefaultValue(500)>
+    <Category("布局"), Description("工具调用展开后的最大总高度；0 表示不限制（逻辑像素，会自动适配 DPI）"), DefaultValue(500)>
     Public Property ToolCallExpandedMaxHeight As Integer
         Get
             Return _toolCallExpandedMaxHeight
@@ -1735,7 +1775,7 @@ Public Class AgentRoom
     End Property
 
     Friend _toolCallCopyText As String = "Copy"
-    <Category("LakeUI - Agent"), Description("工具调用复制按钮显示的文本"), DefaultValue("Copy")>
+    <Category("文本"), Description("工具调用复制按钮显示的文本"), DefaultValue("Copy")>
     Public Property ToolCallCopyText As String
         Get
             Return _toolCallCopyText
@@ -1746,7 +1786,7 @@ Public Class AgentRoom
     End Property
 
     Friend _toolCallCopyHoverBackColor As Color = Color.FromArgb(40, 255, 255, 255)
-    <Category("LakeUI - Agent"), Description("工具调用复制按钮的鼠标悬停填充色"), DefaultValue(GetType(Color), "40, 255, 255, 255")>
+    <Category("外观"), Description("工具调用复制按钮的鼠标悬停填充色"), DefaultValue(GetType(Color), "40, 255, 255, 255")>
     Public Property ToolCallCopyHoverBackColor As Color
         Get
             Return _toolCallCopyHoverBackColor
@@ -1757,7 +1797,7 @@ Public Class AgentRoom
     End Property
 
     Friend _toolCallCopyCornerRadius As Integer = 4
-    <Category("LakeUI - Agent"), Description("工具调用复制按钮悬停背景的圆角半径（逻辑像素，会自动适配 DPI）"), DefaultValue(4)>
+    <Category("布局"), Description("工具调用复制按钮悬停背景的圆角半径（逻辑像素，会自动适配 DPI）"), DefaultValue(4)>
     Public Property ToolCallCopyCornerRadius As Integer
         Get
             Return _toolCallCopyCornerRadius
@@ -1768,7 +1808,7 @@ Public Class AgentRoom
     End Property
 
     Friend _toolCallCopyPadding As New Padding(8, 4, 8, 4)
-    <Category("LakeUI - Agent"), Description("工具调用复制按钮文本的内部留白（逻辑像素，会自动适配 DPI）"), DefaultValue(GetType(Padding), "8, 4, 8, 4")>
+    <Category("布局"), Description("工具调用复制按钮文本的内部留白（逻辑像素，会自动适配 DPI）"), DefaultValue(GetType(Padding), "8, 4, 8, 4")>
     Public Property ToolCallCopyPadding As Padding
         Get
             Return _toolCallCopyPadding
@@ -1783,7 +1823,7 @@ Public Class AgentRoom
     End Property
 
     Friend _turnHeaderForeColor As Color = Color.FromArgb(170, 190, 190, 190)
-    <Category("LakeUI - Agent"), Description("轮次折叠标题颜色"), DefaultValue(GetType(Color), "170, 190, 190, 190")>
+    <Category("外观"), Description("轮次折叠标题颜色"), DefaultValue(GetType(Color), "170, 190, 190, 190")>
     Public Property TurnHeaderForeColor As Color
         Get
             Return _turnHeaderForeColor
@@ -1794,7 +1834,7 @@ Public Class AgentRoom
     End Property
 
     Friend _activityForeColor As Color = Color.FromArgb(205, 205, 205)
-    <Category("LakeUI - Agent"), Description("轮次过程段落颜色"), DefaultValue(GetType(Color), "205, 205, 205")>
+    <Category("外观"), Description("轮次过程段落颜色"), DefaultValue(GetType(Color), "205, 205, 205")>
     Public Property ActivityForeColor As Color
         Get
             Return _activityForeColor
@@ -1816,7 +1856,7 @@ Public Class AgentRoom
     End Property
 
     Friend _toolCallBackColor As Color = Color.FromArgb(30, 220, 220, 220)
-    <Category("LakeUI - Agent"), Description("工具调用折叠块背景颜色"), DefaultValue(GetType(Color), "30, 220, 220, 220")>
+    <Category("外观"), Description("工具调用折叠块背景颜色"), DefaultValue(GetType(Color), "30, 220, 220, 220")>
     Public Property ToolCallBackColor As Color
         Get
             Return _toolCallBackColor
@@ -1827,7 +1867,7 @@ Public Class AgentRoom
     End Property
 
     Friend _toolCallBorderColor As Color = Color.FromArgb(64, 220, 220, 220)
-    <Category("LakeUI - Agent"), Description("工具调用折叠块边框颜色"), DefaultValue(GetType(Color), "64, 220, 220, 220")>
+    <Category("外观"), Description("工具调用折叠块边框颜色"), DefaultValue(GetType(Color), "64, 220, 220, 220")>
     Public Property ToolCallBorderColor As Color
         Get
             Return _toolCallBorderColor
@@ -1838,7 +1878,7 @@ Public Class AgentRoom
     End Property
 
     Friend _toolCallForeColor As Color = Color.FromArgb(220, 220, 220)
-    <Category("LakeUI - Agent"), Description("工具调用标题颜色"), DefaultValue(GetType(Color), "220, 220, 220")>
+    <Category("外观"), Description("工具调用标题颜色"), DefaultValue(GetType(Color), "220, 220, 220")>
     Public Property ToolCallForeColor As Color
         Get
             Return _toolCallForeColor
@@ -1849,7 +1889,7 @@ Public Class AgentRoom
     End Property
 
     Friend _toolCallDetailForeColor As Color = Color.FromArgb(180, 190, 190, 190)
-    <Category("LakeUI - Agent"), Description("工具调用详情颜色"), DefaultValue(GetType(Color), "180, 190, 190, 190")>
+    <Category("外观"), Description("工具调用详情颜色"), DefaultValue(GetType(Color), "180, 190, 190, 190")>
     Public Property ToolCallDetailForeColor As Color
         Get
             Return _toolCallDetailForeColor
@@ -1860,7 +1900,7 @@ Public Class AgentRoom
     End Property
 
     Friend _agentErrorColor As Color = Color.FromArgb(235, 110, 100)
-    <Category("LakeUI - Agent"), Description("工具或轮次错误状态颜色"), DefaultValue(GetType(Color), "235, 110, 100")>
+    <Category("外观"), Description("工具或轮次错误状态颜色"), DefaultValue(GetType(Color), "235, 110, 100")>
     Public Property AgentErrorColor As Color
         Get
             Return _agentErrorColor
@@ -1901,6 +1941,7 @@ Public Class AgentRoom
 #Region "公共 API"
     ''' <summary>清空所有消息并重置滚动/选区。</summary>
     Public Sub Clear()
+        _smoothScrollAnimator.StopAnimation()
         ClearSelection()
         _streamLayoutTimer.Stop()
         _streamIdleTimer.Stop()
@@ -2033,6 +2074,7 @@ Public Class AgentRoom
 
     ''' <summary>滚动到底部。</summary>
     Public Sub ScrollToBottom()
+        _smoothScrollAnimator.StopAnimation()
         _pinnedToBottom = True
         EnsureLayout()
         Dim viewH As Integer = ContentViewportHeight()
@@ -2062,8 +2104,7 @@ Public Class AgentRoom
         _followLatestPending = False
         EnsureLayout()
         Dim viewH As Integer = ContentViewportHeight()
-        _滚动偏移 = Math.Max(0, _contentHeight - viewH)
-        RequestViewportRefresh()
+        SetScrollOffset(Math.Max(0, _contentHeight - viewH), animate:=_allowSmoothScroll)
     End Sub
 
     ''' <summary>将跟随底部请求合并到流式布局批处理，避免每个增量都同步重建布局。</summary>
@@ -2151,6 +2192,7 @@ Public Class AgentRoom
         _streamLayoutTimer.Interval = If(renderer IsNot Nothing AndAlso Not renderer.IsDisposed,
                                          renderer.RecommendedStreamBatchInterval,
                                          50)
+        If _autoScrollToBottom AndAlso _pinnedToBottom Then _followLatestPending = True
         If Not _streamLayoutTimer.Enabled Then _streamLayoutTimer.Start()
         _streamIdleTimer.Stop()
         _streamIdleTimer.Start()
@@ -2458,7 +2500,7 @@ Public Class AgentRoom
             }
             AddHandler renderer.EmbeddedMouseWheel,
                 Sub(sender, e)
-                    ScrollByPixels(-Math.Sign(e.Delta) * Dpi(_wheelStep))
+                    ScrollByPixels(-Math.Sign(e.Delta) * Dpi(_wheelStep), animate:=True)
                 End Sub
             AddHandler renderer.LinkClicked,
                 Sub(sender, e)
@@ -2515,6 +2557,7 @@ Public Class AgentRoom
         it.NeedsRelayout = True
         MarkContentLayoutDirty(GetItemIndex(it))
         If requestRefresh Then RequestViewportRefresh()
+        If _autoScrollToBottom AndAlso _pinnedToBottom Then QueueFollowLatestIfPinned()
     End Sub
 
     Private Sub ConfigureMarkdownRenderer(renderer As MarkdownViewerCore, it As ChatItem)
@@ -2583,22 +2626,42 @@ Public Class AgentRoom
         End If
     End Sub
 
-    Private Sub ScrollByPixels(delta As Integer)
-        SetScrollOffset(_滚动偏移 + delta)
+    Private Sub ScrollByPixels(delta As Integer, Optional animate As Boolean = False)
+        Dim baseOffset = If(animate AndAlso _smoothScrollAnimator.IsRunning, _smoothScrollAnimator.TargetValue, _滚动偏移)
+        If animate AndAlso (CLng(baseOffset) - _滚动偏移) * delta < 0 Then baseOffset = _滚动偏移
+        SetScrollOffset(baseOffset + delta, animate)
     End Sub
 
     Private Function GetMaxScrollOffset() As Integer
         Return Math.Max(0, _contentHeight - ContentViewportHeight())
     End Function
 
-    Private Sub SetScrollOffset(value As Integer)
+    Private Sub SetScrollOffset(value As Integer, Optional animate As Boolean = False)
         EnsureLayout()
         Dim maxOff = GetMaxScrollOffset()
         Dim clamped = Math.Max(0, Math.Min(maxOff, value))
+        If animate AndAlso _allowSmoothScroll AndAlso IsHandleCreated Then
+            If clamped < maxOff Then _pinnedToBottom = False
+            If D3D_FrameTimeline.Log.IsEnabled() Then D3D_FrameTimeline.Log.ScrollAnimationRequested(Handle.ToInt64(), clamped - _滚动偏移, Stopwatch.GetTimestamp())
+            _smoothScrollAnimator.Start(_滚动偏移, clamped, AddressOf ApplyAnimatedScrollOffset)
+            Return
+        End If
+        _smoothScrollAnimator.StopAnimation()
         If _滚动偏移 = clamped AndAlso _pinnedToBottom = (_滚动偏移 >= maxOff) Then Return
 
         _滚动偏移 = clamped
         _pinnedToBottom = (_滚动偏移 >= maxOff)
+        RequestViewportRefresh()
+    End Sub
+
+    Private Sub ApplyAnimatedScrollOffset(value As Integer)
+        Dim maxOff = GetMaxScrollOffset()
+        Dim clamped = Math.Clamp(value, 0, maxOff)
+        If _滚动偏移 = clamped Then Return
+        _滚动偏移 = clamped
+        If D3D_FrameTimeline.Log.IsEnabled() AndAlso IsHandleCreated Then
+            D3D_FrameTimeline.Log.ScrollSample(Handle.ToInt64(), CLng(_滚动偏移) * 1024L, Stopwatch.GetTimestamp())
+        End If
         RequestViewportRefresh()
     End Sub
 
@@ -2728,7 +2791,7 @@ Public Class AgentRoom
         Dim maxOff As Integer = Math.Max(0, _contentHeight - viewHeight)
         If _滚动偏移 > maxOff Then _滚动偏移 = maxOff
         If _滚动偏移 < 0 Then _滚动偏移 = 0
-        If _autoScrollToBottom AndAlso _pinnedToBottom Then
+        If _autoScrollToBottom AndAlso _pinnedToBottom AndAlso Not _allowSmoothScroll Then
             _滚动偏移 = maxOff
         End If
     End Sub
@@ -4096,6 +4159,7 @@ Public Class AgentRoom
         If e.Button = MouseButtons.Left Then
             ' 滚动条优先
             If _scrollBarVisible AndAlso _scrollBar.BeginDrag(e.Location, _滚动偏移) Then
+                _smoothScrollAnimator.StopAnimation()
                 Capture = True
                 RequestViewportRefresh()
                 Return
@@ -4276,6 +4340,9 @@ Public Class AgentRoom
     End Sub
 
     Protected Overrides Sub OnMouseWheel(e As MouseEventArgs)
+        If D3D_FrameTimeline.Log.IsEnabled() AndAlso IsHandleCreated Then
+            D3D_FrameTimeline.Log.ScrollInput(Handle.ToInt64(), e.Delta, Stopwatch.GetTimestamp())
+        End If
         MyBase.OnMouseWheel(e)
         Dim localPoint As Point
         Dim scrollableTool = HitTestScrollableTool(e.Location, localPoint)
@@ -4284,7 +4351,11 @@ Public Class AgentRoom
                 scrollableTool.DetailScrollOffset - Math.Sign(e.Delta) * Dpi(_wheelStep))
             Return
         End If
-        ScrollByPixels(-Math.Sign(e.Delta) * Dpi(_wheelStep))
+        If D3D_FrameTimeline.Log.IsEnabled() AndAlso IsHandleCreated Then
+            EnsureLayout()
+            D3D_FrameTimeline.Log.ScrollRangeSample(Handle.ToInt64(), GetMaxScrollOffset(), Stopwatch.GetTimestamp())
+        End If
+        ScrollByPixels(-Math.Sign(e.Delta) * Dpi(_wheelStep), animate:=True)
     End Sub
 
     Protected Overrides Sub OnSizeChanged(e As EventArgs)

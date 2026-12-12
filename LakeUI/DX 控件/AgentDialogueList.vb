@@ -1,4 +1,4 @@
-Imports System.Collections.ObjectModel
+﻿Imports System.Collections.ObjectModel
 Imports System.ComponentModel
 Imports System.Diagnostics
 Imports System.Drawing
@@ -24,7 +24,7 @@ Public Class AgentDialogueList
         Private _enabled As Boolean = True
         Private _tag As Object
 
-        <Category("LakeUI"), Description("按钮图像。")>
+        <Category("外观"), Description("按钮图像。")>
         Public Property Image As Image
             Get
                 Return _image
@@ -35,7 +35,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("按钮图标，Image 的别名。")>
+        <Category("外观"), Description("按钮图标，Image 的别名。")>
         Public Property Icon As Image
             Get
                 Return Image
@@ -45,7 +45,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI - ToolTip"), Description("鼠标悬停时显示的工具提示。"), DefaultValue("")>
+        <Category("文本"), Description("鼠标悬停时显示的工具提示。"), DefaultValue("")>
         Public Property ToolTipText As String
             Get
                 Return _toolTipText
@@ -56,7 +56,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("按钮的业务名称，便于在公共 ActionButtonClick 事件中识别。"), DefaultValue("")>
+        <Category("交互"), Description("按钮的业务名称，便于在公共 ActionButtonClick 事件中识别。"), DefaultValue("")>
         Public Property Name As String
             Get
                 Return _name
@@ -67,7 +67,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("按钮的稳定标识；文件夹和对话项通过此标识引用共享按钮。")>
+        <Category("行为"), Description("按钮的稳定标识；文件夹和对话项通过此标识引用共享按钮。")>
         Public Property Id As String
             Get
                 Return _id
@@ -85,7 +85,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("是否允许触发该按钮。"), DefaultValue(True)>
+        <Category("行为"), Description("是否允许触发该按钮。"), DefaultValue(True)>
         Public Property Enabled As Boolean
             Get
                 Return _enabled
@@ -97,7 +97,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("业务层可保存的任意关联对象。"), Browsable(True)>
+        <Category("行为"), Description("业务层可保存的任意关联对象。"), Browsable(True)>
         Public Property Tag As Object
             Get
                 Return _tag
@@ -283,7 +283,7 @@ Public Class AgentDialogueList
             End Get
         End Property
 
-        <Category("LakeUI"), Description("稳定的业务标识。")>
+        <Category("行为"), Description("稳定的业务标识。")>
         Public Property Id As String
             Get
                 Return _id
@@ -294,7 +294,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("对话标题。"), DefaultValue("New dialogue")>
+        <Category("文本"), Description("对话标题。"), DefaultValue("New dialogue")>
         Public Property Text As String
             Get
                 Return _text
@@ -305,7 +305,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("标题下方的可选辅助文本。"), DefaultValue("")>
+        <Category("行为"), Description("标题下方的可选辅助文本。"), DefaultValue("")>
         Public Property Subtitle As String
             Get
                 Return _subtitle
@@ -316,7 +316,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("对话图标。")>
+        <Category("外观"), Description("对话图标。")>
         Public Property Icon As Image
             Get
                 Return _icon
@@ -327,7 +327,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI - ToolTip"), Description("对话项工具提示。"), DefaultValue("")>
+        <Category("文本"), Description("对话项工具提示。"), DefaultValue("")>
         Public Property ToolTipText As String
             Get
                 Return _toolTipText
@@ -338,7 +338,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("是否显示该对话。"), DefaultValue(True)>
+        <Category("行为"), Description("是否显示该对话。"), DefaultValue(True)>
         Public Property Visible As Boolean
             Get
                 Return _visible
@@ -350,7 +350,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI - Agent"), Description("是否正在进行 Agent 工作；启用后在对话文本左侧显示 Win11 风格 ProgressRing。"), DefaultValue(False)>
+        <Category("行为"), Description("是否正在进行 Agent 工作；启用后在对话文本左侧显示 Win11 风格 ProgressRing。"), DefaultValue(False)>
         Public Property IsInProgress As Boolean
             Get
                 Return _isInProgress
@@ -382,7 +382,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("该对话标题的字体，为 Nothing 时使用控件字体。")>
+        <Category("文本"), Description("该对话标题的字体，为 Nothing 时使用控件字体。")>
         Public Property DialogueFont As Font
             Get
                 Return _font
@@ -393,7 +393,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("该对话未选中时的文字颜色，为 Empty 时使用控件颜色。"), DefaultValue(GetType(Color), "")>
+        <Category("选择"), Description("该对话未选中时的文字颜色，为 Empty 时使用控件颜色。"), DefaultValue(GetType(Color), "")>
         Public Property ForeColor As Color
             Get
                 Return _foreColor
@@ -404,7 +404,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("该对话选中时的文字颜色，为 Empty 时使用控件颜色。"), DefaultValue(GetType(Color), "")>
+        <Category("选择"), Description("该对话选中时的文字颜色，为 Empty 时使用控件颜色。"), DefaultValue(GetType(Color), "")>
         Public Property SelectedForeColor As Color
             Get
                 Return _selectedForeColor
@@ -415,7 +415,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("此对话显示的共享操作按钮 Id；按钮图像和触发逻辑统一在 AgentDialogueList.ActionButtons 中定义。"), DesignerSerializationVisibility(DesignerSerializationVisibility.Content)>
+        <Category("交互"), Description("此对话显示的共享操作按钮 Id；按钮图像和触发逻辑统一在 AgentDialogueList.ActionButtons 中定义。"), DesignerSerializationVisibility(DesignerSerializationVisibility.Content)>
         Public ReadOnly Property ActionButtonIds As AgentDialogueActionButtonIdCollection
             Get
                 Return _actionButtonIds
@@ -512,7 +512,7 @@ Public Class AgentDialogueList
             End Get
         End Property
 
-        <Category("LakeUI"), Description("稳定的业务标识。")>
+        <Category("行为"), Description("稳定的业务标识。")>
         Public Property Id As String
             Get
                 Return _id
@@ -523,7 +523,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("文件夹标题。"), DefaultValue("Project")>
+        <Category("文本"), Description("文件夹标题。"), DefaultValue("Project")>
         Public Property Text As String
             Get
                 Return _text
@@ -534,7 +534,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("文件夹图标。")>
+        <Category("外观"), Description("文件夹图标。")>
         Public Property Icon As Image
             Get
                 Return _icon
@@ -545,7 +545,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI - ToolTip"), Description("文件夹项工具提示。"), DefaultValue("")>
+        <Category("文本"), Description("文件夹项工具提示。"), DefaultValue("")>
         Public Property ToolTipText As String
             Get
                 Return _toolTipText
@@ -556,7 +556,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("是否展开显示文件夹内的对话。"), DefaultValue(True)>
+        <Category("行为"), Description("是否展开显示文件夹内的对话。"), DefaultValue(True)>
         Public Property IsExpanded As Boolean
             Get
                 Return _isExpanded
@@ -578,7 +578,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("是否显示该文件夹。"), DefaultValue(True)>
+        <Category("行为"), Description("是否显示该文件夹。"), DefaultValue(True)>
         Public Property Visible As Boolean
             Get
                 Return _visible
@@ -590,7 +590,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("该文件夹标题字体，为 Nothing 时使用控件字体。")>
+        <Category("文本"), Description("该文件夹标题字体，为 Nothing 时使用控件字体。")>
         Public Property FolderFont As Font
             Get
                 Return _font
@@ -601,7 +601,7 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("该文件夹标题颜色，为 Empty 时使用控件颜色。"), DefaultValue(GetType(Color), "")>
+        <Category("外观"), Description("该文件夹标题颜色，为 Empty 时使用控件颜色。"), DefaultValue(GetType(Color), "")>
         Public Property ForeColor As Color
             Get
                 Return _foreColor
@@ -612,14 +612,14 @@ Public Class AgentDialogueList
             End Set
         End Property
 
-        <Category("LakeUI"), Description("文件夹中的对话集合。"), DesignerSerializationVisibility(DesignerSerializationVisibility.Content)>
+        <Category("行为"), Description("文件夹中的对话集合。"), DesignerSerializationVisibility(DesignerSerializationVisibility.Content)>
         Public ReadOnly Property Dialogues As AgentDialogueCollection
             Get
                 Return _dialogues
             End Get
         End Property
 
-        <Category("LakeUI"), Description("此文件夹显示的共享操作按钮 Id；按钮图像和触发逻辑统一在 AgentDialogueList.ActionButtons 中定义。"), DesignerSerializationVisibility(DesignerSerializationVisibility.Content)>
+        <Category("交互"), Description("此文件夹显示的共享操作按钮 Id；按钮图像和触发逻辑统一在 AgentDialogueList.ActionButtons 中定义。"), DesignerSerializationVisibility(DesignerSerializationVisibility.Content)>
         Public ReadOnly Property ActionButtonIds As AgentDialogueActionButtonIdCollection
             Get
                 Return _actionButtonIds
@@ -950,7 +950,7 @@ Public Class AgentDialogueList
         _toolTip = New FloatingToolTipController(Me, AddressOf GetToolTipTarget, AddressOf CreateToolTipStyle) With {.AutoPopDelay = 10000}
     End Sub
 
-    <Category("LakeUI"), Description("项目文件夹集合。对话内容不由控件承载。"),
+    <Category("行为"), Description("项目文件夹集合。对话内容不由控件承载。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Content)>
     Public ReadOnly Property Folders As AgentDialogueFolderCollection
         Get
@@ -958,7 +958,7 @@ Public Class AgentDialogueList
         End Get
     End Property
 
-    <Category("LakeUI"), Description("共享操作按钮定义。每个图像、提示和触发器只在此处保存一份；文件夹/对话通过 Id 引用。"),
+    <Category("交互"), Description("共享操作按钮定义。每个图像、提示和触发器只在此处保存一份；文件夹/对话通过 Id 引用。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Content)>
     Public ReadOnly Property ActionButtons As AgentDialogueActionButtonCollection
         Get
@@ -987,7 +987,7 @@ Public Class AgentDialogueList
         End Get
     End Property
 
-    <Category("LakeUI"), Description("无项目分组要显示的共享操作按钮 Id。"),
+    <Category("交互"), Description("无项目分组要显示的共享操作按钮 Id。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Content)>
     Public ReadOnly Property UnassignedActionButtonIds As AgentDialogueActionButtonIdCollection
         Get
@@ -995,7 +995,7 @@ Public Class AgentDialogueList
         End Get
     End Property
 
-    <Category("LakeUI"), Description("无项目分组中的常规对话集合。"),
+    <Category("行为"), Description("无项目分组中的常规对话集合。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Content)>
     Public ReadOnly Property UnassignedDialogues As AgentDialogueCollection
         Get
@@ -1010,7 +1010,7 @@ Public Class AgentDialogueList
         End Get
     End Property
 
-    <Category("LakeUI"), Description("无项目文件夹的自定义标题，与 UnassignedFolder.Text 保持同步。"), DefaultValue("No project")>
+    <Category("文本"), Description("无项目文件夹的自定义标题，与 UnassignedFolder.Text 保持同步。"), DefaultValue("No project")>
     Public Property UnassignedFolderText As String
         Get
             Return _unassignedFolder.Text
@@ -1020,7 +1020,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI"), Description("无项目分组图标。"),
+    <Category("外观"), Description("无项目分组图标。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property UnassignedFolderIcon As Image
         Get
@@ -1054,7 +1054,7 @@ Public Class AgentDialogueList
         End Get
     End Property
 
-    <Category("LakeUI"), Description("当前选中的可见对话索引，-1 表示没有选中项。"), DefaultValue(-1)>
+    <Category("选择"), Description("当前选中的可见对话索引，-1 表示没有选中项。"), DefaultValue(-1)>
     Public Property SelectedIndex As Integer
         Get
             Return _selectedIndex
@@ -1939,7 +1939,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Browsable(True), Category("LakeUI"), Description("用于超容器背景映射的 GPU 控件源。"),
+    <Browsable(True), Category("渲染"), Description("用于超容器背景映射的 GPU 控件源。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property BackgroundSource As Control
         Get
@@ -1957,7 +1957,7 @@ Public Class AgentDialogueList
         Return source IsNot Nothing
     End Function
 
-    <Category("LakeUI"), Description("主体填充颜色，支持在背景采样上叠加半透明颜色。"), DefaultValue(GetType(Color), "32, 32, 32")>
+    <Category("外观"), Description("主体填充颜色，支持在背景采样上叠加半透明颜色。"), DefaultValue(GetType(Color), "32, 32, 32")>
     Public Property BackColor1 As Color
         Get
             Return _backColor1
@@ -1968,7 +1968,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI"), Description("选中对话背景颜色。"), DefaultValue(GetType(Color), "48, 48, 48")>
+    <Category("选择"), Description("选中对话背景颜色。"), DefaultValue(GetType(Color), "48, 48, 48")>
     Public Property SelectedDialogueBackColor As Color
         Get
             Return _selectedDialogueBackColor
@@ -1979,7 +1979,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI"), Description("鼠标悬停项背景颜色。"), DefaultValue(GetType(Color), "48, 48, 48")>
+    <Category("外观"), Description("鼠标悬停项背景颜色。"), DefaultValue(GetType(Color), "48, 48, 48")>
     Public Property HoverBackColor As Color
         Get
             Return _hoverBackColor
@@ -1990,7 +1990,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI"), Description("文件夹背景颜色。"), DefaultValue(GetType(Color), "Transparent")>
+    <Category("外观"), Description("文件夹背景颜色。"), DefaultValue(GetType(Color), "Transparent")>
     Public Property FolderBackColor As Color
         Get
             Return _folderBackColor
@@ -2001,7 +2001,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI"), Description("对话文字颜色。"), DefaultValue(GetType(Color), "Silver")>
+    <Category("外观"), Description("对话文字颜色。"), DefaultValue(GetType(Color), "Silver")>
     Public Property DialogueForeColor As Color
         Get
             Return _dialogueForeColor
@@ -2012,7 +2012,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI"), Description("选中对话文字颜色。"), DefaultValue(GetType(Color), "White")>
+    <Category("选择"), Description("选中对话文字颜色。"), DefaultValue(GetType(Color), "White")>
     Public Property SelectedDialogueForeColor As Color
         Get
             Return _selectedDialogueForeColor
@@ -2023,7 +2023,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI"), Description("文件夹文字颜色。"), DefaultValue(GetType(Color), "Gainsboro")>
+    <Category("外观"), Description("文件夹文字颜色。"), DefaultValue(GetType(Color), "Gainsboro")>
     Public Property FolderForeColor As Color
         Get
             Return _folderForeColor
@@ -2034,7 +2034,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI"), Description("副标题文字颜色。"), DefaultValue(GetType(Color), "150, 150, 150")>
+    <Category("外观"), Description("副标题文字颜色。"), DefaultValue(GetType(Color), "150, 150, 150")>
     Public Property SubtitleForeColor As Color
         Get
             Return _subtitleForeColor
@@ -2045,7 +2045,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI"), Description("按钮默认背景颜色。"), DefaultValue(GetType(Color), "Transparent")>
+    <Category("外观"), Description("按钮默认背景颜色。"), DefaultValue(GetType(Color), "Transparent")>
     Public Property ActionButtonBackColor As Color
         Get
             Return _buttonBackColor
@@ -2056,7 +2056,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI"), Description("按钮悬停背景颜色。"), DefaultValue(GetType(Color), "70, 70, 70")>
+    <Category("外观"), Description("按钮悬停背景颜色。"), DefaultValue(GetType(Color), "70, 70, 70")>
     Public Property ActionButtonHoverBackColor As Color
         Get
             Return _buttonHoverBackColor
@@ -2067,7 +2067,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI"), Description("拖放插入指示线颜色。"), DefaultValue(GetType(Color), "DodgerBlue")>
+    <Category("外观"), Description("拖放插入指示线颜色。"), DefaultValue(GetType(Color), "DodgerBlue")>
     Public Property DropIndicatorColor As Color
         Get
             Return _dropIndicatorColor
@@ -2078,7 +2078,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI"), Description("控件外边框颜色，为 Empty 时不绘制。"), DefaultValue(GetType(Color), "")>
+    <Category("外观"), Description("控件外边框颜色，为 Empty 时不绘制。"), DefaultValue(GetType(Color), "")>
     Public Property BorderColor As Color
         Get
             Return _borderColor
@@ -2089,7 +2089,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI"), Description("控件外边框宽度。"), DefaultValue(0)>
+    <Category("布局"), Description("控件外边框宽度。"), DefaultValue(0)>
     Public Property BorderWidth As Integer
         Get
             Return _borderWidth
@@ -2100,7 +2100,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI"), Description("文件夹和对话的默认字体。"),
+    <Category("文本"), Description("文件夹和对话的默认字体。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property FolderFont As Font
         Get
@@ -2113,7 +2113,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI"), Description("对话标题默认字体。"),
+    <Category("文本"), Description("对话标题默认字体。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property DialogueFont As Font
         Get
@@ -2126,7 +2126,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI"), Description("副标题默认字体。"),
+    <Category("文本"), Description("副标题默认字体。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property SubtitleFont As Font
         Get
@@ -2139,7 +2139,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - Layout"), Description("文件夹项高度。"), DefaultValue(34)>
+    <Category("布局"), Description("文件夹项高度。"), DefaultValue(34)>
     Public Property FolderItemHeight As Integer
         Get
             Return _folderItemHeight
@@ -2150,7 +2150,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - Layout"), Description("文件夹项左侧折叠图标的尺寸。"), DefaultValue(12)>
+    <Category("布局"), Description("文件夹项左侧折叠图标的尺寸。"), DefaultValue(12)>
     Public Property FolderCollapseIconSize As Integer
         Get
             Return _folderCollapseIconSize
@@ -2163,7 +2163,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - Layout"), Description("对话项高度。"), DefaultValue(42)>
+    <Category("布局"), Description("对话项高度。"), DefaultValue(42)>
     Public Property DialogueItemHeight As Integer
         Get
             Return _dialogueItemHeight
@@ -2174,7 +2174,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - Layout"), Description("列表项之间的间距。"), DefaultValue(2)>
+    <Category("布局"), Description("列表项之间的间距。"), DefaultValue(2)>
     Public Property ItemSpacing As Integer
         Get
             Return _itemSpacing
@@ -2185,7 +2185,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - Layout"), Description("对话相对于文件夹的缩进。"), DefaultValue(18)>
+    <Category("布局"), Description("对话相对于文件夹的缩进。"), DefaultValue(18)>
     Public Property DialogueIndent As Integer
         Get
             Return _dialogueIndent
@@ -2196,7 +2196,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - Layout"), Description("图标尺寸。"), DefaultValue(20)>
+    <Category("布局"), Description("图标尺寸。"), DefaultValue(20)>
     Public Property IconSize As Integer
         Get
             Return _iconSize
@@ -2207,7 +2207,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - Layout"), Description("图标与文本间距。"), DefaultValue(8)>
+    <Category("文本"), Description("图标与文本间距。"), DefaultValue(8)>
     Public Property IconTextSpacing As Integer
         Get
             Return _iconTextSpacing
@@ -2218,7 +2218,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - Layout"), Description("操作按钮尺寸。"), DefaultValue(24)>
+    <Category("布局"), Description("操作按钮尺寸。"), DefaultValue(24)>
     Public Property ActionButtonSize As Integer
         Get
             Return _actionButtonSize
@@ -2229,7 +2229,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - Layout"), Description("操作按钮之间的间距。"), DefaultValue(2)>
+    <Category("布局"), Description("操作按钮之间的间距。"), DefaultValue(2)>
     Public Property ActionButtonSpacing As Integer
         Get
             Return _actionButtonSpacing
@@ -2240,7 +2240,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - Layout"), Description("文件夹和对话项文本区域的左右内边距。"), DefaultValue(8)>
+    <Category("文本"), Description("文件夹和对话项文本区域的左右内边距。"), DefaultValue(8)>
     Public Property ItemTextPadding As Integer
         Get
             Return _itemTextPadding
@@ -2251,7 +2251,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - ToolTip"), Description("按钮和项工具提示背景颜色。"), DefaultValue(GetType(Color), "50, 50, 50")>
+    <Category("外观"), Description("按钮和项工具提示背景颜色。"), DefaultValue(GetType(Color), "50, 50, 50")>
     Public Property ToolTipBackColor As Color
         Get
             Return _toolTipBackColor
@@ -2262,7 +2262,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - ToolTip"), Description("按钮和项工具提示文字颜色。"), DefaultValue(GetType(Color), "Silver")>
+    <Category("外观"), Description("按钮和项工具提示文字颜色。"), DefaultValue(GetType(Color), "Silver")>
     Public Property ToolTipForeColor As Color
         Get
             Return _toolTipForeColor
@@ -2273,7 +2273,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - ToolTip"), Description("工具提示初始延迟（毫秒）。"), DefaultValue(500)>
+    <Category("交互"), Description("工具提示初始延迟（毫秒）。"), DefaultValue(500)>
     Public Property ToolTipInitialDelay As Integer
         Get
             Return _toolTip.InitialDelay
@@ -2283,7 +2283,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - ToolTip"), Description("工具提示自动关闭延迟（毫秒）。"), DefaultValue(10000)>
+    <Category("交互"), Description("工具提示自动关闭延迟（毫秒）。"), DefaultValue(10000)>
     Public Property ToolTipAutoPopDelay As Integer
         Get
             Return _toolTip.AutoPopDelay
@@ -2293,7 +2293,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - Layout"), Description("项目圆角半径。"), DefaultValue(6)>
+    <Category("布局"), Description("项目圆角半径。"), DefaultValue(6)>
     Public Property CornerRadius As Integer
         Get
             Return _cornerRadius
@@ -2304,7 +2304,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - ScrollBar"), Description("滚动条宽度。"), DefaultValue(6)>
+    <Category("滚动"), Description("滚动条宽度。"), DefaultValue(6)>
     Public Property ScrollBarWidth As Integer
         Get
             Return _scrollBarWidth
@@ -2315,7 +2315,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - ScrollBar"), Description("滚动条轨道颜色。"), DefaultValue(GetType(Color), "24, 24, 24")>
+    <Category("滚动"), Description("滚动条轨道颜色。"), DefaultValue(GetType(Color), "24, 24, 24")>
     Public Property ScrollBarTrackColor As Color
         Get
             Return _scrollBarTrackColor
@@ -2326,7 +2326,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - ScrollBar"), Description("滚动条滑块颜色。"), DefaultValue(GetType(Color), "88, 88, 88")>
+    <Category("滚动"), Description("滚动条滑块颜色。"), DefaultValue(GetType(Color), "88, 88, 88")>
     Public Property ScrollBarThumbColor As Color
         Get
             Return _scrollBarThumbColor
@@ -2337,7 +2337,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - ScrollBar"), Description("滚动条滑块悬停颜色。"), DefaultValue(GetType(Color), "135, 135, 135")>
+    <Category("滚动"), Description("滚动条滑块悬停颜色。"), DefaultValue(GetType(Color), "135, 135, 135")>
     Public Property ScrollBarThumbHoverColor As Color
         Get
             Return _scrollBarThumbHoverColor
@@ -2348,7 +2348,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI"), Description("拖放插入线高度。"), DefaultValue(2)>
+    <Category("布局"), Description("拖放插入线高度。"), DefaultValue(2)>
     Public Property DropIndicatorHeight As Integer
         Get
             Return _dropIndicatorHeight
@@ -2359,7 +2359,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - Agent"), Description("进行中对话左侧 Win11 ProgressRing 的颜色。"), DefaultValue(GetType(Color), "0, 120, 215")>
+    <Category("外观"), Description("进行中对话左侧 Win11 ProgressRing 的颜色。"), DefaultValue(GetType(Color), "0, 120, 215")>
     Public Property ProgressRingColor As Color
         Get
             Return _progressRingColor
@@ -2370,7 +2370,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - Agent"), Description("进行中对话左侧 ProgressRing 的尺寸。"), DefaultValue(18)>
+    <Category("布局"), Description("进行中对话左侧 ProgressRing 的尺寸。"), DefaultValue(18)>
     Public Property ProgressRingSize As Integer
         Get
             Return _progressRingSize
@@ -2381,7 +2381,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - Agent"), Description("进行中对话左侧 ProgressRing 的弧线厚度。"), DefaultValue(3.0F)>
+    <Category("布局"), Description("进行中对话左侧 ProgressRing 的弧线厚度。"), DefaultValue(3.0F)>
     Public Property ProgressRingThickness As Single
         Get
             Return _progressRingThickness
@@ -2392,7 +2392,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - Agent"), Description("进行中对话 ProgressRing 的动画周期（毫秒）。"), DefaultValue(1500)>
+    <Category("动画"), Description("进行中对话 ProgressRing 的动画周期（毫秒）。"), DefaultValue(1500)>
     Public Property ProgressRingAnimationDuration As Integer
         Get
             Return _progressRingAnimationDuration
@@ -2403,7 +2403,7 @@ Public Class AgentDialogueList
         End Set
     End Property
 
-    <Category("LakeUI - Agent"), Description("进行中对话 ProgressRing 的动画帧率。"), DefaultValue(60)>
+    <Category("动画"), Description("进行中对话 ProgressRing 的动画帧率。"), DefaultValue(60)>
     Public Property ProgressRingAnimationFPS As Integer
         Get
             Return _progressRingAnimationFPS

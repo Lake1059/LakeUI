@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Numerics
 Imports Vortice.Direct2D1
 
@@ -437,7 +437,7 @@ Public Class ModernCheckBox
     End Sub
 
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率
@@ -447,7 +447,7 @@ Public Class ModernCheckBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description(GlobalOptions.动画时长描述词), DefaultValue(300), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画时长描述词), DefaultValue(300), Browsable(True)>
     Public Property AnimationDuration As Integer
         Get
             Return 动画助手.Duration
@@ -457,7 +457,7 @@ Public Class ModernCheckBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
     Public Property AnimationFPS As Integer
         Get
             Return 动画助手.FPS
@@ -468,7 +468,7 @@ Public Class ModernCheckBox
     End Property
 
     Private _backgroundSource As Control = Nothing
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源。设置后记录关联源控件；GPU 渲染由窗口合成器统一调度。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -491,7 +491,7 @@ Public Class ModernCheckBox
 
 #Region "模式属性"
     Private 当前模式 As CheckModeEnum = CheckModeEnum.CheckBox
-    <Category("LakeUI"), Description("操作模式：CheckBox 多选模式，RadioButton 单选模式（同容器互斥）"), DefaultValue(GetType(CheckModeEnum), "CheckBox"), Browsable(True)>
+    <Category("行为"), Description("操作模式：CheckBox 多选模式，RadioButton 单选模式（同容器互斥）"), DefaultValue(GetType(CheckModeEnum), "CheckBox"), Browsable(True)>
     Public Property CheckMode As CheckModeEnum
         Get
             Return 当前模式
@@ -502,7 +502,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 允许任意区域点击 As Boolean = False
-    <Category("LakeUI"), Description("是否允许点击控件任意区域触发选中状态变更，默认仅操作框区域触发"), DefaultValue(False), Browsable(True)>
+    <Category("选择"), Description("是否允许点击控件任意区域触发选中状态变更，默认仅操作框区域触发"), DefaultValue(False), Browsable(True)>
     Public Property ClickAnywhere As Boolean
         Get
             Return 允许任意区域点击
@@ -515,7 +515,7 @@ Public Class ModernCheckBox
 
 #Region "选中状态"
     Private 已选中 As Boolean = False
-    <Category("LakeUI"), Description("选中状态"), DefaultValue(False), Browsable(True)>
+    <Category("选择"), Description("选中状态"), DefaultValue(False), Browsable(True)>
     Public Property Checked As Boolean
         Get
             Return 已选中
@@ -535,7 +535,7 @@ Public Class ModernCheckBox
 
 #Region "操作框属性"
     Private 操作框尺寸 As Integer = 16
-    <Category("LakeUI"), Description("操作框尺寸（逻辑像素）"), DefaultValue(16), Browsable(True)>
+    <Category("布局"), Description("操作框尺寸（逻辑像素）"), DefaultValue(16), Browsable(True)>
     Public Property BoxSize As Integer
         Get
             Return 操作框尺寸
@@ -546,7 +546,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 框圆角半径 As Integer = 2
-    <Category("LakeUI"), Description("CheckBox 模式下操作框圆角半径"), DefaultValue(2), Browsable(True)>
+    <Category("布局"), Description("CheckBox 模式下操作框圆角半径"), DefaultValue(2), Browsable(True)>
     Public Property BoxBorderRadius As Integer
         Get
             Return 框圆角半径
@@ -557,7 +557,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 框边框宽度 As Integer = 1
-    <Category("LakeUI"), Description("操作框边框宽度"), DefaultValue(1), Browsable(True)>
+    <Category("布局"), Description("操作框边框宽度"), DefaultValue(1), Browsable(True)>
     Public Property BoxBorderSize As Integer
         Get
             Return 框边框宽度
@@ -568,7 +568,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 框边框颜色值 As Color = Color.Gray
-    <Category("LakeUI"), Description("操作框边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("操作框边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property BoxBorderColor As Color
         Get
             Return 框边框颜色值
@@ -579,7 +579,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 框文本间距 As Integer = 6
-    <Category("LakeUI"), Description("操作框与文本之间的间距"), DefaultValue(6), Browsable(True)>
+    <Category("文本"), Description("操作框与文本之间的间距"), DefaultValue(6), Browsable(True)>
     Public Property BoxTextSpacing As Integer
         Get
             Return 框文本间距
@@ -590,7 +590,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 框内边距 As Integer = 3
-    <Category("LakeUI"), Description("操作框内部边距，控制勾号四周的间距和实心圆到边框圆的距离"), DefaultValue(3), Browsable(True)>
+    <Category("布局"), Description("操作框内部边距，控制勾号四周的间距和实心圆到边框圆的距离"), DefaultValue(3), Browsable(True)>
     Public Property BoxInnerPadding As Integer
         Get
             Return 框内边距
@@ -603,7 +603,7 @@ Public Class ModernCheckBox
 
 #Region "框背景颜色属性"
     Private 选中时框背景颜色 As Color = Color.FromArgb(0, 120, 215)
-    <Category("LakeUI"), Description("选中时操作框背景颜色"), DefaultValue(GetType(Color), "0, 120, 215"), Browsable(True)>
+    <Category("选择"), Description("选中时操作框背景颜色"), DefaultValue(GetType(Color), "0, 120, 215"), Browsable(True)>
     Public Property BoxCheckedBackColor As Color
         Get
             Return 选中时框背景颜色
@@ -614,7 +614,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 未选中时框背景颜色 As Color = Color.FromArgb(50, 50, 50)
-    <Category("LakeUI"), Description("未选中时操作框背景颜色"), DefaultValue(GetType(Color), "50, 50, 50"), Browsable(True)>
+    <Category("选择"), Description("未选中时操作框背景颜色"), DefaultValue(GetType(Color), "50, 50, 50"), Browsable(True)>
     Public Property BoxUncheckedBackColor As Color
         Get
             Return 未选中时框背景颜色
@@ -627,7 +627,7 @@ Public Class ModernCheckBox
 
 #Region "勾号/圆点属性"
     Private 勾号颜色值 As Color = Color.White
-    <Category("LakeUI"), Description("勾号或圆点颜色"), DefaultValue(GetType(Color), "White"), Browsable(True)>
+    <Category("外观"), Description("勾号或圆点颜色"), DefaultValue(GetType(Color), "White"), Browsable(True)>
     Public Property CheckMarkColor As Color
         Get
             Return 勾号颜色值
@@ -638,7 +638,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 勾号线宽 As Single = 2.0F
-    <Category("LakeUI"), Description("勾号线条宽度（逻辑像素）"), DefaultValue(2.0F), Browsable(True)>
+    <Category("布局"), Description("勾号线条宽度（逻辑像素）"), DefaultValue(2.0F), Browsable(True)>
     Public Property CheckMarkWidth As Single
         Get
             Return 勾号线宽
@@ -650,7 +650,7 @@ Public Class ModernCheckBox
 #End Region
 
 #Region "文本属性"
-    <Category("LakeUI"), Description("主要文本"), DefaultValue(GetType(String), "ModernCheckBox"), Browsable(True), DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)>
+    <Category("文本"), Description("主要文本"), DefaultValue(GetType(String), "ModernCheckBox"), Browsable(True), DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)>
     Public Overrides Property Text As String
         Get
             Return MyBase.Text
@@ -671,7 +671,7 @@ Public Class ModernCheckBox
     End Sub
 
     Private 文本颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Overrides Property ForeColor As Color
         Get
             Return 文本颜色
@@ -682,7 +682,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 次要文本 As String = ""
-    <Category("LakeUI"), Description("次要文本，绘制在主文本下方"), DefaultValue(GetType(String), ""), Browsable(True)>
+    <Category("文本"), Description("次要文本，绘制在主文本下方"), DefaultValue(GetType(String), ""), Browsable(True)>
     Public Property SubText As String
         Get
             Return 次要文本
@@ -693,7 +693,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 次要文本颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("次要文本颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("次要文本颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property SubTextForeColor As Color
         Get
             Return 次要文本颜色
@@ -704,7 +704,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 次要文本字号 As Integer = 9
-    <Category("LakeUI"), Description("次要文本字号"), DefaultValue(9), Browsable(True)>
+    <Category("文本"), Description("次要文本字号"), DefaultValue(9), Browsable(True)>
     Public Property SubTextSize As Integer
         Get
             Return 次要文本字号
@@ -720,7 +720,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 主次文本间距 As Integer = 1
-    <Category("LakeUI"), Description("主次文本间距"), DefaultValue(1), Browsable(True)>
+    <Category("文本"), Description("主次文本间距"), DefaultValue(1), Browsable(True)>
     Public Property MainSubTextSpacing As Integer
         Get
             Return 主次文本间距
@@ -733,7 +733,7 @@ Public Class ModernCheckBox
 
 #Region "交互状态颜色属性"
     Private 鼠标移上时选中框背景颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时选中框背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("选择"), Description("鼠标移上时选中框背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverCheckedBackColor As Color
         Get
             Return 鼠标移上时选中框背景颜色
@@ -744,7 +744,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 鼠标移上时未选中框背景颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时未选中框背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("选择"), Description("鼠标移上时未选中框背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverUncheckedBackColor As Color
         Get
             Return 鼠标移上时未选中框背景颜色
@@ -755,7 +755,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 鼠标移上时框边框颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时框边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时框边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverBoxBorderColor As Color
         Get
             Return 鼠标移上时框边框颜色
@@ -766,7 +766,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 鼠标移上时勾号颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时勾号/圆点颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时勾号/圆点颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverCheckMarkColor As Color
         Get
             Return 鼠标移上时勾号颜色
@@ -777,7 +777,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 鼠标按下时选中框背景颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时选中框背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("选择"), Description("鼠标按下时选中框背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedCheckedBackColor As Color
         Get
             Return 鼠标按下时选中框背景颜色
@@ -788,7 +788,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 鼠标按下时未选中框背景颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时未选中框背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("选择"), Description("鼠标按下时未选中框背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedUncheckedBackColor As Color
         Get
             Return 鼠标按下时未选中框背景颜色
@@ -799,7 +799,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 鼠标按下时框边框颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时框边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时框边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedBoxBorderColor As Color
         Get
             Return 鼠标按下时框边框颜色
@@ -810,7 +810,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 鼠标按下时勾号颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时勾号/圆点颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时勾号/圆点颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedCheckMarkColor As Color
         Get
             Return 鼠标按下时勾号颜色
@@ -821,7 +821,7 @@ Public Class ModernCheckBox
     End Property
 
     Private 禁用时遮罩颜色 As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI"), Description("禁用（Enabled = False）时覆盖在复选框区域上的遮罩颜色。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("禁用（Enabled = False）时覆盖在复选框区域上的遮罩颜色。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property DisabledOverlayColor As Color
         Get
             Return 禁用时遮罩颜色
@@ -835,7 +835,7 @@ Public Class ModernCheckBox
 #Region "AutoSize 和 Dock"
     Private 启用自动尺寸 As Boolean = False
     Private 自动尺寸前的大小 As Size = Size.Empty
-    <Category("LakeUI"), Description("启用自动尺寸，控件将根据文本内容自动调整大小"), DefaultValue(False), Browsable(True)>
+    <Category("布局"), Description("启用自动尺寸，控件将根据文本内容自动调整大小"), DefaultValue(False), Browsable(True)>
     Public Overrides Property AutoSize As Boolean
         Get
             Return 启用自动尺寸

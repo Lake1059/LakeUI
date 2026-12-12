@@ -168,4 +168,14 @@ Friend NotInheritable Class D3D_FrameTimeline
     Public Sub TextBoxGpuStartDelay(hwnd As Long, signedQpcTicks As Long, recordedQpc As Long)
         WriteEvent(32, hwnd, signedQpcTicks, recordedQpc)
     End Sub
+
+    <EventAttribute(33, Level:=EventLevel.Informational)>
+    Public Sub ScrollAnimationRequested(hwnd As Long, distancePixels As Long, qpc As Long)
+        WriteEvent(33, hwnd, distancePixels, qpc)
+    End Sub
+
+    <EventAttribute(34, Level:=EventLevel.Informational)>
+    Public Sub ScrollRangeSample(hwnd As Long, maxOffset As Long, qpc As Long)
+        WriteEvent(34, hwnd, maxOffset, qpc)
+    End Sub
 End Class

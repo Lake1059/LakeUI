@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports Vortice.Direct2D1
 
 <DefaultEvent("CheckedChanged")>
@@ -249,7 +249,7 @@ Public Class BooleanSwitch
 
 #Region "属性"
     Private 已选中 As Boolean = False
-    <Category("LakeUI"), Description("开关状态"), DefaultValue(False), Browsable(True)>
+    <Category("选择"), Description("开关状态"), DefaultValue(False), Browsable(True)>
     Public Property Checked As Boolean
         Get
             Return 已选中
@@ -264,7 +264,7 @@ Public Class BooleanSwitch
     End Property
 
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率
@@ -275,7 +275,7 @@ Public Class BooleanSwitch
     End Property
 
     Private 开启时轨道颜色 As Color = Color.FromArgb(0, 120, 215)
-    <Category("LakeUI"), Description("开启时轨道颜色"), DefaultValue(GetType(Color), "0, 120, 215"), Browsable(True)>
+    <Category("外观"), Description("开启时轨道颜色"), DefaultValue(GetType(Color), "0, 120, 215"), Browsable(True)>
     Public Property TrackColorOn As Color
         Get
             Return 开启时轨道颜色
@@ -286,7 +286,7 @@ Public Class BooleanSwitch
     End Property
 
     Private 关闭时轨道颜色 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI"), Description("关闭时轨道颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
+    <Category("外观"), Description("关闭时轨道颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
     Public Property TrackColorOff As Color
         Get
             Return 关闭时轨道颜色
@@ -297,7 +297,7 @@ Public Class BooleanSwitch
     End Property
 
     Private 滑块基础颜色 As Color = Color.FromArgb(220, 220, 220)
-    <Category("LakeUI"), Description("滑块颜色"), DefaultValue(GetType(Color), "220, 220, 220"), Browsable(True)>
+    <Category("外观"), Description("滑块颜色"), DefaultValue(GetType(Color), "220, 220, 220"), Browsable(True)>
     Public Property KnobColor As Color
         Get
             Return 滑块基础颜色
@@ -308,7 +308,7 @@ Public Class BooleanSwitch
     End Property
 
     Private 滑块边距值 As Integer = 3
-    <Category("LakeUI"), Description("滑块与轨道的边距"), DefaultValue(3), Browsable(True)>
+    <Category("布局"), Description("滑块与轨道的边距"), DefaultValue(3), Browsable(True)>
     Public Property KnobPadding As Integer
         Get
             Return 滑块边距值
@@ -319,7 +319,7 @@ Public Class BooleanSwitch
     End Property
 
     Private 边框颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property BorderColor As Color
         Get
             Return 边框颜色
@@ -330,7 +330,7 @@ Public Class BooleanSwitch
     End Property
 
     Private 边框宽度 As Integer = 0
-    <Category("LakeUI"), Description("边框宽度"), DefaultValue(0), Browsable(True)>
+    <Category("布局"), Description("边框宽度"), DefaultValue(0), Browsable(True)>
     Public Property BorderSize As Integer
         Get
             Return 边框宽度
@@ -341,7 +341,7 @@ Public Class BooleanSwitch
     End Property
 
     Private _backgroundSource As Control = Nothing
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源（GPU 背景图）。设置后将跨越任意层级直接采样此控件的绘制内容作为透明背景。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -367,7 +367,7 @@ Public Class BooleanSwitch
     End Sub
 
     Private 禁用时遮罩颜色 As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property DisabledOverlayColor As Color
         Get
             Return 禁用时遮罩颜色
@@ -377,7 +377,7 @@ Public Class BooleanSwitch
         End Set
     End Property
 
-    <Category("LakeUI"), Description(GlobalOptions.动画时长描述词), DefaultValue(300), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画时长描述词), DefaultValue(300), Browsable(True)>
     Public Property AnimationDuration As Integer
         Get
             Return 动画助手.Duration
@@ -387,7 +387,7 @@ Public Class BooleanSwitch
         End Set
     End Property
 
-    <Category("LakeUI"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
     Public Property AnimationFPS As Integer
         Get
             Return 动画助手.FPS
@@ -398,7 +398,7 @@ Public Class BooleanSwitch
     End Property
 
     Private 鼠标移上时开启轨道颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时开启轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时开启轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverTrackColorOn As Color
         Get
             Return 鼠标移上时开启轨道颜色
@@ -409,7 +409,7 @@ Public Class BooleanSwitch
     End Property
 
     Private 鼠标移上时关闭轨道颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时关闭轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时关闭轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverTrackColorOff As Color
         Get
             Return 鼠标移上时关闭轨道颜色
@@ -420,7 +420,7 @@ Public Class BooleanSwitch
     End Property
 
     Private 鼠标移上时滑块颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时滑块颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时滑块颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverKnobColor As Color
         Get
             Return 鼠标移上时滑块颜色
@@ -431,7 +431,7 @@ Public Class BooleanSwitch
     End Property
 
     Private 鼠标移上时边框颜色值 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverBorderColor As Color
         Get
             Return 鼠标移上时边框颜色值
@@ -442,7 +442,7 @@ Public Class BooleanSwitch
     End Property
 
     Private 鼠标按下时开启轨道颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时开启轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时开启轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedTrackColorOn As Color
         Get
             Return 鼠标按下时开启轨道颜色
@@ -453,7 +453,7 @@ Public Class BooleanSwitch
     End Property
 
     Private 鼠标按下时关闭轨道颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时关闭轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时关闭轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedTrackColorOff As Color
         Get
             Return 鼠标按下时关闭轨道颜色
@@ -464,7 +464,7 @@ Public Class BooleanSwitch
     End Property
 
     Private 鼠标按下时滑块颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时滑块颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时滑块颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedKnobColor As Color
         Get
             Return 鼠标按下时滑块颜色
@@ -475,7 +475,7 @@ Public Class BooleanSwitch
     End Property
 
     Private 鼠标按下时边框颜色值 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedBorderColor As Color
         Get
             Return 鼠标按下时边框颜色值

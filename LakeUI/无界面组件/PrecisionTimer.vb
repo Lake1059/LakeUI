@@ -1,4 +1,4 @@
-Imports System.Collections.Concurrent
+﻿Imports System.Collections.Concurrent
 Imports System.ComponentModel
 Imports System.Runtime.InteropServices
 Imports System.Threading
@@ -186,7 +186,7 @@ Public Class PrecisionTimer
     ''' <para>Concurrent：Tick 同样进队，但依靠 WorkerThreadCount &gt; 1 实现并发消费；该项仅在未设 SynchronizingObject 时有意义（SynchronizingObject 路径下存在与否依赖目标线程只能串行消息，无法并发）。</para>
     ''' <para>Drop：“正在执行或挂起中”的 Tick 数达到 WorkerThreadCount 时丢弃后续 Tick，并累计到 MissedTickCount；适用于仅关心最新状态、不能堆积的场景 (在 SynchronizingObject 路径下可避免 UI 消息队列被 Tick 淹没)。</para>
     ''' </summary>
-    <Category("行为"), Description("处理耗时 > Interval 时的策略。Queue 排队不丢；Concurrent 依靠多 worker 并发消费 (仅未设 SynchronizingObject 时有效)；Drop 超出阈值则丢弃。仅 NonBlocking 模式生效，仅在未运行时可修改。"), DefaultValue(GetType(OverrunPolicyEnum), "Queue")>
+    <Category("交互"), Description("处理耗时 > Interval 时的策略。Queue 排队不丢；Concurrent 依靠多 worker 并发消费 (仅未设 SynchronizingObject 时有效)；Drop 超出阈值则丢弃。仅 NonBlocking 模式生效，仅在未运行时可修改。"), DefaultValue(GetType(OverrunPolicyEnum), "Queue")>
     Public Property OverrunPolicy As OverrunPolicyEnum
         Get
             Return _溢出策略
@@ -203,7 +203,7 @@ Public Class PrecisionTimer
     ''' <para>设置 SynchronizingObject 时：事件始终在同步对象所在线程串行执行 (无法并发)，此时该属性仅作为 Drop 策略的丢弃阈值使用（挂起中的 Tick 数 ≥ 该值 则丢弃）。</para>
     ''' <para>在 Blocking 模式下此属性被忽略。</para>
     ''' </summary>
-    <Category("行为"), Description("NonBlocking 模式下后台工作线程数量 (未设 SyncObj 时) 或 Drop 策略阈值 (已设 SyncObj 时)，最小 1。Blocking 模式下被忽略。仅在未运行时可修改。"), DefaultValue(1)>
+    <Category("交互"), Description("NonBlocking 模式下后台工作线程数量 (未设 SyncObj 时) 或 Drop 策略阈值 (已设 SyncObj 时)，最小 1。Blocking 模式下被忽略。仅在未运行时可修改。"), DefaultValue(1)>
     Public Property WorkerThreadCount As Integer
         Get
             Return _工作线程数

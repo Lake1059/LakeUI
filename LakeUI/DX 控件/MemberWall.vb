@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Numerics
 Imports Vortice.Direct2D1
 Imports Vortice.DirectWrite
@@ -40,7 +40,7 @@ Partial Public Class MemberWall
             End Set
         End Property
 
-        <Category("LakeUI"), Description("成员卡文字"), DefaultValue(GetType(String), "")>
+        <Category("文本"), Description("成员卡文字"), DefaultValue(GetType(String), "")>
         Public Property Text As String
             Get
                 Return _text
@@ -53,7 +53,7 @@ Partial Public Class MemberWall
             End Set
         End Property
 
-        <Category("LakeUI"), Description("成员卡独立文字颜色。留空时使用 MemberWall.ForeColor。"), DefaultValue(GetType(Color), "")>
+        <Category("外观"), Description("成员卡独立文字颜色。留空时使用 MemberWall.ForeColor。"), DefaultValue(GetType(Color), "")>
         Public Property ForeColor As Color
             Get
                 Return _foreColor
@@ -65,7 +65,7 @@ Partial Public Class MemberWall
             End Set
         End Property
 
-        <Category("LakeUI"), Description("成员卡独立背景颜色。留空时使用 CardBackColor。"), DefaultValue(GetType(Color), "")>
+        <Category("外观"), Description("成员卡独立背景颜色。留空时使用 CardBackColor。"), DefaultValue(GetType(Color), "")>
         Public Property BackColor As Color
             Get
                 Return _backColor
@@ -77,7 +77,7 @@ Partial Public Class MemberWall
             End Set
         End Property
 
-        <Category("LakeUI"), Description("成员卡独立边框颜色。留空时使用 CardBorderColor。"), DefaultValue(GetType(Color), "")>
+        <Category("外观"), Description("成员卡独立边框颜色。留空时使用 CardBorderColor。"), DefaultValue(GetType(Color), "")>
         Public Property BorderColor As Color
             Get
                 Return _borderColor
@@ -89,7 +89,7 @@ Partial Public Class MemberWall
             End Set
         End Property
 
-        <Category("LakeUI"), Description("成员卡独立边框厚度。小于 0 时使用 CardBorderSize。"), DefaultValue(-1)>
+        <Category("布局"), Description("成员卡独立边框厚度。小于 0 时使用 CardBorderSize。"), DefaultValue(-1)>
         Public Property BorderSize As Integer
             Get
                 Return _borderSize
@@ -390,7 +390,7 @@ Partial Public Class MemberWall
 
     <DesignerSerializationVisibility(DesignerSerializationVisibility.Content),
      Editor("System.ComponentModel.Design.CollectionEditor, System.Design", "System.Drawing.Design.UITypeEditor, System.Drawing"),
-     Category("LakeUI"), Description("成员卡集合。运行时修改后不会自动重绘，请调用 Redraw。"), Browsable(True)>
+     Category("数据"), Description("成员卡集合。运行时修改后不会自动重绘，请调用 Redraw。"), Browsable(True)>
     Public ReadOnly Property Items As MemberItemCollection
         Get
             Return _items
@@ -402,7 +402,7 @@ Partial Public Class MemberWall
 #Region "公开属性 - 外观"
 
     Private _backgroundSource As Control = Nothing
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源（GPU 背景图）。设置后将跨越任意层级直接采样此控件的绘制内容作为透明背景。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -422,7 +422,7 @@ Partial Public Class MemberWall
     End Function
 
     Private _superSamplingScale As GlobalOptions.SuperSamplingScaleEnum = GlobalOptions.SuperSamplingScaleEnum.OFF
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return _superSamplingScale
@@ -433,7 +433,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _backColor1 As Color = Color.Transparent
-    <Category("LakeUI"), Description("主体背景颜色"), DefaultValue(GetType(Color), "Transparent"), Browsable(True)>
+    <Category("外观"), Description("主体背景颜色"), DefaultValue(GetType(Color), "Transparent"), Browsable(True)>
     Public Property BackColor1 As Color
         Get
             Return _backColor1
@@ -444,7 +444,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _borderColor As Color = Color.Transparent
-    <Category("LakeUI"), Description("主体边框颜色"), DefaultValue(GetType(Color), "Transparent"), Browsable(True)>
+    <Category("外观"), Description("主体边框颜色"), DefaultValue(GetType(Color), "Transparent"), Browsable(True)>
     Public Property BorderColor As Color
         Get
             Return _borderColor
@@ -455,7 +455,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _borderSize As Integer = 0
-    <Category("LakeUI"), Description("主体边框宽度"), DefaultValue(0), Browsable(True)>
+    <Category("布局"), Description("主体边框宽度"), DefaultValue(0), Browsable(True)>
     Public Property BorderSize As Integer
         Get
             Return _borderSize
@@ -466,7 +466,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _borderRadius As Integer = 0
-    <Category("LakeUI"), Description("主体边框圆角半径"), DefaultValue(0), Browsable(True)>
+    <Category("布局"), Description("主体边框圆角半径"), DefaultValue(0), Browsable(True)>
     Public Property BorderRadius As Integer
         Get
             Return _borderRadius
@@ -476,7 +476,7 @@ Partial Public Class MemberWall
         End Set
     End Property
 
-    <Category("LakeUI"), Description("默认文字颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("默认文字颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Overrides Property ForeColor As Color
         Get
             Return MyBase.ForeColor
@@ -489,7 +489,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _disabledOverlayColor As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property DisabledOverlayColor As Color
         Get
             Return _disabledOverlayColor
@@ -504,7 +504,7 @@ Partial Public Class MemberWall
 #Region "公开属性 - 成员卡"
 
     Private _cardBackColor As Color = Color.FromArgb(42, 42, 42)
-    <Category("LakeUI"), Description("成员卡默认背景颜色"), DefaultValue(GetType(Color), "42, 42, 42"), Browsable(True)>
+    <Category("外观"), Description("成员卡默认背景颜色"), DefaultValue(GetType(Color), "42, 42, 42"), Browsable(True)>
     Public Property CardBackColor As Color
         Get
             Return _cardBackColor
@@ -515,7 +515,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _cardBorderColor As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI"), Description("成员卡默认边框颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
+    <Category("外观"), Description("成员卡默认边框颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
     Public Property CardBorderColor As Color
         Get
             Return _cardBorderColor
@@ -526,7 +526,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _cardBorderSize As Integer = 1
-    <Category("LakeUI"), Description("成员卡默认边框宽度"), DefaultValue(1), Browsable(True)>
+    <Category("布局"), Description("成员卡默认边框宽度"), DefaultValue(1), Browsable(True)>
     Public Property CardBorderSize As Integer
         Get
             Return _cardBorderSize
@@ -537,7 +537,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _cardRadius As Integer = 6
-    <Category("LakeUI"), Description("成员卡圆角半径"), DefaultValue(6), Browsable(True)>
+    <Category("布局"), Description("成员卡圆角半径"), DefaultValue(6), Browsable(True)>
     Public Property CardRadius As Integer
         Get
             Return _cardRadius
@@ -548,7 +548,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _cardSpacing As Integer = 8
-    <Category("LakeUI"), Description("成员卡之间的水平和垂直间距"), DefaultValue(8), Browsable(True)>
+    <Category("布局"), Description("成员卡之间的水平和垂直间距"), DefaultValue(8), Browsable(True)>
     Public Property CardSpacing As Integer
         Get
             Return _cardSpacing
@@ -559,7 +559,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _cardHorizontalPadding As Integer = 14
-    <Category("LakeUI"), Description("成员卡文字左右留白，卡片宽度会按文字宽度加上该值自动计算。"), DefaultValue(14), Browsable(True)>
+    <Category("布局"), Description("成员卡文字左右留白，卡片宽度会按文字宽度加上该值自动计算。"), DefaultValue(14), Browsable(True)>
     Public Property CardHorizontalPadding As Integer
         Get
             Return _cardHorizontalPadding
@@ -570,7 +570,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _cardVerticalPadding As Integer = 6
-    <Category("LakeUI"), Description("成员卡文字上下留白，卡片高度会按文字高度加上该值自动计算。"), DefaultValue(6), Browsable(True)>
+    <Category("布局"), Description("成员卡文字上下留白，卡片高度会按文字高度加上该值自动计算。"), DefaultValue(6), Browsable(True)>
     Public Property CardVerticalPadding As Integer
         Get
             Return _cardVerticalPadding
@@ -581,7 +581,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _cardMinWidth As Integer = 48
-    <Category("LakeUI"), Description("成员卡最小宽度"), DefaultValue(48), Browsable(True)>
+    <Category("布局"), Description("成员卡最小宽度"), DefaultValue(48), Browsable(True)>
     Public Property CardMinWidth As Integer
         Get
             Return _cardMinWidth
@@ -592,7 +592,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _cardMinHeight As Integer = 28
-    <Category("LakeUI"), Description("成员卡最小高度"), DefaultValue(28), Browsable(True)>
+    <Category("布局"), Description("成员卡最小高度"), DefaultValue(28), Browsable(True)>
     Public Property CardMinHeight As Integer
         Get
             Return _cardMinHeight
@@ -603,7 +603,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _hoverOverlayColor As Color = Color.FromArgb(28, 255, 255, 255)
-    <Category("LakeUI"), Description("成员卡鼠标悬停时叠加的遮罩颜色"), DefaultValue(GetType(Color), "28, 255, 255, 255"), Browsable(True)>
+    <Category("外观"), Description("成员卡鼠标悬停时叠加的遮罩颜色"), DefaultValue(GetType(Color), "28, 255, 255, 255"), Browsable(True)>
     Public Property CardHoverOverlayColor As Color
         Get
             Return _hoverOverlayColor
@@ -614,7 +614,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _pressedOverlayColor As Color = Color.FromArgb(40, 0, 0, 0)
-    <Category("LakeUI"), Description("成员卡鼠标按下时叠加的遮罩颜色"), DefaultValue(GetType(Color), "40, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("成员卡鼠标按下时叠加的遮罩颜色"), DefaultValue(GetType(Color), "40, 0, 0, 0"), Browsable(True)>
     Public Property CardPressedOverlayColor As Color
         Get
             Return _pressedOverlayColor
@@ -629,7 +629,7 @@ Partial Public Class MemberWall
 #Region "公开属性 - 滚动条"
 
     Private _scrollBarWidth As Integer = 8
-    <Category("LakeUI"), Description("滚动条宽度"), DefaultValue(8), Browsable(True)>
+    <Category("滚动"), Description("滚动条宽度"), DefaultValue(8), Browsable(True)>
     Public Property ScrollBarWidth As Integer
         Get
             Return _scrollBarWidth
@@ -640,7 +640,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _scrollStep As Integer = 48
-    <Category("LakeUI"), Description("鼠标滚轮每次滚动的像素步长"), DefaultValue(48), Browsable(True)>
+    <Category("滚动"), Description("鼠标滚轮每次滚动的像素步长"), DefaultValue(48), Browsable(True)>
     Public Property ScrollStep As Integer
         Get
             Return _scrollStep
@@ -651,7 +651,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _scrollBarTrackColor As Color = Color.FromArgb(18, 18, 18)
-    <Category("LakeUI"), Description("滚动条轨道颜色"), DefaultValue(GetType(Color), "18, 18, 18"), Browsable(True)>
+    <Category("滚动"), Description("滚动条轨道颜色"), DefaultValue(GetType(Color), "18, 18, 18"), Browsable(True)>
     Public Property ScrollBarTrackColor As Color
         Get
             Return _scrollBarTrackColor
@@ -662,7 +662,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _scrollBarThumbColor As Color = Color.FromArgb(92, 92, 92)
-    <Category("LakeUI"), Description("滚动条滑块颜色"), DefaultValue(GetType(Color), "92, 92, 92"), Browsable(True)>
+    <Category("滚动"), Description("滚动条滑块颜色"), DefaultValue(GetType(Color), "92, 92, 92"), Browsable(True)>
     Public Property ScrollBarThumbColor As Color
         Get
             Return _scrollBarThumbColor
@@ -673,7 +673,7 @@ Partial Public Class MemberWall
     End Property
 
     Private _scrollBarThumbHoverColor As Color = Color.FromArgb(132, 132, 132)
-    <Category("LakeUI"), Description("滚动条滑块悬停颜色"), DefaultValue(GetType(Color), "132, 132, 132"), Browsable(True)>
+    <Category("滚动"), Description("滚动条滑块悬停颜色"), DefaultValue(GetType(Color), "132, 132, 132"), Browsable(True)>
     Public Property ScrollBarThumbHoverColor As Color
         Get
             Return _scrollBarThumbHoverColor

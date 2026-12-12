@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Diagnostics
 Imports System.Drawing.Imaging
 Imports System.Numerics
@@ -211,7 +211,7 @@ Public Class ModernPanel
 #Region "外观属性 - 边框"
 
     Private 边框颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property BorderColor As Color
         Get
             Return 边框颜色
@@ -222,7 +222,7 @@ Public Class ModernPanel
     End Property
 
     Private 边框宽度 As Integer = 1
-    <Category("LakeUI"), Description("边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
+    <Category("布局"), Description("边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
     Public Property BorderSize As Integer
         Get
             Return 边框宽度
@@ -233,7 +233,7 @@ Public Class ModernPanel
     End Property
 
     Private 边框圆角半径 As Integer = 0
-    <Category("LakeUI"), Description("边框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("边框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property BorderRadius As Integer
         Get
             Return 边框圆角半径
@@ -244,7 +244,7 @@ Public Class ModernPanel
     End Property
 
     Private 圆角位置 As RoundCorners = RoundCorners.All
-    <Category("LakeUI"), Description("指定哪些角启用圆角，可展开分别设置四个角"), Browsable(True)>
+    <Category("布局"), Description("指定哪些角启用圆角，可展开分别设置四个角"), Browsable(True)>
     Public Property BorderRoundCorners As RoundCorners
         Get
             Return 圆角位置
@@ -268,7 +268,7 @@ Public Class ModernPanel
 
     Private _transparentRenderMode As TransparentRenderModeEnum = TransparentRenderModeEnum.Normal
     Private _已应用无渲染 As Boolean
-    <Category("LakeUI"), Description("全透明面板的呈现策略。启用后只要所有背景颜色全透明，面板自身完全跳过呈现；内部子控件仍正常工作。"),
+    <Category("外观"), Description("全透明面板的呈现策略。启用后只要所有背景颜色全透明，面板自身完全跳过呈现；内部子控件仍正常工作。"),
      DefaultValue(GetType(TransparentRenderModeEnum), "Normal"), Browsable(True)>
     Public Property TransparentRenderMode As TransparentRenderModeEnum
         Get
@@ -310,7 +310,7 @@ Public Class ModernPanel
     End Sub
 
     Private 背景颜色 As Color = Color.FromArgb(36, 36, 36)
-    <Category("LakeUI"), Description("背景颜色"), DefaultValue(GetType(Color), "36, 36, 36"), Browsable(True)>
+    <Category("外观"), Description("背景颜色"), DefaultValue(GetType(Color), "36, 36, 36"), Browsable(True)>
     Public Property BackColor1 As Color
         Get
             Return 背景颜色
@@ -327,7 +327,7 @@ Public Class ModernPanel
     Private _image As Image = Nothing
     ''' <summary>面板背景图片，填充模式由 ImageMode 控制，圆角区域自动裁切。
     ''' 若图片为多帧动画（如 GIF），会按原始帧延迟驱动逐帧重绘。</summary>
-    <Category("LakeUI"), Description("背景图片（填充模式由 ImageMode 控制，自动圆角裁切，支持 GIF 等动图）"), DefaultValue(GetType(Image), Nothing), Browsable(True)>
+    <Category("外观"), Description("背景图片（填充模式由 ImageMode 控制，自动圆角裁切，支持 GIF 等动图）"), DefaultValue(GetType(Image), Nothing), Browsable(True)>
     Public Property Image As Image
         Get
             Return _image
@@ -729,7 +729,7 @@ Public Class ModernPanel
 
     Private _imageFillMode As ImageFillMode = ImageFillMode.Fill
     ''' <summary>背景图片填充模式：Zoom（完整显示）或 Fill（撑满裁切）。</summary>
-    <Category("LakeUI"), Description("背景图片填充模式：Zoom = 完整显示可能留白，Fill = 居中撑满裁切多余部分"), DefaultValue(GetType(ImageFillMode), "Fill"), Browsable(True)>
+    <Category("外观"), Description("背景图片填充模式：Zoom = 完整显示可能留白，Fill = 居中撑满裁切多余部分"), DefaultValue(GetType(ImageFillMode), "Fill"), Browsable(True)>
     Public Property ImageMode As ImageFillMode
         Get
             Return _imageFillMode
@@ -767,7 +767,7 @@ Public Class ModernPanel
 #Region "外观属性 - 遮罩"
 
     Private 遮罩颜色 As Color = Color.Transparent
-    <Category("LakeUI"), Description("背景遮罩半透明颜色，绘制在背景与边框之间，对包括父容器背景图片在内的所有内容生效"), DefaultValue(GetType(Color), "Transparent"), Browsable(True)>
+    <Category("外观"), Description("背景遮罩半透明颜色，绘制在背景与边框之间，对包括父容器背景图片在内的所有内容生效"), DefaultValue(GetType(Color), "Transparent"), Browsable(True)>
     Public Property OverlayColor As Color
         Get
             Return 遮罩颜色
@@ -789,7 +789,7 @@ Public Class ModernPanel
     ''' 但希望透出更外层（如顶层窗体）的内容时，将其设置为目标控件即可。
     ''' 为 Nothing 时不进行背景采样，透明 BackColor 交由 WinForms 原生透明背景流程处理。
     ''' </summary>
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源（超容器背景映射）。设置后将跨越任意层级直接采样此控件的绘制内容作为透明背景；为空时不进行背景采样。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -824,7 +824,7 @@ Public Class ModernPanel
 #Region "外观属性 - 滚动条"
 
     Private 滚动条宽度 As Integer = 10
-    <Category("LakeUI"), Description("滚动条宽度"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
+    <Category("滚动"), Description("滚动条宽度"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
     Public Property ScrollBarWidth As Integer
         Get
             Return 滚动条宽度
@@ -836,7 +836,7 @@ Public Class ModernPanel
 
     Private Shared ReadOnly 默认滚动条轨道颜色 As Color = Color.FromArgb(20, 20, 20)
     Private 滚动条轨道颜色 As Color = 默认滚动条轨道颜色
-    <Category("LakeUI"), Description("滚动条轨道颜色"), Browsable(True)>
+    <Category("滚动"), Description("滚动条轨道颜色"), Browsable(True)>
     Public Property ScrollBarTrackColor As Color
         Get
             Return 滚动条轨道颜色
@@ -856,7 +856,7 @@ Public Class ModernPanel
 
     Private Shared ReadOnly 默认滚动条滑块颜色 As Color = Color.FromArgb(80, 80, 80)
     Private 滚动条滑块颜色 As Color = 默认滚动条滑块颜色
-    <Category("LakeUI"), Description("滚动条滑块颜色"), Browsable(True)>
+    <Category("滚动"), Description("滚动条滑块颜色"), Browsable(True)>
     Public Property ScrollBarThumbColor As Color
         Get
             Return 滚动条滑块颜色
@@ -876,7 +876,7 @@ Public Class ModernPanel
 
     Private Shared ReadOnly 默认滚动条悬停颜色 As Color = Color.FromArgb(120, 120, 120)
     Private 滚动条悬停颜色 As Color = 默认滚动条悬停颜色
-    <Category("LakeUI"), Description("滚动条滑块悬停颜色"), Browsable(True)>
+    <Category("滚动"), Description("滚动条滑块悬停颜色"), Browsable(True)>
     Public Property ScrollBarThumbHoverColor As Color
         Get
             Return 滚动条悬停颜色
@@ -899,7 +899,7 @@ Public Class ModernPanel
 #Region "外观属性 - SSAA"
 
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率
@@ -914,7 +914,7 @@ Public Class ModernPanel
 #Region "行为属性"
 
     Private 滚动模式 As ScrollMode = ScrollMode.None
-    <Category("LakeUI"), Description("滚动条策略：None/Vertical/Horizontal/Both"), DefaultValue(GetType(ScrollMode), "None"), Browsable(True)>
+    <Category("滚动"), Description("滚动条策略：None/Vertical/Horizontal/Both"), DefaultValue(GetType(ScrollMode), "None"), Browsable(True)>
     Public Property ScrollBarMode As ScrollMode
         Get
             Return 滚动模式
@@ -925,7 +925,7 @@ Public Class ModernPanel
     End Property
 
     Private 垂直滚动步长 As Integer = 40
-    <Category("LakeUI"), Description("垂直滚动每次像素步长"), DefaultValue(GetType(Integer), "40"), Browsable(True)>
+    <Category("滚动"), Description("垂直滚动每次像素步长"), DefaultValue(GetType(Integer), "40"), Browsable(True)>
     Public Property VerticalScrollStep As Integer
         Get
             Return 垂直滚动步长
@@ -936,7 +936,7 @@ Public Class ModernPanel
     End Property
 
     Private 水平滚动步长 As Integer = 40
-    <Category("LakeUI"), Description("水平滚动每次像素步长"), DefaultValue(GetType(Integer), "40"), Browsable(True)>
+    <Category("滚动"), Description("水平滚动每次像素步长"), DefaultValue(GetType(Integer), "40"), Browsable(True)>
     Public Property HorizontalScrollStep As Integer
         Get
             Return 水平滚动步长
@@ -947,7 +947,7 @@ Public Class ModernPanel
     End Property
 
     Private _layoutMode As LayoutModeEnum = LayoutModeEnum.Absolute
-    <Category("LakeUI"), Description("子控件排布模式：Absolute = 绝对定位（等同原版 Panel）；Flow = 流式排布（等同 FlowLayoutPanel）"), DefaultValue(GetType(LayoutModeEnum), "Absolute"), Browsable(True)>
+    <Category("行为"), Description("子控件排布模式：Absolute = 绝对定位（等同原版 Panel）；Flow = 流式排布（等同 FlowLayoutPanel）"), DefaultValue(GetType(LayoutModeEnum), "Absolute"), Browsable(True)>
     Public Property LayoutMode As LayoutModeEnum
         Get
             Return _layoutMode
@@ -964,7 +964,7 @@ Public Class ModernPanel
     End Property
 
     Private _flowDirection As FlowDirectionEnum = FlowDirectionEnum.LeftToRight
-    <Category("LakeUI"), Description("流式排布方向（仅在 LayoutMode=Flow 时生效）"), DefaultValue(GetType(FlowDirectionEnum), "LeftToRight"), Browsable(True)>
+    <Category("行为"), Description("流式排布方向（仅在 LayoutMode=Flow 时生效）"), DefaultValue(GetType(FlowDirectionEnum), "LeftToRight"), Browsable(True)>
     Public Property FlowDirection As FlowDirectionEnum
         Get
             Return _flowDirection
@@ -980,7 +980,7 @@ Public Class ModernPanel
     End Property
 
     Private _wrapContents As Boolean = True
-    <Category("LakeUI"), Description("流式排布是否自动换行/换列（仅在 LayoutMode=Flow 时生效）"), DefaultValue(True), Browsable(True)>
+    <Category("数据"), Description("流式排布是否自动换行/换列（仅在 LayoutMode=Flow 时生效）"), DefaultValue(True), Browsable(True)>
     Public Property WrapContents As Boolean
         Get
             Return _wrapContents
@@ -1832,7 +1832,7 @@ Public Class ModernPanel
 
 #Region "AutoSize"
 
-    <Category("LakeUI"), Description("是否根据子控件自动调整面板大小"), DefaultValue(False), Browsable(True)>
+    <Category("布局"), Description("是否根据子控件自动调整面板大小"), DefaultValue(False), Browsable(True)>
     Public Overrides Property AutoSize As Boolean
         Get
             Return MyBase.AutoSize

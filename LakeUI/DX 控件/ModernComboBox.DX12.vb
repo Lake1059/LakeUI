@@ -183,10 +183,13 @@ Partial Public Class ModernComboBox
             Dim clipRect As RectangleF = layout.ClipRect(w, h)
             If clipRect.Width <= 0 OrElse clipRect.Height <= 0 Then Return
             Using context.PushClip(clipRect)
-                For i As Integer = 0 To layout.VisCount - 1
-                    Dim idx As Integer = i + _scrollOffset
+                Dim visualOffset As Single = 当前视觉滚动偏移()
+                Dim firstIndex As Integer = CInt(Math.Floor(visualOffset))
+                Dim fraction As Single = visualOffset - firstIndex
+                For i As Integer = 0 To layout.VisCount
+                    Dim idx As Integer = i + firstIndex
                     If idx >= _owner._items.Count Then Exit For
-                    Dim itemRect As RectangleF = layout.ItemRect(w, i)
+                    Dim itemRect As RectangleF = layout.ItemRect(w, i - fraction)
 
                     If idx = _owner._selectedIndex AndAlso _owner.下拉选中颜色.A > 0 Then
                         context.FillRectangle(itemRect, _owner.下拉选中颜色)
@@ -195,10 +198,10 @@ Partial Public Class ModernComboBox
 
                 绘制悬停焦点_DX12(context, w, layout)
 
-                For i As Integer = 0 To layout.VisCount - 1
-                    Dim idx As Integer = i + _scrollOffset
+                For i As Integer = 0 To layout.VisCount
+                    Dim idx As Integer = i + firstIndex
                     If idx >= _owner._items.Count Then Exit For
-                    Dim itemRect As RectangleF = layout.ItemRect(w, i)
+                    Dim itemRect As RectangleF = layout.ItemRect(w, i - fraction)
                     Dim textColor As Color = If(idx = _owner._selectedIndex AndAlso _owner.下拉选中文字颜色 <> Color.Empty,
                         _owner.下拉选中文字颜色,
                         _owner.ForeColor)

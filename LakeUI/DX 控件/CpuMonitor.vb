@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Numerics
 Imports System.Runtime.InteropServices
 Imports Microsoft.Win32
@@ -1098,7 +1098,7 @@ Public Class CpuMonitor
 
     ' ====== 运行控制 ======
     Private 正在运行 As Boolean = False
-    <Category("LakeUI"), Description("是否启动采样；默认不工作，需手动设为 True 以开始监控。"), DefaultValue(False), Browsable(True)>
+    <Category("行为"), Description("是否启动采样；默认不工作，需手动设为 True 以开始监控。"), DefaultValue(False), Browsable(True)>
     Public Property Running As Boolean
         Get
             Return 正在运行
@@ -1118,7 +1118,7 @@ Public Class CpuMonitor
 
     ' ====== 简化模式 ======
     Private 简化模式值 As Boolean = False
-    <Category("LakeUI"), Description("简化模式：仅显示居中百分比和从下向上的占用填充，不显示核心名称和历史图表，切换时自动清除历史记录。"), DefaultValue(False), Browsable(True)>
+    <Category("行为"), Description("简化模式：仅显示居中百分比和从下向上的占用填充，不显示核心名称和历史图表，切换时自动清除历史记录。"), DefaultValue(False), Browsable(True)>
     Public Property SimplifiedMode As Boolean
         Get
             Return 简化模式值
@@ -1133,7 +1133,7 @@ Public Class CpuMonitor
 
     ' ====== 多处理器组 ======
     Private 显示处理器组值 As Integer = -1
-    <Category("LakeUI"), Description("指定要显示的处理器组（物理 CPU / NUMA 调度组）索引；-1 = 显示全部核心。双路 Threadripper 等多 CPU 系统可用它在 0 / 1 间切换。"), DefaultValue(-1), Browsable(True)>
+    <Category("数据"), Description("指定要显示的处理器组（物理 CPU / NUMA 调度组）索引；-1 = 显示全部核心。双路 Threadripper 等多 CPU 系统可用它在 0 / 1 间切换。"), DefaultValue(-1), Browsable(True)>
     Public Property DisplayedGroup As Integer
         Get
             Return 显示处理器组值
@@ -1148,7 +1148,7 @@ Public Class CpuMonitor
 
     ' ====== 采样 ======
     Private 采样间隔值 As Integer = 1000
-    <Category("LakeUI"), Description("采样间隔 (毫秒)，与任务管理器一致默认为 1000。"), DefaultValue(1000), Browsable(True)>
+    <Category("行为"), Description("采样间隔 (毫秒)，与任务管理器一致默认为 1000。"), DefaultValue(1000), Browsable(True)>
     Public Property SampleInterval As Integer
         Get
             Return 采样间隔值
@@ -1163,7 +1163,7 @@ Public Class CpuMonitor
 
     ' ====== 布局 - 常规模式列数范围 ======
     Private 常规最小列数值 As Integer = 0
-    <Category("LakeUI"), Description("常规模式每行最小列数；0 = 不限。"), DefaultValue(0), Browsable(True)>
+    <Category("数据"), Description("常规模式每行最小列数；0 = 不限。"), DefaultValue(0), Browsable(True)>
     Public Property NormalMinColumns As Integer
         Get
             Return 常规最小列数值
@@ -1174,7 +1174,7 @@ Public Class CpuMonitor
     End Property
 
     Private 常规最大列数值 As Integer = 0
-    <Category("LakeUI"), Description("常规模式每行最大列数；0 = 不限。"), DefaultValue(0), Browsable(True)>
+    <Category("数据"), Description("常规模式每行最大列数；0 = 不限。"), DefaultValue(0), Browsable(True)>
     Public Property NormalMaxColumns As Integer
         Get
             Return 常规最大列数值
@@ -1186,7 +1186,7 @@ Public Class CpuMonitor
 
     ' ====== 布局 - 简化模式列数范围 ======
     Private 简化最小列数值 As Integer = 0
-    <Category("LakeUI"), Description("简化模式每行最小列数；0 = 不限。"), DefaultValue(0), Browsable(True)>
+    <Category("数据"), Description("简化模式每行最小列数；0 = 不限。"), DefaultValue(0), Browsable(True)>
     Public Property SimplifiedMinColumns As Integer
         Get
             Return 简化最小列数值
@@ -1197,7 +1197,7 @@ Public Class CpuMonitor
     End Property
 
     Private 简化最大列数值 As Integer = 0
-    <Category("LakeUI"), Description("简化模式每行最大列数；0 = 不限。"), DefaultValue(0), Browsable(True)>
+    <Category("数据"), Description("简化模式每行最大列数；0 = 不限。"), DefaultValue(0), Browsable(True)>
     Public Property SimplifiedMaxColumns As Integer
         Get
             Return 简化最大列数值
@@ -1209,7 +1209,7 @@ Public Class CpuMonitor
 
     ' ====== 布局 - 常规模式核心数上限（自动降级） ======
     Private 常规最大核心数值 As Integer = -1
-    <Category("LakeUI"), Description("常规模式允许显示的最大核心数；当前显示核心数超过此值时，自动按简化样式绘制（不修改 SimplifiedMode 属性值，也不清除历史记录）。-1 = 关闭（始终遵循 SimplifiedMode）。例如设为 20 时，显示核心数 ≥ 21 即自动简化。"), DefaultValue(-1), Browsable(True)>
+    <Category("行为"), Description("常规模式允许显示的最大核心数；当前显示核心数超过此值时，自动按简化样式绘制（不修改 SimplifiedMode 属性值，也不清除历史记录）。-1 = 关闭（始终遵循 SimplifiedMode）。例如设为 20 时，显示核心数 ≥ 21 即自动简化。"), DefaultValue(-1), Browsable(True)>
     Public Property NormalMaxCores As Integer
         Get
             Return 常规最大核心数值
@@ -1222,7 +1222,7 @@ Public Class CpuMonitor
 
     ' ====== 布局 - 其他 ======
     Private 网格间距值 As Single = 10
-    <Category("LakeUI"), Description("各核心之间的间距。"), DefaultValue(10.0F), Browsable(True)>
+    <Category("布局"), Description("各核心之间的间距。"), DefaultValue(10.0F), Browsable(True)>
     Public Property CellSpacing As Single
         Get
             Return 网格间距值
@@ -1233,7 +1233,7 @@ Public Class CpuMonitor
     End Property
 
     Private 核心内边距值 As Single = 4
-    <Category("LakeUI"), Description("每个核心内部的内边距。"), DefaultValue(4.0F), Browsable(True)>
+    <Category("布局"), Description("每个核心内部的内边距。"), DefaultValue(4.0F), Browsable(True)>
     Public Property CellPadding As Single
         Get
             Return 核心内边距值
@@ -1244,7 +1244,7 @@ Public Class CpuMonitor
     End Property
 
     Private 圆角半径值 As Single = 0
-    <Category("LakeUI"), Description("每个核心区域的圆角半径，0 = 直角。"), DefaultValue(0.0F), Browsable(True)>
+    <Category("布局"), Description("每个核心区域的圆角半径，0 = 直角。"), DefaultValue(0.0F), Browsable(True)>
     Public Property CellCornerRadius As Single
         Get
             Return 圆角半径值
@@ -1256,7 +1256,7 @@ Public Class CpuMonitor
 
     ' ====== 颜色 ======
     Private 核心背景颜色值 As Color = Color.FromArgb(30, 30, 30)
-    <Category("LakeUI"), Description("单个核心区域背景颜色。"), DefaultValue(GetType(Color), "30, 30, 30"), Browsable(True)>
+    <Category("外观"), Description("单个核心区域背景颜色。"), DefaultValue(GetType(Color), "30, 30, 30"), Browsable(True)>
     Public Property CellBackColor As Color
         Get
             Return 核心背景颜色值
@@ -1267,7 +1267,7 @@ Public Class CpuMonitor
     End Property
 
     Private 核心边框颜色值 As Color = Color.FromArgb(60, 60, 60)
-    <Category("LakeUI"), Description("单个核心区域边框颜色。"), DefaultValue(GetType(Color), "60, 60, 60"), Browsable(True)>
+    <Category("外观"), Description("单个核心区域边框颜色。"), DefaultValue(GetType(Color), "60, 60, 60"), Browsable(True)>
     Public Property CellBorderColor As Color
         Get
             Return 核心边框颜色值
@@ -1278,7 +1278,7 @@ Public Class CpuMonitor
     End Property
 
     Private 禁用时遮罩颜色 As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property DisabledOverlayColor As Color
         Get
             Return 禁用时遮罩颜色
@@ -1289,7 +1289,7 @@ Public Class CpuMonitor
     End Property
 
     Private 核心边框粗细值 As Single = 1
-    <Category("LakeUI"), Description("单个核心区域边框粗细。"), DefaultValue(1.0F), Browsable(True)>
+    <Category("布局"), Description("单个核心区域边框粗细。"), DefaultValue(1.0F), Browsable(True)>
     Public Property CellBorderThickness As Single
         Get
             Return 核心边框粗细值
@@ -1300,7 +1300,7 @@ Public Class CpuMonitor
     End Property
 
     Private 文字模式 As TextModeEnum = TextModeEnum.IndexAndPercent
-    <Category("LakeUI"), Description("常规模式的核心文字内容模式。"), DefaultValue(GetType(TextModeEnum), "IndexAndPercent"), Browsable(True)>
+    <Category("文本"), Description("常规模式的核心文字内容模式。"), DefaultValue(GetType(TextModeEnum), "IndexAndPercent"), Browsable(True)>
     Public Property TextMode As TextModeEnum
         Get
             Return 文字模式
@@ -1311,7 +1311,7 @@ Public Class CpuMonitor
     End Property
 
     Private 文字内边距值 As New Padding(2)
-    <Category("LakeUI"), Description("核心内文字区域的内边距。"), Browsable(True)>
+    <Category("文本"), Description("核心内文字区域的内边距。"), Browsable(True)>
     Public Property TextPadding As Padding
         Get
             Return 文字内边距值
@@ -1329,7 +1329,7 @@ Public Class CpuMonitor
     End Sub
 
     Private 文字对齐值 As ContentAlignment = ContentAlignment.TopCenter
-    <Category("LakeUI"), Description("文字对齐方式；常规模式默认顶部居中，简化模式建议设为 MiddleCenter。"), DefaultValue(GetType(ContentAlignment), "TopCenter"), Browsable(True)>
+    <Category("布局"), Description("文字对齐方式；常规模式默认顶部居中，简化模式建议设为 MiddleCenter。"), DefaultValue(GetType(ContentAlignment), "TopCenter"), Browsable(True)>
     Public Property TextAlign As ContentAlignment
         Get
             Return 文字对齐值
@@ -1340,7 +1340,7 @@ Public Class CpuMonitor
     End Property
 
     Private 当前条颜色值 As Color = Color.FromArgb(0, 120, 215)
-    <Category("LakeUI"), Description("占用前景色（简化模式填充色，常规模式达到阈值前的占用色参考）。"), DefaultValue(GetType(Color), "0, 120, 215"), Browsable(True)>
+    <Category("外观"), Description("占用前景色（简化模式填充色，常规模式达到阈值前的占用色参考）。"), DefaultValue(GetType(Color), "0, 120, 215"), Browsable(True)>
     Public Property CurrentBarColor As Color
         Get
             Return 当前条颜色值
@@ -1351,7 +1351,7 @@ Public Class CpuMonitor
     End Property
 
     Private 占满颜色值 As Color = Color.FromArgb(215, 60, 60)
-    <Category("LakeUI"), Description("占用达到阈值后的特殊颜色（占用条 / 简化模式填充）。"), DefaultValue(GetType(Color), "215, 60, 60"), Browsable(True)>
+    <Category("外观"), Description("占用达到阈值后的特殊颜色（占用条 / 简化模式填充）。"), DefaultValue(GetType(Color), "215, 60, 60"), Browsable(True)>
     Public Property FullUsageColor As Color
         Get
             Return 占满颜色值
@@ -1362,7 +1362,7 @@ Public Class CpuMonitor
     End Property
 
     Private 占满阈值值 As Single = 0.99F
-    <Category("LakeUI"), Description("切换到 FullUsageColor 的占用阈值（0.0~1.0）。"), DefaultValue(0.99F), Browsable(True)>
+    <Category("外观"), Description("切换到 FullUsageColor 的占用阈值（0.0~1.0）。"), DefaultValue(0.99F), Browsable(True)>
     Public Property FullUsageThreshold As Single
         Get
             Return 占满阈值值
@@ -1374,7 +1374,7 @@ Public Class CpuMonitor
 
     ' ====== 历史图表（仅常规模式）======
     Private 启用历史记录 As Boolean = True
-    <Category("LakeUI"), Description("常规模式是否启用每核心的历史记录。"), DefaultValue(True), Browsable(True)>
+    <Category("行为"), Description("常规模式是否启用每核心的历史记录。"), DefaultValue(True), Browsable(True)>
     Public Property EnableHistory As Boolean
         Get
             Return 启用历史记录
@@ -1386,7 +1386,7 @@ Public Class CpuMonitor
     End Property
 
     Private 显示历史图表 As Boolean = True
-    <Category("LakeUI"), Description("常规模式是否在每个核心中绘制历史占用图表。"), DefaultValue(True), Browsable(True)>
+    <Category("行为"), Description("常规模式是否在每个核心中绘制历史占用图表。"), DefaultValue(True), Browsable(True)>
     Public Property ShowHistoryGraph As Boolean
         Get
             Return 显示历史图表
@@ -1397,7 +1397,7 @@ Public Class CpuMonitor
     End Property
 
     Private 记录长度值 As Integer = 60
-    <Category("LakeUI"), Description("每核心历史记录长度（样本数，默认 60 ≈ 1 分钟）。"), DefaultValue(60), Browsable(True)>
+    <Category("行为"), Description("每核心历史记录长度（样本数，默认 60 ≈ 1 分钟）。"), DefaultValue(60), Browsable(True)>
     Public Property HistoryLength As Integer
         Get
             Return 记录长度值
@@ -1425,7 +1425,7 @@ Public Class CpuMonitor
     End Property
 
     Private 图表背景颜色值 As Color = Color.Empty
-    <Category("LakeUI"), Description("历史图表背景色；Empty 时使用核心区域背景色。"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("历史图表背景色；Empty 时使用核心区域背景色。"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property GraphBackColor As Color
         Get
             Return 图表背景颜色值
@@ -1436,7 +1436,7 @@ Public Class CpuMonitor
     End Property
 
     Private 图表线条颜色值 As Color = Color.FromArgb(0, 200, 255)
-    <Category("LakeUI"), Description("历史图表折线颜色。"), DefaultValue(GetType(Color), "0, 200, 255"), Browsable(True)>
+    <Category("外观"), Description("历史图表折线颜色。"), DefaultValue(GetType(Color), "0, 200, 255"), Browsable(True)>
     Public Property GraphLineColor As Color
         Get
             Return 图表线条颜色值
@@ -1447,7 +1447,7 @@ Public Class CpuMonitor
     End Property
 
     Private 图表线条粗细值 As Single = 1
-    <Category("LakeUI"), Description("历史图表折线粗细。"), DefaultValue(1.0F), Browsable(True)>
+    <Category("布局"), Description("历史图表折线粗细。"), DefaultValue(1.0F), Browsable(True)>
     Public Property GraphLineThickness As Single
         Get
             Return 图表线条粗细值
@@ -1458,7 +1458,7 @@ Public Class CpuMonitor
     End Property
 
     Private 图表填充颜色值 As Color = Color.FromArgb(80, 0, 120, 215)
-    <Category("LakeUI"), Description("历史图表区域填充色，Alpha=0 时关闭填充。"), DefaultValue(GetType(Color), "80, 0, 120, 215"), Browsable(True)>
+    <Category("外观"), Description("历史图表区域填充色，Alpha=0 时关闭填充。"), DefaultValue(GetType(Color), "80, 0, 120, 215"), Browsable(True)>
     Public Property GraphFillColor As Color
         Get
             Return 图表填充颜色值
@@ -1470,7 +1470,7 @@ Public Class CpuMonitor
 
     ' ====== SSAA ======
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率
@@ -1484,7 +1484,7 @@ Public Class CpuMonitor
     ''' <summary>
     ''' 背景采样源（超容器背景映射）。透明背景模式下用于采样父级或指定控件作为底图。
     ''' </summary>
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源（超容器背景映射）。设置后将跨越任意层级直接采样此控件的绘制内容作为透明背景；为空时不进行背景采样。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control

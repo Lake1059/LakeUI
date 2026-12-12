@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Numerics
 Imports Vortice.Direct2D1
 Imports Vortice.DirectWrite
@@ -735,7 +735,7 @@ Public Class ModernButton
     End Sub
 
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率
@@ -745,7 +745,7 @@ Public Class ModernButton
         End Set
     End Property
 
-    <Category("LakeUI"), Description(GlobalOptions.动画时长描述词), DefaultValue(300), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画时长描述词), DefaultValue(300), Browsable(True)>
     Public Property AnimationDuration As Integer
         Get
             Return 动画助手.Duration
@@ -755,7 +755,7 @@ Public Class ModernButton
         End Set
     End Property
 
-    <Category("LakeUI"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
     Public Property AnimationFPS As Integer
         Get
             Return 动画助手.FPS
@@ -774,7 +774,7 @@ Public Class ModernButton
     ''' 从而实现跨越任意层级的"穿透显示"效果。
     ''' 为 Nothing 时不进行背景采样，透明 BackColor 交由 WinForms 原生透明背景流程处理。
     ''' </summary>
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源。设置后记录关联源控件；GPU 渲染由窗口合成器统一调度。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -797,7 +797,7 @@ Public Class ModernButton
 
 #Region "边框属性"
     Private 边框颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property BorderColor As Color
         Get
             Return 边框颜色
@@ -807,7 +807,7 @@ Public Class ModernButton
         End Set
     End Property
     Private 边框宽度 As Integer = 1
-    <Category("LakeUI"), Description("边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
+    <Category("布局"), Description("边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
     Public Property BorderSize As Integer
         Get
             Return 边框宽度
@@ -817,7 +817,7 @@ Public Class ModernButton
         End Set
     End Property
     Private 边框圆角半径 As Integer = 0
-    <Category("LakeUI"), Description("边框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("边框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property BorderRadius As Integer
         Get
             Return 边框圆角半径
@@ -830,7 +830,7 @@ Public Class ModernButton
 
 #Region "背景属性"
     Private 背景基础颜色 As Color = Color.FromArgb(36, 36, 36)
-    <Category("LakeUI"), Description("背景基础颜色"), DefaultValue(GetType(Color), "36,36,36"), Browsable(True)>
+    <Category("外观"), Description("背景基础颜色"), DefaultValue(GetType(Color), "36,36,36"), Browsable(True)>
     Public Property BackColor1 As Color
         Get
             Return 背景基础颜色
@@ -840,7 +840,7 @@ Public Class ModernButton
         End Set
     End Property
     Private 背景渐变颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("背景渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("背景渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property BackColor2 As Color
         Get
             Return 背景渐变颜色
@@ -850,7 +850,7 @@ Public Class ModernButton
         End Set
     End Property
     Private 渐变方向 As System.Windows.Forms.Orientation = System.Windows.Forms.Orientation.Vertical
-    <Category("LakeUI"), Description("渐变方向"), DefaultValue(GetType(System.Windows.Forms.Orientation), "Vertical"), Browsable(True)>
+    <Category("外观"), Description("渐变方向"), DefaultValue(GetType(System.Windows.Forms.Orientation), "Vertical"), Browsable(True)>
     Public Property BackColorOrientation As System.Windows.Forms.Orientation
         Get
             Return 渐变方向
@@ -860,7 +860,7 @@ Public Class ModernButton
         End Set
     End Property
     Private 背景图片 As Image = Nothing
-    <Category("LakeUI"), Description("背景图片"), DefaultValue(GetType(Image), ""), Browsable(True)>
+    <Category("外观"), Description("背景图片"), DefaultValue(GetType(Image), ""), Browsable(True)>
     Public Property BackImage As Image
         Get
             Return 背景图片
@@ -872,7 +872,7 @@ Public Class ModernButton
 #End Region
 
 #Region "文本属性"
-    <Category("LakeUI"), Description("主要文本"), DefaultValue(GetType(String), "ExButton"), Browsable(True), DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)>
+    <Category("文本"), Description("主要文本"), DefaultValue(GetType(String), "ExButton"), Browsable(True), DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)>
     Public Overrides Property Text As String
         Get
             Return MyBase.Text
@@ -889,7 +889,7 @@ Public Class ModernButton
     End Sub
 
     Private 文本颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Overrides Property ForeColor As Color
         Get
             Return 文本颜色
@@ -899,7 +899,7 @@ Public Class ModernButton
         End Set
     End Property
     Private 次要文本 As String = ""
-    <Category("LakeUI"), Description("次要文本"), DefaultValue(GetType(String), ""), Browsable(True)>
+    <Category("文本"), Description("次要文本"), DefaultValue(GetType(String), ""), Browsable(True)>
     Public Property SubText As String
         Get
             Return 次要文本
@@ -909,7 +909,7 @@ Public Class ModernButton
         End Set
     End Property
     Private 次要文本颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("次要文本颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("次要文本颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property SubTextForeColor As Color
         Get
             Return 次要文本颜色
@@ -919,7 +919,7 @@ Public Class ModernButton
         End Set
     End Property
     Private 次要文本字号 As Integer = 9
-    <Category("LakeUI"), Description("次要文本字号"), DefaultValue(GetType(Integer), "9"), Browsable(True)>
+    <Category("文本"), Description("次要文本字号"), DefaultValue(GetType(Integer), "9"), Browsable(True)>
     Public Property SubTextSize As Integer
         Get
             Return 次要文本字号
@@ -933,7 +933,7 @@ Public Class ModernButton
         End Set
     End Property
     Private 主次文本间距 As Integer = 1
-    <Category("LakeUI"), Description("主次文本间距"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
+    <Category("文本"), Description("主次文本间距"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
     Public Property MainSubTextSpacing As Integer
         Get
             Return 主次文本间距
@@ -948,7 +948,7 @@ Public Class ModernButton
         Left
         Right
     End Enum
-    <Category("LakeUI"), Description("文字对齐方位"), DefaultValue(GetType(TextAlignEnum), "Center"), Browsable(True)>
+    <Category("布局"), Description("文字对齐方位"), DefaultValue(GetType(TextAlignEnum), "Center"), Browsable(True)>
     Public Property TextAlign As TextAlignEnum
         Get
             Return 文字对齐方位
@@ -961,7 +961,7 @@ Public Class ModernButton
 
 #Region "图标属性"
     Private 图标 As Image = Nothing
-    <Category("LakeUI"), Description("图标"), DefaultValue(GetType(Image), ""), Browsable(True)>
+    <Category("外观"), Description("图标"), DefaultValue(GetType(Image), ""), Browsable(True)>
     Public Property Icon As Image
         Get
             Return 图标
@@ -972,7 +972,7 @@ Public Class ModernButton
     End Property
 
     Private 图标边距 As Integer = 5
-    <Category("LakeUI"), Description("图标边距"), DefaultValue(GetType(Integer), "5"), Browsable(True)>
+    <Category("布局"), Description("图标边距"), DefaultValue(GetType(Integer), "5"), Browsable(True)>
     Public Property IconPadding As Integer
         Get
             Return 图标边距
@@ -985,7 +985,7 @@ Public Class ModernButton
 
 #Region "交互状态属性"
     Private 鼠标移上时背景颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverBackColor1 As Color
         Get
             Return 鼠标移上时背景颜色
@@ -995,7 +995,7 @@ Public Class ModernButton
         End Set
     End Property
     Private 鼠标移上时渐变颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverBackColor2 As Color
         Get
             Return 鼠标移上时渐变颜色
@@ -1005,7 +1005,7 @@ Public Class ModernButton
         End Set
     End Property
     Private 鼠标移上时边框颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverBorderColor As Color
         Get
             Return 鼠标移上时边框颜色
@@ -1015,7 +1015,7 @@ Public Class ModernButton
         End Set
     End Property
     Private 鼠标按下时背景颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时背景颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedBackColor1 As Color
         Get
             Return 鼠标按下时背景颜色
@@ -1025,7 +1025,7 @@ Public Class ModernButton
         End Set
     End Property
     Private 鼠标按下时渐变颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时渐变颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedBackColor2 As Color
         Get
             Return 鼠标按下时渐变颜色
@@ -1035,7 +1035,7 @@ Public Class ModernButton
         End Set
     End Property
     Private 鼠标按下时边框颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedBorderColor As Color
         Get
             Return 鼠标按下时边框颜色
@@ -1046,7 +1046,7 @@ Public Class ModernButton
     End Property
 
     Private 禁用时遮罩颜色 As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property DisabledOverlayColor As Color
         Get
             Return 禁用时遮罩颜色
@@ -1064,7 +1064,7 @@ Public Class ModernButton
     End Enum
 
     Private 长按确认已启用 As Boolean = False
-    <Category("LakeUI"), Description("启用长按确认模式，按住一定时间后才触发 Click"), DefaultValue(False), Browsable(True)>
+    <Category("交互"), Description("启用长按确认模式，按住一定时间后才触发 Click"), DefaultValue(False), Browsable(True)>
     Public Property HoldClickEnabled As Boolean
         Get
             Return 长按确认已启用
@@ -1075,7 +1075,7 @@ Public Class ModernButton
         End Set
     End Property
 
-    <Category("LakeUI"), Description("长按确认动画时长（毫秒）"), DefaultValue(800), Browsable(True)>
+    <Category("动画"), Description("长按确认动画时长（毫秒）"), DefaultValue(800), Browsable(True)>
     Public Property HoldClickDuration As Integer
         Get
             Return 长按动画助手.Duration
@@ -1086,7 +1086,7 @@ Public Class ModernButton
     End Property
 
     Private 长按遮罩颜色 As Color = Color.FromArgb(80, 255, 255, 255)
-    <Category("LakeUI"), Description("长按确认遮罩颜色"), DefaultValue(GetType(Color), "80, 255, 255, 255"), Browsable(True)>
+    <Category("外观"), Description("长按确认遮罩颜色"), DefaultValue(GetType(Color), "80, 255, 255, 255"), Browsable(True)>
     Public Property HoldClickMaskColor As Color
         Get
             Return 长按遮罩颜色
@@ -1097,7 +1097,7 @@ Public Class ModernButton
     End Property
 
     Private 长按遮罩方向 As HoldClickDirectionEnum = HoldClickDirectionEnum.LeftToRight
-    <Category("LakeUI"), Description("长按确认遮罩扫过方向"), DefaultValue(GetType(HoldClickDirectionEnum), "LeftToRight"), Browsable(True)>
+    <Category("交互"), Description("长按确认遮罩扫过方向"), DefaultValue(GetType(HoldClickDirectionEnum), "LeftToRight"), Browsable(True)>
     Public Property HoldClickDirection As HoldClickDirectionEnum
         Get
             Return 长按遮罩方向
@@ -1109,7 +1109,7 @@ Public Class ModernButton
 #End Region
 
 #Region "点击涟漪属性"
-    <Category("LakeUI"), Description("点击涟漪动画时长（毫秒）"), DefaultValue(1200), Browsable(True)>
+    <Category("动画"), Description("点击涟漪动画时长（毫秒）"), DefaultValue(1200), Browsable(True)>
     Public Property RippleAnimationDuration As Integer
         Get
             Return 涟漪动画助手.Duration
@@ -1120,7 +1120,7 @@ Public Class ModernButton
     End Property
 
     Private 点击涟漪已启用 As Boolean = True
-    <Category("LakeUI"), Description("在非长按模式下启用点击涟漪动画"), DefaultValue(True), Browsable(True)>
+    <Category("动画"), Description("在非长按模式下启用点击涟漪动画"), DefaultValue(True), Browsable(True)>
     Public Property RippleEnabled As Boolean
         Get
             Return 点击涟漪已启用
@@ -1132,7 +1132,7 @@ Public Class ModernButton
     End Property
 
     Private 点击涟漪颜色 As Color = Color.FromArgb(90, 255, 255, 255)
-    <Category("LakeUI"), Description("点击涟漪的起始颜色；透明度随扩散进度衰减"), DefaultValue(GetType(Color), "90, 255, 255, 255"), Browsable(True)>
+    <Category("外观"), Description("点击涟漪的起始颜色；透明度随扩散进度衰减"), DefaultValue(GetType(Color), "90, 255, 255, 255"), Browsable(True)>
     Public Property RippleColor As Color
         Get
             Return 点击涟漪颜色
@@ -1155,7 +1155,7 @@ Public Class ModernButton
     Private _toolTipMaxWidth As Integer = 300
     Private _toolTipShowDelaySeconds As Double = 0.5R
 
-    <Category("LakeUI"), Description("鼠标悬停时显示的工具提示文本；空文本不显示提示。"), DefaultValue(""), Browsable(True)>
+    <Category("文本"), Description("鼠标悬停时显示的工具提示文本；空文本不显示提示。"), DefaultValue(""), Browsable(True)>
     Public Property ToolTipText As String
         Get
             Return _toolTipText
@@ -1169,7 +1169,7 @@ Public Class ModernButton
         End Set
     End Property
 
-    <Category("LakeUI"), Description("工具提示背景颜色"), DefaultValue(GetType(Color), "50,50,50"), Browsable(True)>
+    <Category("外观"), Description("工具提示背景颜色"), DefaultValue(GetType(Color), "50,50,50"), Browsable(True)>
     Public Property ToolTipBackColor As Color
         Get
             Return _toolTipBackColor
@@ -1180,7 +1180,7 @@ Public Class ModernButton
         End Set
     End Property
 
-    <Category("LakeUI"), Description("工具提示文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("工具提示文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property ToolTipForeColor As Color
         Get
             Return _toolTipForeColor
@@ -1191,7 +1191,7 @@ Public Class ModernButton
         End Set
     End Property
 
-    <Category("LakeUI"), Description("工具提示边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("工具提示边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property ToolTipBorderColor As Color
         Get
             Return _toolTipBorderColor
@@ -1202,7 +1202,7 @@ Public Class ModernButton
         End Set
     End Property
 
-    <Category("LakeUI"), Description("工具提示边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
+    <Category("布局"), Description("工具提示边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
     Public Property ToolTipBorderSize As Integer
         Get
             Return _toolTipBorderSize
@@ -1213,7 +1213,7 @@ Public Class ModernButton
         End Set
     End Property
 
-    <Category("LakeUI"), Description("工具提示圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("工具提示圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property ToolTipBorderRadius As Integer
         Get
             Return _toolTipBorderRadius
@@ -1224,7 +1224,7 @@ Public Class ModernButton
         End Set
     End Property
 
-    <Category("LakeUI"), Description("工具提示内边距"), DefaultValue(GetType(Padding), "10, 10, 10, 10"), Browsable(True)>
+    <Category("布局"), Description("工具提示内边距"), DefaultValue(GetType(Padding), "10, 10, 10, 10"), Browsable(True)>
     Public Property ToolTipPadding As Padding
         Get
             Return _toolTipPadding
@@ -1235,7 +1235,7 @@ Public Class ModernButton
         End Set
     End Property
 
-    <Category("LakeUI"), Description("工具提示最大宽度"), DefaultValue(GetType(Integer), "300"), Browsable(True)>
+    <Category("布局"), Description("工具提示最大宽度"), DefaultValue(GetType(Integer), "300"), Browsable(True)>
     Public Property ToolTipMaxWidth As Integer
         Get
             Return _toolTipMaxWidth
@@ -1246,7 +1246,7 @@ Public Class ModernButton
         End Set
     End Property
 
-    <Category("LakeUI"), Description("鼠标停留在按钮上后，显示工具提示前等待的秒数；0 表示立即显示"), DefaultValue(0.5R), Browsable(True)>
+    <Category("交互"), Description("鼠标停留在按钮上后，显示工具提示前等待的秒数；0 表示立即显示"), DefaultValue(0.5R), Browsable(True)>
     Public Property ToolTipShowDelaySeconds As Double
         Get
             Return _toolTipShowDelaySeconds

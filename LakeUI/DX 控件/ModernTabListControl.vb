@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Numerics
 Imports Vortice.Direct2D1
 Imports Vortice.DirectWrite
@@ -31,7 +31,7 @@ Public Class ModernTabListControl
         End Sub
 
         Private _text As String = "ModernTabPage"
-        <Category("LakeUI"), Description("标签页标题文本"), DefaultValue("ModernTabPage"), Browsable(True)>
+        <Category("文本"), Description("标签页标题文本"), DefaultValue("ModernTabPage"), Browsable(True)>
         Public Property Text As String
             Get
                 Return _text
@@ -45,7 +45,7 @@ Public Class ModernTabListControl
         End Property
 
         Private _visible As Boolean = True
-        <Category("LakeUI"), Description("是否显示该标签页标题"), DefaultValue(True), Browsable(True)>
+        <Category("行为"), Description("是否显示该标签页标题"), DefaultValue(True), Browsable(True)>
         Public Property Visible As Boolean
             Get
                 Return _visible
@@ -58,7 +58,7 @@ Public Class ModernTabListControl
         End Property
 
         Private _tabFont As Font = Nothing
-        <Category("LakeUI"), Description("该标签页标题使用的字体，为 Nothing 时使用控件默认字体"), Browsable(True)>
+        <Category("文本"), Description("该标签页标题使用的字体，为 Nothing 时使用控件默认字体"), Browsable(True)>
         Public Property TabFont As Font
             Get
                 Return _tabFont
@@ -75,7 +75,7 @@ Public Class ModernTabListControl
         End Function
 
         Private _normalForeColor As Color = Color.Empty
-        <Category("LakeUI"), Description("该标签页标题的默认文字颜色，为 Empty 时使用控件默认颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+        <Category("外观"), Description("该标签页标题的默认文字颜色，为 Empty 时使用控件默认颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
         Public Property NormalForeColor As Color
             Get
                 Return _normalForeColor
@@ -87,7 +87,7 @@ Public Class ModernTabListControl
         End Property
 
         Private _selectedForeColor As Color = Color.Empty
-        <Category("LakeUI"), Description("该标签页标题被选中时的文字颜色，为 Empty 时使用控件默认颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+        <Category("选择"), Description("该标签页标题被选中时的文字颜色，为 Empty 时使用控件默认颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
         Public Property SelectedForeColor As Color
             Get
                 Return _selectedForeColor
@@ -99,7 +99,7 @@ Public Class ModernTabListControl
         End Property
 
         Private _tabIcon As Image = Nothing
-        <Category("LakeUI"), Description("该标签页标题使用的图标"), DefaultValue(GetType(Image), Nothing), Browsable(True)>
+        <Category("外观"), Description("该标签页标题使用的图标"), DefaultValue(GetType(Image), Nothing), Browsable(True)>
         Public Property TabIcon As Image
             Get
                 Return _tabIcon
@@ -111,7 +111,7 @@ Public Class ModernTabListControl
         End Property
 
         Private _isSeparator As Boolean
-        <Category("LakeUI"), Description("是否是分割线"), DefaultValue(False), Browsable(True)>
+        <Category("行为"), Description("是否是分割线"), DefaultValue(False), Browsable(True)>
         Public Property IsSeparator As Boolean
             Get
                 Return _isSeparator
@@ -124,7 +124,7 @@ Public Class ModernTabListControl
         End Property
 
         Private _isDescription As Boolean
-        <Category("LakeUI"), Description("是否是小字说明项（不可选中）"), DefaultValue(False), Browsable(True)>
+        <Category("选择"), Description("是否是小字说明项（不可选中）"), DefaultValue(False), Browsable(True)>
         Public Property IsDescription As Boolean
             Get
                 Return _isDescription
@@ -167,7 +167,7 @@ Public Class ModernTabListControl
             End Try
         End Function
 
-        <Category("LakeUI"), Description("绑定的内容控件，切换到此选项卡时将显示该控件"), DefaultValue(GetType(Control), Nothing), Browsable(True)>
+        <Category("行为"), Description("绑定的内容控件，切换到此选项卡时将显示该控件"), DefaultValue(GetType(Control), Nothing), Browsable(True)>
         Public Property BoundControl As Control
             Get
                 Return _boundControl
@@ -301,7 +301,7 @@ Public Class ModernTabListControl
         End Sub
 
         <Browsable(True),
-         Category("LakeUI"),
+         Category("渲染"),
          Description("用于超容器背景映射的 GPU 控件源。仅支持 V5 GPU surface。"),
          EditorBrowsable(EditorBrowsableState.Always),
          DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
@@ -498,7 +498,7 @@ Public Class ModernTabListControl
         同步内容面板布局()
     End Sub
 
-    <Category("LakeUI"), Description("控件底部左右圆角的内侧半径，0 表示不裁剪"), DefaultValue(0), Browsable(True)>
+    <Category("布局"), Description("控件底部左右圆角的内侧半径，0 表示不裁剪"), DefaultValue(0), Browsable(True)>
     Public Property BottomCornerRadius As Integer
         Get
             Return _底部圆角半径
@@ -511,7 +511,7 @@ Public Class ModernTabListControl
         End Set
     End Property
 
-    <Category("LakeUI"), Description("选项卡项集合"), Browsable(True)>
+    <Category("数据"), Description("选项卡项集合"), Browsable(True)>
     <DesignerSerializationVisibility(DesignerSerializationVisibility.Content)>
     Public ReadOnly Property Items As List(Of ModernTabPage)
         Get
@@ -1038,7 +1038,7 @@ Public Class ModernTabListControl
 
     Public Event SelectedIndexChanged As EventHandler
 
-    <Category("LakeUI"), Description("当前选中项的索引"), DefaultValue(-1), Browsable(True)>
+    <Category("选择"), Description("当前选中项的索引"), DefaultValue(-1), Browsable(True)>
     Public Property SelectedIndex As Integer
         Get
             Return _selectedIndex
@@ -1068,7 +1068,7 @@ Public Class ModernTabListControl
         End Set
     End Property
 
-    <Category("LakeUI"), Description("当前选中的选项卡页面，为 Nothing 时表示未选中任何项"), DefaultValue(GetType(ModernTabPage), Nothing), Browsable(False)>
+    <Category("选择"), Description("当前选中的选项卡页面，为 Nothing 时表示未选中任何项"), DefaultValue(GetType(ModernTabPage), Nothing), Browsable(False)>
     Public Property SelectedTabPage As ModernTabPage
         Get
             If _selectedIndex >= 0 AndAlso _selectedIndex < 项目列表.Count Then
@@ -2283,7 +2283,7 @@ Public Class ModernTabListControl
     End Sub
 
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率
@@ -2295,7 +2295,7 @@ Public Class ModernTabListControl
 
     Private _backgroundSource As Control = Nothing
     <Browsable(True),
-     Category("LakeUI"),
+     Category("渲染"),
      Description("用于超容器背景映射的 GPU 控件源。仅支持 V5 GPU surface。"),
      EditorBrowsable(EditorBrowsableState.Always),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden),
@@ -2321,7 +2321,7 @@ Public Class ModernTabListControl
         Try : D3D_BackgroundPenetration.UnregisterConsumer(Me) : Catch : End Try
     End Sub
 
-    <Category("LakeUI"), Description("切换绑定页面时保留已访问页面；仅在首次显示、尺寸或背景穿透源变化时主动递归刷新。控件自身的正常刷新不受影响。"), DefaultValue(True), Browsable(True)>
+    <Category("布局"), Description("切换绑定页面时保留已访问页面；仅在首次显示、尺寸或背景穿透源变化时主动递归刷新。控件自身的正常刷新不受影响。"), DefaultValue(True), Browsable(True)>
     Public Property SuppressBoundPageRefreshOnSwitch As Boolean
         Get
             Return _切换页抑制刷新
@@ -2334,7 +2334,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 动画时长值 As Integer = 300
-    <Category("LakeUI"), Description(GlobalOptions.动画时长描述词), DefaultValue(300), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画时长描述词), DefaultValue(300), Browsable(True)>
     Public Property AnimationDuration As Integer
         Get
             Return 动画时长值
@@ -2345,7 +2345,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 动画帧率值 As Integer = 60
-    <Category("LakeUI"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
     Public Property AnimationFPS As Integer
         Get
             Return 动画帧率值
@@ -2364,7 +2364,7 @@ Public Class ModernTabListControl
 
 #Region "标签栏属性"
     Private 标签页位置 As TabSideEnum = TabSideEnum.Left
-    <Category("LakeUI"), Description("标签栏位于控件的哪一侧"), DefaultValue(GetType(TabSideEnum), "Left"), Browsable(True)>
+    <Category("行为"), Description("标签栏位于控件的哪一侧"), DefaultValue(GetType(TabSideEnum), "Left"), Browsable(True)>
     Public Property TabSide As TabSideEnum
         Get
             Return 标签页位置
@@ -2381,7 +2381,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 标签栏宽度 As Integer = 150
-    <Category("LakeUI"), Description("标签栏的宽度"), DefaultValue(150), Browsable(True)>
+    <Category("布局"), Description("标签栏的宽度"), DefaultValue(150), Browsable(True)>
     Public Property TabStripWidth As Integer
         Get
             Return 标签栏宽度
@@ -2399,7 +2399,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 标签栏背景颜色 As Color = Color.FromArgb(48, 48, 48)
-    <Category("LakeUI"), Description("标签栏背景颜色"), DefaultValue(GetType(Color), "48, 48, 48"), Browsable(True)>
+    <Category("外观"), Description("标签栏背景颜色"), DefaultValue(GetType(Color), "48, 48, 48"), Browsable(True)>
     Public Property TabStripBackColor As Color
         Get
             Return 标签栏背景颜色
@@ -2416,7 +2416,7 @@ Public Class ModernTabListControl
     ''' 保持比例缩放至撑满标签栏区域，超出部分从中心裁切。
     ''' 设为 Nothing 则不绘制背景图片。
     ''' </summary>
-    <Category("LakeUI"), Description("标签栏背景图片（居中裁切模式）。"), DefaultValue(GetType(Image), Nothing), Browsable(True)>
+    <Category("外观"), Description("标签栏背景图片（居中裁切模式）。"), DefaultValue(GetType(Image), Nothing), Browsable(True)>
     Public Property TabStripBackgroundImage As Image
         Get
             Return 标签栏背景图片
@@ -2433,7 +2433,7 @@ Public Class ModernTabListControl
     ''' 可使用半透明颜色为背景图片添加色调或降低对比度，使标签页文字更易读。
     ''' 设为 Transparent 则不绘制遮罩。
     ''' </summary>
-    <Category("LakeUI"), Description("标签栏半透明遮罩颜色，绘制在背景图片之上、标签页项之下。"), DefaultValue(GetType(Color), "Transparent"), Browsable(True)>
+    <Category("外观"), Description("标签栏半透明遮罩颜色，绘制在背景图片之上、标签页项之下。"), DefaultValue(GetType(Color), "Transparent"), Browsable(True)>
     Public Property TabStripOverlayColor As Color
         Get
             Return 标签栏遮罩颜色
@@ -2448,7 +2448,7 @@ Public Class ModernTabListControl
     ''' 控件将被自动放入标签栏顶部区域，与顶部和选项卡列表的间距均为 <see cref="TabStripPadding"/> 的 Top 值，
     ''' 宽度撑满标签栏（减去左右内边距）。设为 Nothing 可移除搜索框。
     ''' </summary>
-    <Category("LakeUI"), Description("标签栏顶部的搜索框控件，需具有 Text 属性和 TextChanged 事件"), DefaultValue(GetType(Control), Nothing), Browsable(True)>
+    <Category("行为"), Description("标签栏顶部的搜索框控件，需具有 Text 属性和 TextChanged 事件"), DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property SearchBoxControl As Control
         Get
             Return _搜索框控件
@@ -2487,7 +2487,7 @@ Public Class ModernTabListControl
         End Set
     End Property
 
-    <Category("LakeUI"), Description("搜索框区域的高度"), DefaultValue(30), Browsable(True)>
+    <Category("布局"), Description("搜索框区域的高度"), DefaultValue(30), Browsable(True)>
     Public Property SearchBoxHeight As Integer
         Get
             Return _搜索框高度
@@ -2507,7 +2507,7 @@ Public Class ModernTabListControl
 
 #Region "标签页项属性"
     Private 标签页项高度 As Integer = 36
-    <Category("LakeUI"), Description("每个标签页项的高度"), DefaultValue(36), Browsable(True)>
+    <Category("布局"), Description("每个标签页项的高度"), DefaultValue(36), Browsable(True)>
     Public Property TabItemHeight As Integer
         Get
             Return 标签页项高度
@@ -2518,7 +2518,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 标签页项间距 As Integer = 1
-    <Category("LakeUI"), Description("标签页项之间的间距"), DefaultValue(1), Browsable(True)>
+    <Category("布局"), Description("标签页项之间的间距"), DefaultValue(1), Browsable(True)>
     Public Property TabItemSpacing As Integer
         Get
             Return 标签页项间距
@@ -2529,7 +2529,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 标签栏内边距 As New Padding(10)
-    <Category("LakeUI"), Description("标签栏内边距，控制标签页项在标签栏容器内的缩进"), DefaultValue(GetType(Padding), "10, 10, 10, 10"), Browsable(True)>
+    <Category("布局"), Description("标签栏内边距，控制标签页项在标签栏容器内的缩进"), DefaultValue(GetType(Padding), "10, 10, 10, 10"), Browsable(True)>
     Public Property TabStripPadding As Padding
         Get
             Return 标签栏内边距
@@ -2545,7 +2545,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 选中标签页背景颜色 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI"), Description("选中标签页的背景颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
+    <Category("选择"), Description("选中标签页的背景颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
     Public Property TabItemSelectedBackColor As Color
         Get
             Return 选中标签页背景颜色
@@ -2556,7 +2556,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 悬停标签页背景颜色 As Color = Color.FromArgb(64, 64, 64)
-    <Category("LakeUI"), Description("鼠标悬停时标签页的背景颜色"), DefaultValue(GetType(Color), "64, 64, 64"), Browsable(True)>
+    <Category("外观"), Description("鼠标悬停时标签页的背景颜色"), DefaultValue(GetType(Color), "64, 64, 64"), Browsable(True)>
     Public Property TabItemHoverBackColor As Color
         Get
             Return 悬停标签页背景颜色
@@ -2567,7 +2567,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 标签页默认文本颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("标签页项的默认文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("标签页项的默认文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property TabItemForeColor As Color
         Get
             Return 标签页默认文本颜色
@@ -2578,7 +2578,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 选中标签页文本颜色 As Color = Color.White
-    <Category("LakeUI"), Description("选中标签页的文本颜色"), DefaultValue(GetType(Color), "White"), Browsable(True)>
+    <Category("选择"), Description("选中标签页的文本颜色"), DefaultValue(GetType(Color), "White"), Browsable(True)>
     Public Property TabItemSelectedForeColor As Color
         Get
             Return 选中标签页文本颜色
@@ -2589,7 +2589,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 标签页圆角半径 As Integer = 6
-    <Category("LakeUI"), Description("标签页项的圆角半径"), DefaultValue(6), Browsable(True)>
+    <Category("布局"), Description("标签页项的圆角半径"), DefaultValue(6), Browsable(True)>
     Public Property TabItemBorderRadius As Integer
         Get
             Return 标签页圆角半径
@@ -2600,7 +2600,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 焦点边框颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("键盘焦点时选中标签页的边框颜色，为 Empty 时不显示"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("选择"), Description("键盘焦点时选中标签页的边框颜色，为 Empty 时不显示"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property FocusBorderColor As Color
         Get
             Return 焦点边框颜色
@@ -2611,7 +2611,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 标签页文本左边距 As Integer = 12
-    <Category("LakeUI"), Description("标签页文本的左边距"), DefaultValue(12), Browsable(True)>
+    <Category("文本"), Description("标签页文本的左边距"), DefaultValue(12), Browsable(True)>
     Public Property TabItemTextPadding As Integer
         Get
             Return 标签页文本左边距
@@ -2624,7 +2624,7 @@ Public Class ModernTabListControl
 
 #Region "图标属性"
     Private 图标尺寸 As Integer = 28
-    <Category("LakeUI"), Description("标签页图标尺寸"), DefaultValue(28), Browsable(True)>
+    <Category("布局"), Description("标签页图标尺寸"), DefaultValue(28), Browsable(True)>
     Public Property TabIconSize As Integer
         Get
             Return 图标尺寸
@@ -2635,7 +2635,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 图标与文本间距 As Integer = 6
-    <Category("LakeUI"), Description("图标与文本之间的间距"), DefaultValue(6), Browsable(True)>
+    <Category("文本"), Description("图标与文本之间的间距"), DefaultValue(6), Browsable(True)>
     Public Property TabIconTextSpacing As Integer
         Get
             Return 图标与文本间距
@@ -2648,7 +2648,7 @@ Public Class ModernTabListControl
 
 #Region "选中指示条属性"
     Private 选中指示条颜色 As Color = Color.DodgerBlue
-    <Category("LakeUI"), Description("选中指示条的颜色"), DefaultValue(GetType(Color), "DodgerBlue"), Browsable(True)>
+    <Category("选择"), Description("选中指示条的颜色"), DefaultValue(GetType(Color), "DodgerBlue"), Browsable(True)>
     Public Property IndicatorColor As Color
         Get
             Return 选中指示条颜色
@@ -2659,7 +2659,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 选中指示条宽度 As Integer = 3
-    <Category("LakeUI"), Description("选中指示条的宽度"), DefaultValue(3), Browsable(True)>
+    <Category("选择"), Description("选中指示条的宽度"), DefaultValue(3), Browsable(True)>
     Public Property IndicatorWidth As Integer
         Get
             Return 选中指示条宽度
@@ -2670,7 +2670,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 选中指示条边距 As Integer = 6
-    <Category("LakeUI"), Description("选中指示条的上下边距"), DefaultValue(6), Browsable(True)>
+    <Category("选择"), Description("选中指示条的上下边距"), DefaultValue(6), Browsable(True)>
     Public Property IndicatorPadding As Integer
         Get
             Return 选中指示条边距
@@ -2681,7 +2681,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 选中指示条圆角半径 As Integer = 2
-    <Category("LakeUI"), Description("选中指示条的圆角半径"), DefaultValue(2), Browsable(True)>
+    <Category("选择"), Description("选中指示条的圆角半径"), DefaultValue(2), Browsable(True)>
     Public Property IndicatorBorderRadius As Integer
         Get
             Return 选中指示条圆角半径
@@ -2694,7 +2694,7 @@ Public Class ModernTabListControl
 
 #Region "内容区域属性"
     Private 内容区域背景颜色 As Color = Color.FromArgb(36, 36, 36)
-    <Category("LakeUI"), Description("内容区域背景颜色"), DefaultValue(GetType(Color), "36, 36, 36"), Browsable(True)>
+    <Category("外观"), Description("内容区域背景颜色"), DefaultValue(GetType(Color), "36, 36, 36"), Browsable(True)>
     Public Property ContentBackColor As Color
         Get
             Return 内容区域背景颜色
@@ -2707,7 +2707,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 内容区域边框颜色 As Color = Color.DarkGray
-    <Category("LakeUI"), Description("内容区域边框颜色"), DefaultValue(GetType(Color), "DarkGray"), Browsable(True)>
+    <Category("外观"), Description("内容区域边框颜色"), DefaultValue(GetType(Color), "DarkGray"), Browsable(True)>
     Public Property ContentBorderColor As Color
         Get
             Return 内容区域边框颜色
@@ -2718,7 +2718,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 内容区域边框宽度 As Integer = 0
-    <Category("LakeUI"), Description("内容区域边框宽度"), DefaultValue(0), Browsable(True)>
+    <Category("布局"), Description("内容区域边框宽度"), DefaultValue(0), Browsable(True)>
     Public Property ContentBorderWidth As Integer
         Get
             Return 内容区域边框宽度
@@ -2731,7 +2731,7 @@ Public Class ModernTabListControl
 
 #Region "滚动条属性"
     Private 滚动条宽度 As Integer = 6
-    <Category("LakeUI"), Description("标签栏滚动条宽度"), DefaultValue(6), Browsable(True)>
+    <Category("滚动"), Description("标签栏滚动条宽度"), DefaultValue(6), Browsable(True)>
     Public Property ScrollBarWidth As Integer
         Get
             Return 滚动条宽度
@@ -2743,7 +2743,7 @@ Public Class ModernTabListControl
 
     Private Shared ReadOnly 默认滚动条轨道颜色 As Color = Color.FromArgb(20, 20, 20)
     Private 滚动条轨道颜色 As Color = 默认滚动条轨道颜色
-    <Category("LakeUI"), Description("标签栏滚动条轨道颜色"), Browsable(True)>
+    <Category("滚动"), Description("标签栏滚动条轨道颜色"), Browsable(True)>
     Public Property ScrollBarTrackColor As Color
         Get
             Return 滚动条轨道颜色
@@ -2763,7 +2763,7 @@ Public Class ModernTabListControl
 
     Private Shared ReadOnly 默认滚动条滑块颜色 As Color = Color.FromArgb(80, 80, 80)
     Private 滚动条滑块颜色 As Color = 默认滚动条滑块颜色
-    <Category("LakeUI"), Description("标签栏滚动条滑块颜色"), Browsable(True)>
+    <Category("滚动"), Description("标签栏滚动条滑块颜色"), Browsable(True)>
     Public Property ScrollBarThumbColor As Color
         Get
             Return 滚动条滑块颜色
@@ -2783,7 +2783,7 @@ Public Class ModernTabListControl
 
     Private Shared ReadOnly 默认滚动条悬停颜色 As Color = Color.FromArgb(120, 120, 120)
     Private 滚动条悬停颜色 As Color = 默认滚动条悬停颜色
-    <Category("LakeUI"), Description("标签栏滚动条滑块悬停颜色"), Browsable(True)>
+    <Category("滚动"), Description("标签栏滚动条滑块悬停颜色"), Browsable(True)>
     Public Property ScrollBarThumbHoverColor As Color
         Get
             Return 滚动条悬停颜色
@@ -2804,7 +2804,7 @@ Public Class ModernTabListControl
 
 #Region "更多指示器属性"
     Private 更多指示器高度 As Integer = 20
-    <Category("LakeUI"), Description("上下还有更多内容时的指示器高度"), DefaultValue(20), Browsable(True)>
+    <Category("布局"), Description("上下还有更多内容时的指示器高度"), DefaultValue(20), Browsable(True)>
     Public Property MoreIndicatorHeight As Integer
         Get
             Return 更多指示器高度
@@ -2815,7 +2815,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 更多指示器颜色 As Color = Color.FromArgb(120, 120, 120)
-    <Category("LakeUI"), Description("更多内容指示器文字颜色"), DefaultValue(GetType(Color), "120, 120, 120"), Browsable(True)>
+    <Category("外观"), Description("更多内容指示器文字颜色"), DefaultValue(GetType(Color), "120, 120, 120"), Browsable(True)>
     Public Property MoreIndicatorColor As Color
         Get
             Return 更多指示器颜色
@@ -2828,7 +2828,7 @@ Public Class ModernTabListControl
 
 #Region "分割线与说明项属性"
     Private 分割线颜色值 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI"), Description("分割线颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
+    <Category("外观"), Description("分割线颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
     Public Property SeparatorColor As Color
         Get
             Return 分割线颜色值
@@ -2839,7 +2839,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 分割线高度值 As Integer = 20
-    <Category("LakeUI"), Description("分割线高度"), DefaultValue(20), Browsable(True)>
+    <Category("布局"), Description("分割线高度"), DefaultValue(20), Browsable(True)>
     Public Property SeparatorHeight As Integer
         Get
             Return 分割线高度值
@@ -2851,7 +2851,7 @@ Public Class ModernTabListControl
     End Property
 
     Private 说明项高度值 As Integer = 30
-    <Category("LakeUI"), Description("小字说明项高度"), DefaultValue(30), Browsable(True)>
+    <Category("布局"), Description("小字说明项高度"), DefaultValue(30), Browsable(True)>
     Public Property DescriptionItemHeight As Integer
         Get
             Return 说明项高度值
@@ -2864,7 +2864,7 @@ Public Class ModernTabListControl
 
     Private Shared ReadOnly 默认说明字体 As New Font("Microsoft YaHei UI", 9)
     Private 说明字体值 As New Font("Microsoft YaHei UI", 9)
-    <Category("LakeUI"), Description("小字说明项的字体"), Browsable(True)>
+    <Category("文本"), Description("小字说明项的字体"), Browsable(True)>
     Public Property DescriptionFont As Font
         Get
             Return 说明字体值
@@ -2884,7 +2884,7 @@ Public Class ModernTabListControl
     End Sub
 
     Private 说明文本颜色值 As Color = Color.CornflowerBlue
-    <Category("LakeUI"), Description("小字说明项的文本颜色"), DefaultValue(GetType(Color), "CornflowerBlue"), Browsable(True)>
+    <Category("外观"), Description("小字说明项的文本颜色"), DefaultValue(GetType(Color), "CornflowerBlue"), Browsable(True)>
     Public Property DescriptionForeColor As Color
         Get
             Return 说明文本颜色值

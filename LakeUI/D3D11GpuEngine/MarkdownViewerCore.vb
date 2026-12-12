@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Net.Http
 Imports System.Numerics
 Imports System.Runtime.InteropServices
@@ -721,6 +721,8 @@ Public Class MarkdownViewerCore
 
     ' 滚动
     Private _scrollY As Integer = 0
+    Private ReadOnly _smoothScrollAnimator As New D3D_SmoothScrollAnimator(Me)
+    Private _allowSmoothScroll As Boolean
     Private _scrollBarVisible As Boolean = False
     Private _scrollBar As New D3D_ScrollBarRenderer()
 
@@ -844,6 +846,38 @@ Public Class MarkdownViewerCore
     ''' <summary>
     ''' 作为其他控件内部内容渲染器使用时开启：不绘制自身背景/边框/滚动条，高度由宿主控制。
     ''' </summary>
+    <Category("滚动"), Description("启用滚轮平滑滚动。默认关闭。"), DefaultValue(False), Browsable(True)>
+    Public Property AllowSmoothScroll As Boolean
+        Get
+            Return _allowSmoothScroll
+        End Get
+        Set(value As Boolean)
+            If _allowSmoothScroll = value Then Return
+            _allowSmoothScroll = value
+            If Not value Then _smoothScrollAnimator.StopAnimation()
+        End Set
+    End Property
+
+    <Category("动画"), Description("平滑滚动动画时长（毫秒）。"), DefaultValue(260), Browsable(True)>
+    Public Property AnimationDuration As Integer
+        Get
+            Return _smoothScrollAnimator.Duration
+        End Get
+        Set(value As Integer)
+            _smoothScrollAnimator.Duration = value
+        End Set
+    End Property
+
+    <Category("动画"), Description("平滑滚动动画帧率上限；0 表示跟随合成刷新率。"), DefaultValue(0), Browsable(True)>
+    Public Property AnimationFPS As Integer
+        Get
+            Return _smoothScrollAnimator.FPS
+        End Get
+        Set(value As Integer)
+            _smoothScrollAnimator.FPS = value
+        End Set
+    End Property
+
     <Browsable(False), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property EmbeddedContentMode As Boolean
         Get
@@ -905,7 +939,7 @@ Public Class MarkdownViewerCore
     Public Event ContentHeightChanged As EventHandler
     Friend Event EmbeddedContentApplied As EventHandler
 
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源（GPU 背景图）。设置后将跨越任意层级直接采样此控件的绘制内容作为透明背景。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -925,7 +959,7 @@ Public Class MarkdownViewerCore
 #Region "外观属性 - 颜色"
 
     Private 背景颜色 As Color = Color.FromArgb(30, 30, 30)
-    <Category("LakeUI"), Description("背景颜色"), DefaultValue(GetType(Color), "30, 30, 30"), Browsable(True)>
+    <Category("外观"), Description("背景颜色"), DefaultValue(GetType(Color), "30, 30, 30"), Browsable(True)>
     Public Property BackColor1 As Color
         Get
             Return 背景颜色
@@ -936,7 +970,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 文本颜色 As Color = Color.FromArgb(212, 212, 212)
-    <Category("LakeUI"), Description("正文文本颜色"), DefaultValue(GetType(Color), "212, 212, 212"), Browsable(True)>
+    <Category("外观"), Description("正文文本颜色"), DefaultValue(GetType(Color), "212, 212, 212"), Browsable(True)>
     Public Overrides Property ForeColor As Color
         Get
             Return 文本颜色
@@ -947,7 +981,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 标题颜色 As Color = DefaultMarkdownHeadingColor
-    <Category("LakeUI - Markdown"), Description("标题颜色 (H1-H6)"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("标题颜色 (H1-H6)"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property HeadingColor As Color
         Get
             Return 标题颜色
@@ -958,7 +992,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 标题分隔线颜色 As Color = DefaultMarkdownHeadingSeparatorColor
-    <Category("LakeUI - Markdown"), Description("H1/H2 标题下方分隔线颜色"), DefaultValue(GetType(Color), "80, 220, 220, 220"), Browsable(True)>
+    <Category("外观"), Description("H1/H2 标题下方分隔线颜色"), DefaultValue(GetType(Color), "80, 220, 220, 220"), Browsable(True)>
     Public Property HeadingSeparatorColor As Color
         Get
             Return 标题分隔线颜色
@@ -969,7 +1003,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 标题分隔线粗细 As Integer = DefaultMarkdownHeadingSeparatorThickness
-    <Category("LakeUI - Markdown"), Description("H1/H2 标题下方分隔线粗细（像素），0 则不显示"), DefaultValue(GetType(Integer), "2"), Browsable(True)>
+    <Category("布局"), Description("H1/H2 标题下方分隔线粗细（像素），0 则不显示"), DefaultValue(GetType(Integer), "2"), Browsable(True)>
     Public Property HeadingSeparatorThickness As Integer
         Get
             Return 标题分隔线粗细
@@ -980,7 +1014,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 标题分隔线间距 As Integer = DefaultMarkdownHeadingSeparatorGap
-    <Category("LakeUI - Markdown"), Description("H1/H2 标题文字与分隔线之间的间距（像素）"), DefaultValue(GetType(Integer), "4"), Browsable(True)>
+    <Category("布局"), Description("H1/H2 标题文字与分隔线之间的间距（像素）"), DefaultValue(GetType(Integer), "4"), Browsable(True)>
     Public Property HeadingSeparatorGap As Integer
         Get
             Return 标题分隔线间距
@@ -991,7 +1025,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 粗体颜色 As Color = DefaultMarkdownBoldColor
-    <Category("LakeUI - Markdown"), Description("粗体颜色，Empty 时跟随 ForeColor"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("粗体颜色，Empty 时跟随 ForeColor"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property BoldColor As Color
         Get
             Return 粗体颜色
@@ -1002,7 +1036,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 斜体颜色 As Color = DefaultMarkdownItalicColor
-    <Category("LakeUI - Markdown"), Description("斜体颜色，Empty 时跟随 ForeColor"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("斜体颜色，Empty 时跟随 ForeColor"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property ItalicColor As Color
         Get
             Return 斜体颜色
@@ -1013,7 +1047,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 代码颜色 As Color = DefaultMarkdownInlineCodeColor
-    <Category("LakeUI - Markdown"), Description("行内代码文字颜色"), DefaultValue(GetType(Color), "206, 145, 120"), Browsable(True)>
+    <Category("外观"), Description("行内代码文字颜色"), DefaultValue(GetType(Color), "206, 145, 120"), Browsable(True)>
     Public Property InlineCodeColor As Color
         Get
             Return 代码颜色
@@ -1025,7 +1059,7 @@ Public Class MarkdownViewerCore
 
     Private 行内代码背景颜色 As Color = DefaultMarkdownCodeBackColor
     Private 代码块背景颜色 As Color = DefaultMarkdownCodeBackColor
-    <Category("LakeUI - Markdown"), Description("行内代码 / 代码块背景颜色（兼容属性，设置时同时写入 InlineCodeBackColor 与 CodeBlockBackColor）"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("行内代码 / 代码块背景颜色（兼容属性，设置时同时写入 InlineCodeBackColor 与 CodeBlockBackColor）"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property CodeBackColor As Color
         Get
             Return 代码块背景颜色
@@ -1040,7 +1074,7 @@ Public Class MarkdownViewerCore
         End Set
     End Property
 
-    <Category("LakeUI - Markdown"), Description("行内代码背景颜色"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("行内代码背景颜色"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property InlineCodeBackColor As Color
         Get
             Return 行内代码背景颜色
@@ -1050,7 +1084,7 @@ Public Class MarkdownViewerCore
         End Set
     End Property
 
-    <Category("LakeUI - Markdown"), Description("代码块背景颜色"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("代码块背景颜色"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property CodeBlockBackColor As Color
         Get
             Return 代码块背景颜色
@@ -1061,7 +1095,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 代码块文字颜色 As Color = DefaultMarkdownCodeBlockForeColor
-    <Category("LakeUI - Markdown"), Description("代码块文字颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("代码块文字颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property CodeBlockForeColor As Color
         Get
             Return 代码块文字颜色
@@ -1072,7 +1106,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 行内代码内边距 As Padding = DefaultMarkdownInlineCodePadding
-    <Category("LakeUI - Markdown"), Description("行内代码内边距（像素，自动缩放 DPI）"), Browsable(True)>
+    <Category("布局"), Description("行内代码内边距（像素，自动缩放 DPI）"), Browsable(True)>
     Public Property InlineCodePadding As Padding
         Get
             Return 行内代码内边距
@@ -1091,7 +1125,7 @@ Public Class MarkdownViewerCore
     End Sub
 
     Private 行内代码圆角 As Integer = DefaultMarkdownInlineCodeRadius
-    <Category("LakeUI - Markdown"), Description("行内代码背景圆角半径（像素，自动缩放 DPI）"), DefaultValue(3), Browsable(True)>
+    <Category("布局"), Description("行内代码背景圆角半径（像素，自动缩放 DPI）"), DefaultValue(3), Browsable(True)>
     Public Property InlineCodeRadius As Integer
         Get
             Return 行内代码圆角
@@ -1102,7 +1136,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 代码块内边距 As Padding = DefaultMarkdownCodeBlockPadding
-    <Category("LakeUI - Markdown"), Description("代码块内边距（像素，自动缩放 DPI）"), Browsable(True)>
+    <Category("布局"), Description("代码块内边距（像素，自动缩放 DPI）"), Browsable(True)>
     Public Property CodeBlockPadding As Padding
         Get
             Return 代码块内边距
@@ -1121,7 +1155,7 @@ Public Class MarkdownViewerCore
     End Sub
 
     Private 链接颜色 As Color = DefaultMarkdownLinkColor
-    <Category("LakeUI - Markdown"), Description("链接颜色"), DefaultValue(GetType(Color), "86, 156, 214"), Browsable(True)>
+    <Category("外观"), Description("链接颜色"), DefaultValue(GetType(Color), "86, 156, 214"), Browsable(True)>
     Public Property LinkColor As Color
         Get
             Return 链接颜色
@@ -1132,7 +1166,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 链接下划线粗细 As Integer = DefaultMarkdownLinkUnderlineThickness
-    <Category("LakeUI - Markdown"), Description("链接下划线粗细（像素，自动缩放 DPI）"), DefaultValue(1), Browsable(True)>
+    <Category("布局"), Description("链接下划线粗细（像素，自动缩放 DPI）"), DefaultValue(1), Browsable(True)>
     Public Property LinkUnderlineThickness As Integer
         Get
             Return 链接下划线粗细
@@ -1143,7 +1177,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 链接下划线偏移 As Integer = DefaultMarkdownLinkUnderlineOffset
-    <Category("LakeUI - Markdown"), Description("链接下划线距离行底部的偏移（像素，自动缩放 DPI）"), DefaultValue(3), Browsable(True)>
+    <Category("布局"), Description("链接下划线距离行底部的偏移（像素，自动缩放 DPI）"), DefaultValue(3), Browsable(True)>
     Public Property LinkUnderlineOffset As Integer
         Get
             Return 链接下划线偏移
@@ -1154,7 +1188,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 删除线颜色 As Color = DefaultMarkdownStrikethroughColor
-    <Category("LakeUI - Markdown"), Description("删除线颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("删除线颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property StrikethroughColor As Color
         Get
             Return 删除线颜色
@@ -1165,7 +1199,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 删除线粗细 As Integer = DefaultMarkdownStrikethroughThickness
-    <Category("LakeUI - Markdown"), Description("删除线粗细（像素，自动缩放 DPI）"), DefaultValue(1), Browsable(True)>
+    <Category("布局"), Description("删除线粗细（像素，自动缩放 DPI）"), DefaultValue(1), Browsable(True)>
     Public Property StrikethroughThickness As Integer
         Get
             Return 删除线粗细
@@ -1176,7 +1210,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 引用条颜色 As Color = DefaultMarkdownBlockQuoteBarColor
-    <Category("LakeUI - Markdown"), Description("引用左侧竖条颜色"), DefaultValue(GetType(Color), "80, 220, 220, 220"), Browsable(True)>
+    <Category("外观"), Description("引用左侧竖条颜色"), DefaultValue(GetType(Color), "80, 220, 220, 220"), Browsable(True)>
     Public Property BlockQuoteBarColor As Color
         Get
             Return 引用条颜色
@@ -1187,7 +1221,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 引用文字颜色 As Color = DefaultMarkdownBlockQuoteForeColor
-    <Category("LakeUI - Markdown"), Description("引用文字颜色"), DefaultValue(GetType(Color), "100, 255, 255, 255"), Browsable(True)>
+    <Category("外观"), Description("引用文字颜色"), DefaultValue(GetType(Color), "100, 255, 255, 255"), Browsable(True)>
     Public Property BlockQuoteForeColor As Color
         Get
             Return 引用文字颜色
@@ -1198,7 +1232,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 提示Note颜色 As Color = DefaultMarkdownAlertNoteColor
-    <Category("LakeUI - Markdown"), Description("[!NOTE] 提示块颜色"), DefaultValue(GetType(Color), "83, 155, 245"), Browsable(True)>
+    <Category("外观"), Description("[!NOTE] 提示块颜色"), DefaultValue(GetType(Color), "83, 155, 245"), Browsable(True)>
     Public Property AlertNoteColor As Color
         Get
             Return 提示Note颜色
@@ -1209,7 +1243,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 提示Tip颜色 As Color = DefaultMarkdownAlertTipColor
-    <Category("LakeUI - Markdown"), Description("[!TIP] 提示块颜色"), DefaultValue(GetType(Color), "87, 171, 90"), Browsable(True)>
+    <Category("外观"), Description("[!TIP] 提示块颜色"), DefaultValue(GetType(Color), "87, 171, 90"), Browsable(True)>
     Public Property AlertTipColor As Color
         Get
             Return 提示Tip颜色
@@ -1220,7 +1254,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 提示Important颜色 As Color = DefaultMarkdownAlertImportantColor
-    <Category("LakeUI - Markdown"), Description("[!IMPORTANT] 提示块颜色"), DefaultValue(GetType(Color), "152, 110, 226"), Browsable(True)>
+    <Category("外观"), Description("[!IMPORTANT] 提示块颜色"), DefaultValue(GetType(Color), "152, 110, 226"), Browsable(True)>
     Public Property AlertImportantColor As Color
         Get
             Return 提示Important颜色
@@ -1231,7 +1265,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 提示Warning颜色 As Color = DefaultMarkdownAlertWarningColor
-    <Category("LakeUI - Markdown"), Description("[!WARNING] 提示块颜色"), DefaultValue(GetType(Color), "198, 144, 38"), Browsable(True)>
+    <Category("外观"), Description("[!WARNING] 提示块颜色"), DefaultValue(GetType(Color), "198, 144, 38"), Browsable(True)>
     Public Property AlertWarningColor As Color
         Get
             Return 提示Warning颜色
@@ -1242,7 +1276,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 提示Caution颜色 As Color = DefaultMarkdownAlertCautionColor
-    <Category("LakeUI - Markdown"), Description("[!CAUTION] 提示块颜色"), DefaultValue(GetType(Color), "229, 83, 75"), Browsable(True)>
+    <Category("外观"), Description("[!CAUTION] 提示块颜色"), DefaultValue(GetType(Color), "229, 83, 75"), Browsable(True)>
     Public Property AlertCautionColor As Color
         Get
             Return 提示Caution颜色
@@ -1253,7 +1287,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 分隔线颜色 As Color = DefaultMarkdownHorizontalRuleColor
-    <Category("LakeUI - Markdown"), Description("分隔线颜色"), DefaultValue(GetType(Color), "60, 60, 60"), Browsable(True)>
+    <Category("外观"), Description("分隔线颜色"), DefaultValue(GetType(Color), "60, 60, 60"), Browsable(True)>
     Public Property HorizontalRuleColor As Color
         Get
             Return 分隔线颜色
@@ -1264,7 +1298,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 分隔线粗细 As Integer = DefaultMarkdownHorizontalRuleThickness
-    <Category("LakeUI - Markdown"), Description("分隔线粗细（像素）"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
+    <Category("布局"), Description("分隔线粗细（像素）"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
     Public Property HorizontalRuleThickness As Integer
         Get
             Return 分隔线粗细
@@ -1275,7 +1309,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 分隔线上下边距 As Integer = DefaultMarkdownHorizontalRulePadding
-    <Category("LakeUI - Markdown"), Description("分隔线上下内边距（像素）"), DefaultValue(GetType(Integer), "4"), Browsable(True)>
+    <Category("布局"), Description("分隔线上下内边距（像素）"), DefaultValue(GetType(Integer), "4"), Browsable(True)>
     Public Property HorizontalRulePadding As Integer
         Get
             Return 分隔线上下边距
@@ -1286,7 +1320,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 分隔线水平缩进 As Integer = DefaultMarkdownHorizontalRuleInset
-    <Category("LakeUI - Markdown"), Description("分隔线左右缩进（像素，自动缩放 DPI）"), DefaultValue(4), Browsable(True)>
+    <Category("布局"), Description("分隔线左右缩进（像素，自动缩放 DPI）"), DefaultValue(4), Browsable(True)>
     Public Property HorizontalRuleInset As Integer
         Get
             Return 分隔线水平缩进
@@ -1297,7 +1331,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 引用缩进 As Integer = DefaultMarkdownBlockQuoteIndent
-    <Category("LakeUI - Markdown"), Description("引用块文字缩进（像素，自动缩放 DPI）"), DefaultValue(16), Browsable(True)>
+    <Category("布局"), Description("引用块文字缩进（像素，自动缩放 DPI）"), DefaultValue(16), Browsable(True)>
     Public Property BlockQuoteIndent As Integer
         Get
             Return 引用缩进
@@ -1308,7 +1342,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 引用条偏移 As Integer = DefaultMarkdownBlockQuoteBarOffset
-    <Category("LakeUI - Markdown"), Description("引用块竖条相对内容左侧的偏移（像素，自动缩放 DPI）"), DefaultValue(4), Browsable(True)>
+    <Category("布局"), Description("引用块竖条相对内容左侧的偏移（像素，自动缩放 DPI）"), DefaultValue(4), Browsable(True)>
     Public Property BlockQuoteBarOffset As Integer
         Get
             Return 引用条偏移
@@ -1319,7 +1353,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 引用条宽度 As Integer = DefaultMarkdownBlockQuoteBarWidth
-    <Category("LakeUI - Markdown"), Description("引用块竖条宽度（像素，自动缩放 DPI）"), DefaultValue(3), Browsable(True)>
+    <Category("布局"), Description("引用块竖条宽度（像素，自动缩放 DPI）"), DefaultValue(3), Browsable(True)>
     Public Property BlockQuoteBarWidth As Integer
         Get
             Return 引用条宽度
@@ -1330,7 +1364,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 无序列表缩进 As Integer = DefaultMarkdownUnorderedListIndent
-    <Category("LakeUI - Markdown"), Description("无序列表文字缩进（像素，自动缩放 DPI）"), DefaultValue(20), Browsable(True)>
+    <Category("布局"), Description("无序列表文字缩进（像素，自动缩放 DPI）"), DefaultValue(20), Browsable(True)>
     Public Property UnorderedListIndent As Integer
         Get
             Return 无序列表缩进
@@ -1341,7 +1375,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 有序列表缩进 As Integer = DefaultMarkdownOrderedListIndent
-    <Category("LakeUI - Markdown"), Description("有序列表文字缩进（像素，自动缩放 DPI）"), DefaultValue(24), Browsable(True)>
+    <Category("布局"), Description("有序列表文字缩进（像素，自动缩放 DPI）"), DefaultValue(24), Browsable(True)>
     Public Property OrderedListIndent As Integer
         Get
             Return 有序列表缩进
@@ -1352,7 +1386,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 列表圆点半径 As Integer = DefaultMarkdownBulletRadius
-    <Category("LakeUI - Markdown"), Description("无序列表圆点半径（像素，自动缩放 DPI）"), DefaultValue(3), Browsable(True)>
+    <Category("布局"), Description("无序列表圆点半径（像素，自动缩放 DPI）"), DefaultValue(3), Browsable(True)>
     Public Property BulletRadius As Integer
         Get
             Return 列表圆点半径
@@ -1363,7 +1397,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 列表圆点偏移X As Integer = DefaultMarkdownBulletOffsetX
-    <Category("LakeUI - Markdown"), Description("无序列表圆点 X 偏移（像素，自动缩放 DPI）"), DefaultValue(6), Browsable(True)>
+    <Category("布局"), Description("无序列表圆点 X 偏移（像素，自动缩放 DPI）"), DefaultValue(6), Browsable(True)>
     Public Property BulletOffsetX As Integer
         Get
             Return 列表圆点偏移X
@@ -1374,7 +1408,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 列表圆点偏移Y As Integer = DefaultMarkdownBulletOffsetY
-    <Category("LakeUI - Markdown"), Description("无序列表圆点 Y 偏移（像素，自动缩放 DPI）"), DefaultValue(-2), Browsable(True)>
+    <Category("布局"), Description("无序列表圆点 Y 偏移（像素，自动缩放 DPI）"), DefaultValue(-2), Browsable(True)>
     Public Property BulletOffsetY As Integer
         Get
             Return 列表圆点偏移Y
@@ -1385,7 +1419,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 有序列表标记宽度 As Integer = DefaultMarkdownOrderedListMarkerWidth
-    <Category("LakeUI - Markdown"), Description("有序列表序号标记宽度（像素，自动缩放 DPI）"), DefaultValue(22), Browsable(True)>
+    <Category("布局"), Description("有序列表序号标记宽度（像素，自动缩放 DPI）"), DefaultValue(22), Browsable(True)>
     Public Property OrderedListMarkerWidth As Integer
         Get
             Return 有序列表标记宽度
@@ -1396,7 +1430,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 表格边框颜色 As Color = DefaultMarkdownTableBorderColor
-    <Category("LakeUI - Markdown"), Description("表格边框颜色"), DefaultValue(GetType(Color), "80, 220, 220, 220"), Browsable(True)>
+    <Category("外观"), Description("表格边框颜色"), DefaultValue(GetType(Color), "80, 220, 220, 220"), Browsable(True)>
     Public Property TableBorderColor As Color
         Get
             Return 表格边框颜色
@@ -1407,7 +1441,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 表头背景颜色 As Color = DefaultMarkdownTableHeaderBackColor
-    <Category("LakeUI - Markdown"), Description("表头背景颜色"), DefaultValue(GetType(Color), "40, 220, 220, 220"), Browsable(True)>
+    <Category("外观"), Description("表头背景颜色"), DefaultValue(GetType(Color), "40, 220, 220, 220"), Browsable(True)>
     Public Property TableHeaderBackColor As Color
         Get
             Return 表头背景颜色
@@ -1418,7 +1452,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 表格单元格内边距 As Integer = DefaultMarkdownTableCellPadding
-    <Category("LakeUI - Markdown"), Description("表格单元格内边距（像素，自动缩放 DPI）"), DefaultValue(7), Browsable(True)>
+    <Category("布局"), Description("表格单元格内边距（像素，自动缩放 DPI）"), DefaultValue(7), Browsable(True)>
     Public Property TableCellPadding As Integer
         Get
             Return 表格单元格内边距
@@ -1429,7 +1463,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 表格边框粗细 As Integer = DefaultMarkdownTableBorderThickness
-    <Category("LakeUI - Markdown"), Description("表格边框粗细（像素，自动缩放 DPI）"), DefaultValue(1), Browsable(True)>
+    <Category("布局"), Description("表格边框粗细（像素，自动缩放 DPI）"), DefaultValue(1), Browsable(True)>
     Public Property TableBorderThickness As Integer
         Get
             Return 表格边框粗细
@@ -1440,7 +1474,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 图片占位边框颜色 As Color = DefaultMarkdownImagePlaceholderBorderColor
-    <Category("LakeUI - Markdown"), Description("图片未加载时的占位边框颜色"), DefaultValue(GetType(Color), "40, 220, 220, 220"), Browsable(True)>
+    <Category("外观"), Description("图片未加载时的占位边框颜色"), DefaultValue(GetType(Color), "40, 220, 220, 220"), Browsable(True)>
     Public Property ImagePlaceholderBorderColor As Color
         Get
             Return 图片占位边框颜色
@@ -1451,7 +1485,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 图片占位文字颜色 As Color = DefaultMarkdownImagePlaceholderTextColor
-    <Category("LakeUI - Markdown"), Description("图片未加载时的占位文字颜色"), DefaultValue(GetType(Color), "80, 220, 220, 220"), Browsable(True)>
+    <Category("外观"), Description("图片未加载时的占位文字颜色"), DefaultValue(GetType(Color), "80, 220, 220, 220"), Browsable(True)>
     Public Property ImagePlaceholderTextColor As Color
         Get
             Return 图片占位文字颜色
@@ -1462,7 +1496,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 图片占位宽度 As Integer = DefaultMarkdownImagePlaceholderWidth
-    <Category("LakeUI - Markdown"), Description("图片未加载时的占位宽度（像素，自动缩放 DPI）"), DefaultValue(300), Browsable(True)>
+    <Category("布局"), Description("图片未加载时的占位宽度（像素，自动缩放 DPI）"), DefaultValue(300), Browsable(True)>
     Public Property ImagePlaceholderWidth As Integer
         Get
             Return 图片占位宽度
@@ -1473,7 +1507,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 图片占位高度行数 As Integer = DefaultMarkdownImagePlaceholderHeightLines
-    <Category("LakeUI - Markdown"), Description("图片未加载时的占位高度倍数（按当前行高计算）"), DefaultValue(2), Browsable(True)>
+    <Category("布局"), Description("图片未加载时的占位高度倍数（按当前行高计算）"), DefaultValue(2), Browsable(True)>
     Public Property ImagePlaceholderHeightLines As Integer
         Get
             Return 图片占位高度行数
@@ -1484,7 +1518,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 选中背景颜色 As Color = Color.FromArgb(60, 80, 120)
-    <Category("LakeUI"), Description("选中背景颜色"), DefaultValue(GetType(Color), "60, 80, 120"), Browsable(True)>
+    <Category("选择"), Description("选中背景颜色"), DefaultValue(GetType(Color), "60, 80, 120"), Browsable(True)>
     Public Property SelectionColor As Color
         Get
             Return 选中背景颜色
@@ -1499,7 +1533,7 @@ Public Class MarkdownViewerCore
 #Region "外观属性 - 字体"
 
     Private 代码字体 As Font = Nothing
-    <Category("LakeUI - Markdown"), Description("代码字体；Nothing 时代码块使用 Consolas，行内代码继承当前文本字体"), Browsable(True),
+    <Category("文本"), Description("代码字体；Nothing 时代码块使用 Consolas，行内代码继承当前文本字体"), Browsable(True),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property CodeFont As Font
         Get
@@ -1519,7 +1553,7 @@ Public Class MarkdownViewerCore
 #Region "外观属性 - 边框"
 
     Private 边框颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property BorderColor As Color
         Get
             Return 边框颜色
@@ -1530,7 +1564,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 边框宽度 As Integer = 0
-    <Category("LakeUI"), Description("边框宽度"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("边框宽度"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property BorderSize As Integer
         Get
             Return 边框宽度
@@ -1541,7 +1575,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 边框圆角半径 As Integer = 0
-    <Category("LakeUI"), Description("边框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("边框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property BorderRadius As Integer
         Get
             Return 边框圆角半径
@@ -1556,7 +1590,7 @@ Public Class MarkdownViewerCore
 #Region "外观属性 - 滚动条"
 
     Private 滚动条宽度 As Integer = 10
-    <Category("LakeUI"), Description("滚动条宽度"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
+    <Category("滚动"), Description("滚动条宽度"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
     Public Property ScrollBarWidth As Integer
         Get
             Return 滚动条宽度
@@ -1569,7 +1603,7 @@ Public Class MarkdownViewerCore
 
     Private Shared ReadOnly 默认滚动条颜色 As Color = Color.FromArgb(140, 140, 140)
     Private 滚动条颜色 As Color = 默认滚动条颜色
-    <Category("LakeUI"), Description("滚动条滑块颜色"), Browsable(True)>
+    <Category("滚动"), Description("滚动条滑块颜色"), Browsable(True)>
     Public Property ScrollBarColor As Color
         Get
             Return 滚动条颜色
@@ -1589,7 +1623,7 @@ Public Class MarkdownViewerCore
 
     Private Shared ReadOnly 默认滚动条悬停颜色 As Color = Color.FromArgb(200, 200, 200)
     Private 滚动条悬停颜色 As Color = 默认滚动条悬停颜色
-    <Category("LakeUI"), Description("滚动条滑块悬停/拖拽颜色"), Browsable(True)>
+    <Category("滚动"), Description("滚动条滑块悬停/拖拽颜色"), Browsable(True)>
     Public Property ScrollBarHoverColor As Color
         Get
             Return 滚动条悬停颜色
@@ -1609,7 +1643,7 @@ Public Class MarkdownViewerCore
 
     Private Shared ReadOnly 默认滚动条轨道颜色 As Color = Color.FromArgb(20, 255, 255, 255)
     Private 滚动条轨道颜色 As Color = 默认滚动条轨道颜色
-    <Category("LakeUI"), Description("滚动条轨道颜色"), Browsable(True)>
+    <Category("滚动"), Description("滚动条轨道颜色"), Browsable(True)>
     Public Property ScrollBarTrackColor As Color
         Get
             Return 滚动条轨道颜色
@@ -1632,7 +1666,7 @@ Public Class MarkdownViewerCore
 #Region "外观属性 - 行距"
 
     Private 段落行距 As Integer = DefaultMarkdownBlockSpacing
-    <Category("LakeUI - Markdown"), Description("段落间距（块与块之间的额外间距）"), DefaultValue(GetType(Integer), "20"), Browsable(True)>
+    <Category("布局"), Description("段落间距（块与块之间的额外间距）"), DefaultValue(GetType(Integer), "20"), Browsable(True)>
     Public Property BlockSpacing As Integer
         Get
             Return 段落行距
@@ -1645,7 +1679,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 行内行距 As Integer = DefaultMarkdownInlineLineSpacing
-    <Category("LakeUI - Markdown"), Description("自动换行后的行内行距（同一块内折行的行间距）"), DefaultValue(GetType(Integer), "4"), Browsable(True)>
+    <Category("布局"), Description("自动换行后的行内行距（同一块内折行的行间距）"), DefaultValue(GetType(Integer), "4"), Browsable(True)>
     Public Property InlineLineSpacing As Integer
         Get
             Return 行内行距
@@ -1661,7 +1695,7 @@ Public Class MarkdownViewerCore
 
 #Region "功能属性"
 
-    <Category("LakeUI"), Description("Markdown 文本"),
+    <Category("文本"), Description("Markdown 文本"),
      DefaultValue(GetType(String), ""), Browsable(True),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)>
     Public Overrides Property Text As String
@@ -1678,7 +1712,7 @@ Public Class MarkdownViewerCore
         End Set
     End Property
 
-    <Category("LakeUI"), Description("设置自定义解析器实例以扩展格式支持"), Browsable(False),
+    <Category("数据"), Description("设置自定义解析器实例以扩展格式支持"), Browsable(False),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property Parser As MarkdownParser
         Get
@@ -1697,7 +1731,7 @@ Public Class MarkdownViewerCore
     End Function
 
     Private 代码缩进宽度 As Integer = DefaultMarkdownCodeIndentSize
-    <Category("LakeUI - Markdown"), Description("启用代码语法高亮时每个语法缩进层级使用的空格数；不启用高亮时保留原始缩进"), DefaultValue(4), Browsable(True)>
+    <Category("布局"), Description("启用代码语法高亮时每个语法缩进层级使用的空格数；不启用高亮时保留原始缩进"), DefaultValue(4), Browsable(True)>
     Public Property CodeIndentSize As Integer
         Get
             Return 代码缩进宽度
@@ -1711,7 +1745,7 @@ Public Class MarkdownViewerCore
         End Set
     End Property
 
-    <Category("LakeUI - Markdown"), Description("代码块自定义语法高亮器。Nothing 时按围栏语言使用内置高亮器"), Browsable(False),
+    <Category("行为"), Description("代码块自定义语法高亮器。Nothing 时按围栏语言使用内置高亮器"), Browsable(False),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property CodeSyntaxHighlighter As ICodeSyntaxHighlighter
         Get
@@ -1726,7 +1760,7 @@ Public Class MarkdownViewerCore
         End Set
     End Property
 
-    <Category("LakeUI - Markdown"), Description("沿用 ModernTextBox 的自定义语法高亮器接口。设置后优先于代码围栏语言的内置高亮器"), Browsable(False),
+    <Category("文本"), Description("沿用 ModernTextBox 的自定义语法高亮器接口。设置后优先于代码围栏语言的内置高亮器"), Browsable(False),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property TextBoxSyntaxHighlighter As ModernTextBox.ISyntaxHighlighter
         Get
@@ -1843,7 +1877,7 @@ Public Class MarkdownViewerCore
     End Property
 
     Private 自动滚动 As Boolean = True
-    <Category("LakeUI"), Description("流式追加时是否自动滚到底部"), DefaultValue(GetType(Boolean), "True"), Browsable(True)>
+    <Category("滚动"), Description("流式追加时是否自动滚到底部"), DefaultValue(GetType(Boolean), "True"), Browsable(True)>
     Public Property AutoScrollOnAppend As Boolean
         Get
             Return 自动滚动
@@ -1857,7 +1891,7 @@ Public Class MarkdownViewerCore
     ''' <summary>
     ''' 图片相对路径的基准目录。未设置时使用应用程序运行目录。
     ''' </summary>
-    <Category("LakeUI - Markdown"), Description("图片相对路径的基准目录，未设置时使用应用程序运行目录"), DefaultValue(GetType(String), ""), Browsable(True)>
+    <Category("行为"), Description("图片相对路径的基准目录，未设置时使用应用程序运行目录"), DefaultValue(GetType(String), ""), Browsable(True)>
     Public Property BasePath As String
         Get
             Return 基础路径
@@ -1899,6 +1933,7 @@ Public Class MarkdownViewerCore
     Protected Overrides Sub OnHandleDestroyed(e As EventArgs)
         _autoScrollTimer.Stop()
         _streamTimer.Stop()
+        _smoothScrollAnimator.StopAnimation()
         _parseVersion += 1
         CancelParseLifetime()
         _pendingParseVersion = 0
@@ -1916,6 +1951,7 @@ Public Class MarkdownViewerCore
         If disposing Then
             _autoScrollTimer.Stop()
             _streamTimer.Stop()
+            _smoothScrollAnimator.Dispose()
             RemoveHandler _streamTimer.Tick, AddressOf StreamTimerTick
             _streamTimer.Dispose()
             _parseVersion += 1
@@ -1998,12 +2034,14 @@ Public Class MarkdownViewerCore
 
     ''' <summary>滚动到顶部。</summary>
     Public Sub ScrollToTop()
+        _smoothScrollAnimator.StopAnimation()
         _scrollY = 0
         RequestGpuRender()
     End Sub
 
     ''' <summary>滚动到底部。</summary>
     Public Sub ScrollToBottom()
+        _smoothScrollAnimator.StopAnimation()
         _scrollY = MaxScrollY()
         RequestGpuRender()
     End Sub
@@ -2303,8 +2341,18 @@ Public Class MarkdownViewerCore
             _applyingParsedDocument = False
             _applyingStreamingDocument = False
         End Try
-        If resetScroll Then _scrollY = 0
-        If keepAtBottom Then _scrollY = MaxScrollY()
+        If resetScroll Then
+            _smoothScrollAnimator.StopAnimation()
+            _scrollY = 0
+        ElseIf keepAtBottom Then
+            Dim bottomOffset = MaxScrollY()
+            If _allowSmoothScroll AndAlso Not _embeddedContentMode Then
+                SetScrollOffset(bottomOffset, animate:=True)
+            Else
+                _smoothScrollAnimator.StopAnimation()
+                _scrollY = bottomOffset
+            End If
+        End If
         If clearSelectionOnApply Then ClearSelection()
         ClampScroll()
         RaiseEvent EmbeddedContentApplied(Me, EventArgs.Empty)
@@ -3949,9 +3997,14 @@ Public Class MarkdownViewerCore
         If e.Button <> MouseButtons.Left Then Return
 
         If _scrollBarVisible Then
-            If _scrollBar.BeginDrag(e.Location, _scrollY) Then Return
+            If _scrollBar.BeginDrag(e.Location, _scrollY) Then
+                _smoothScrollAnimator.StopAnimation()
+                RequestGpuRender()
+                Return
+            End If
             Dim newOff = _scrollBar.TrackClick(e.Location, _scrollY, _totalContentHeight, ViewportHeight())
             If newOff <> _scrollY Then
+                _smoothScrollAnimator.StopAnimation()
                 _scrollY = newOff
                 ClampScroll()
                 RequestGpuRender()
@@ -3981,6 +4034,7 @@ Public Class MarkdownViewerCore
             If _scrollBar.UpdateHover(e.Location) Then RequestGpuRender()
             Cursor = Cursors.Default
         Else
+            If _scrollBar.ResetHover() Then RequestGpuRender()
             Cursor = If(HitTestLink(e.X, e.Y) IsNot Nothing, Cursors.Hand, Cursors.IBeam)
         End If
 
@@ -4007,16 +4061,38 @@ Public Class MarkdownViewerCore
         End If
         _mouseDownLinkUrl = Nothing
         _mouseDownSelecting = False
-        _scrollBar.EndDrag()
+        If e.Button = MouseButtons.Left AndAlso _scrollBar.IsDragging Then
+            _scrollBar.EndDrag()
+            _scrollBar.IsHover = _scrollBarVisible AndAlso _scrollBar.ThumbRect.Contains(e.Location)
+            RequestGpuRender()
+        End If
         _autoScrollTimer.Stop()
     End Sub
 
+    Protected Overrides Sub OnMouseLeave(e As EventArgs)
+        MyBase.OnMouseLeave(e)
+        If _scrollBar.ResetHover() Then RequestGpuRender()
+    End Sub
+
+    Protected Overrides Sub OnMouseCaptureChanged(e As EventArgs)
+        MyBase.OnMouseCaptureChanged(e)
+        If Not Capture AndAlso _scrollBar.IsDragging Then
+            _scrollBar.EndDrag()
+            _scrollBar.ResetHover()
+            RequestGpuRender()
+        End If
+    End Sub
+
     Protected Overrides Sub OnMouseWheel(e As MouseEventArgs)
+        If D3D_FrameTimeline.Log.IsEnabled() AndAlso IsHandleCreated Then
+            D3D_FrameTimeline.Log.ScrollInput(Handle.ToInt64(), e.Delta, Stopwatch.GetTimestamp())
+        End If
         MyBase.OnMouseWheel(e)
         If _embeddedContentMode Then
             RaiseEvent EmbeddedMouseWheel(Me, e)
             Return
         End If
+        If D3D_FrameTimeline.Log.IsEnabled() AndAlso IsHandleCreated Then D3D_FrameTimeline.Log.ScrollRangeSample(Handle.ToInt64(), MaxScrollY(), Stopwatch.GetTimestamp())
         ScrollBy(-CInt(e.Delta / 120.0 * 60))
     End Sub
 
@@ -4035,7 +4111,7 @@ Public Class MarkdownViewerCore
             _autoScrollTimer.Stop()
             Return
         End If
-        ScrollBy(scrollDelta)
+        ScrollBy(scrollDelta, animate:=False)
         _selCurrent = HitTestPos(_lastMousePos.X, _lastMousePos.Y)
         _hasSelection = CompareSelectionPos(_selAnchor, _selCurrent) <> 0
         RequestGpuRender()
@@ -4188,9 +4264,32 @@ Public Class MarkdownViewerCore
         Return Math.Max(0, Math.Min(best, _visualLines.Count - 1))
     End Function
 
-    Private Sub ScrollBy(delta As Integer)
-        _scrollY += delta
+    Private Sub ScrollBy(delta As Integer, Optional animate As Boolean = True)
+        Dim baseOffset = If(animate AndAlso _smoothScrollAnimator.IsRunning, _smoothScrollAnimator.TargetValue, _scrollY)
+        If animate AndAlso (CLng(baseOffset) - _scrollY) * delta < 0 Then baseOffset = _scrollY
+        SetScrollOffset(baseOffset + delta, animate)
+    End Sub
+
+    Private Sub SetScrollOffset(value As Integer, animate As Boolean)
+        Dim target As Integer = Math.Max(0, Math.Min(MaxScrollY(), value))
+        If animate AndAlso _allowSmoothScroll AndAlso IsHandleCreated Then
+            If D3D_FrameTimeline.Log.IsEnabled() Then D3D_FrameTimeline.Log.ScrollAnimationRequested(Handle.ToInt64(), target - _scrollY, Stopwatch.GetTimestamp())
+            _smoothScrollAnimator.Start(_scrollY, target, AddressOf ApplyAnimatedScrollOffset)
+            Return
+        End If
+        _smoothScrollAnimator.StopAnimation()
+        _scrollY = target
         ClampScroll()
+        RequestGpuRender()
+    End Sub
+
+    Private Sub ApplyAnimatedScrollOffset(value As Integer)
+        Dim clamped = Math.Clamp(value, 0, MaxScrollY())
+        If _scrollY = clamped Then Return
+        _scrollY = clamped
+        If D3D_FrameTimeline.Log.IsEnabled() AndAlso IsHandleCreated Then
+            D3D_FrameTimeline.Log.ScrollSample(Handle.ToInt64(), CLng(_scrollY) * 1024L, Stopwatch.GetTimestamp())
+        End If
         RequestGpuRender()
     End Sub
 
@@ -4247,7 +4346,8 @@ Public Class MarkdownViewerCore
             Return
         End If
         _streamDirty = False
-        Dim wasAtBottom As Boolean = (_scrollY >= MaxScrollY() - 2)
+        Dim effectiveOffset = If(_smoothScrollAnimator.IsRunning, _smoothScrollAnimator.TargetValue, _scrollY)
+        Dim wasAtBottom As Boolean = (effectiveOffset >= MaxScrollY() - 2)
         ParseAndLayout(keepAtBottom:=自动滚动 AndAlso wasAtBottom)
     End Sub
 

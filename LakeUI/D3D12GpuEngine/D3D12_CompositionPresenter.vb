@@ -97,12 +97,15 @@ Friend NotInheritable Class D3D12_CompositionPresenter
     End Property
     Private resolved As ID3D12Resource
     Private resolveHeap As ID3D12DescriptorHeap
+    Private designerReadback As ID3D12Resource
 
     Private Function RequestedScale() As Integer
         Return Math.Clamp(GlobalOptions.GetEffectiveSsaaScale(CInt(If(TryCast(_owner, D3D_ISuperSamplingSource)?.SuperSamplingScale, GlobalOptions.SuperSamplingScaleEnum.OFF))), 1, 4)
     End Function
 
     Private Function RequestedFloatOutput() As Boolean
+        ' The WinForms designer DC takes SDR pixels. Still render in FP16 and resolve on the GPU.
+        If RenderBackendStartup.IsDesignerPreview Then Return False
         Return If(TryCast(_owner, D3D_IFloatPresentationSource)?.UseFloatPresentation, False)
     End Function
 
@@ -362,6 +365,7 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         Dim frame = recordingFrame
         _commandList.ResourceBarrierTransition(frame.Resource, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource)
         If SampleScale > 1 OrElse (FloatTarget AndAlso Not FloatOutput) Then ResolveFrame(frame)
+        If RenderBackendStartup.IsDesignerPreview Then RecordDesignerCopy(If(resolved, frame.Resource))
         Dim timed = recordingTiming
         If timed Then frameTiming.EndSample(_commandList, slotIndex)
         recordingTiming = False
@@ -411,6 +415,36 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         ' can sample this revision before the atlas is presented, without a GPU wait.
         D3D12_BackgroundDependencies.SourceChanged(_owner, recordedRegion)
     End Sub
+
+    Friend ReadOnly Property DesignerPitch As Integer
+        Get
+            Return (_size.Width * 4 + 255) And Not 255
+        End Get
+    End Property
+
+    ' Record on the producing command list so the regular frame fence also covers the readback.
+    Private Sub RecordDesignerCopy(source As ID3D12Resource)
+        If designerReadback Is Nothing Then
+            designerReadback = _deviceManager.Device.CreateCommittedResource(HeapType.Readback,
+                ResourceDescription.Buffer(CULng(DesignerPitch) * CULng(_size.Height)), ResourceStates.CopyDest)
+        End If
+        Dim layout As New PlacedSubresourceFootPrint With {
+            .Footprint = New SubresourceFootPrint With {.Format = Format.B8G8R8A8_UNorm,
+                .Width = CUInt(_size.Width), .Height = CUInt(_size.Height), .Depth = 1, .RowPitch = CUInt(DesignerPitch)}}
+        _commandList.ResourceBarrierTransition(source, ResourceStates.PixelShaderResource, ResourceStates.CopySource)
+        _commandList.CopyTextureRegion(New TextureCopyLocation(designerReadback, layout), 0, 0, 0, New TextureCopyLocation(source, 0UI), Nothing)
+        _commandList.ResourceBarrierTransition(source, ResourceStates.CopySource, ResourceStates.PixelShaderResource)
+    End Sub
+
+    Friend Function ReadDesignerFrame(pixels As Byte()) As Boolean
+        If Not contentPublished OrElse designerReadback Is Nothing Then Return False
+        If Not _deviceManager.WaitForFence(_frames(1 - slotIndex).FenceValue, TimeSpan.FromMilliseconds(250)) Then
+            D3D_V5Presentation.RequestRenderBatched(_owner, markSurfaceDirty:=False)
+            Return False
+        End If
+        designerReadback.GetData(Of Byte)(pixels.AsSpan(0, DesignerPitch * _size.Height), 0)
+        Return True
+    End Function
 
     Private Sub ResolveFrame(frame As BackBufferFrame)
         Dim device = _deviceManager.Device
@@ -1240,6 +1274,8 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         Dim rtv = _rtvHeap
         Dim resolveRtv = resolveHeap
         Dim resolvedTexture = resolved
+        Dim readback = designerReadback
+        designerReadback = Nothing
         _frames = Nothing
         _commandList = Nothing
         frameTiming = Nothing
@@ -1268,6 +1304,7 @@ Friend NotInheritable Class D3D12_CompositionPresenter
                    End If
                    resolveRtv?.Dispose()
                    resolvedTexture?.Dispose()
+                   readback?.Dispose()
                    rtv?.Dispose()
                End Sub
     End Function

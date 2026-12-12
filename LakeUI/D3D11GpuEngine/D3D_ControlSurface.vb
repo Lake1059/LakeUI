@@ -4,7 +4,7 @@ Imports Vortice.DXGI
 
 ''' <summary>
 ''' V5 控件的持久 GPU 内容表面。表面可被同一 D2D 设备上的其他控件直接采样，
-''' 也可由 HWND 呈现器下采样并提交。这里没有 GDI、HDC 或 CPU 后备路线。
+''' 也可由 HWND 呈现器下采样并提交。仅设计器读取 GPU 结果，运行时没有 CPU 后备路线。
 ''' </summary>
 Friend NotInheritable Class D3D_ControlSurface
     Implements IDisposable, D3D_IRenderCacheOwner, D3D_IRenderCachePriority
@@ -15,6 +15,7 @@ Friend NotInheritable Class D3D_ControlSurface
     Private _context As ID2D1DeviceContext
     Private _backdropColorTransfer As D3D_BitmapColorTransfer
     Private _bitmap As ID2D1Bitmap1
+    Private _designerReadback As ID2D1Bitmap1
     Private _logicalSize As Size
     Private _pixelSize As Size
     Private _sampleScale As Integer = 1
@@ -122,8 +123,7 @@ Friend NotInheritable Class D3D_ControlSurface
     End Sub
 
     Friend Function Render(renderable As D3D_IGpuRenderable,
-                           Optional requestedDirty As Rectangle = Nothing,
-                           Optional 绘制后处理 As Action(Of D3D_PaintContext) = Nothing) As Boolean
+                           Optional requestedDirty As Rectangle = Nothing) As Boolean
         If _disposed OrElse renderable Is Nothing OrElse Not 可以渲染所有者() Then Return False
 
         Dim 逻辑尺寸 = New Size(Math.Max(1, _owner.ClientSize.Width), Math.Max(1, _owner.ClientSize.Height))
@@ -197,9 +197,6 @@ Friend NotInheritable Class D3D_ControlSurface
                     Dim 内容开始时间 = D3D_RefreshDiagnostics.Start()
                     renderable.RenderGpu(绘制上下文)
                     D3D_RefreshDiagnostics.Record(内容开始时间, "RenderGpu", _owner)
-                    ' 设计器选中线框必须位于控件内容最上层，并与 GPU 表面同帧提交，
-                    ' 否则交换链子窗口会覆盖 WinForms 的 GDI 设计时装饰。
-                    绘制后处理?.Invoke(绘制上下文)
                 End Using
             Finally
                 _context.PopAxisAlignedClip()
@@ -223,6 +220,37 @@ Friend NotInheritable Class D3D_ControlSurface
             _context.Target = Nothing
             结束本帧资源使用()
         End Try
+    End Function
+
+    ' 返回表面持有的暂存位图，调用方只在本次 OnPaint 内 Map / Unmap。
+    Friend Function ReadDesignerFrame() As ID2D1Bitmap1
+        Dim size As New Vortice.Mathematics.SizeI(_logicalSize.Width, _logicalSize.Height)
+        Dim pixel As New Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied)
+        If _designerReadback Is Nothing Then
+            _designerReadback = _context.CreateBitmap(size, IntPtr.Zero, 0UI,
+                New BitmapProperties1(pixel, 96, 96, BitmapOptions.CpuRead Or BitmapOptions.CannotDraw))
+        End If
+        If _sampleScale = 1 AndAlso _surfaceFormat = Format.B8G8R8A8_UNorm Then
+            _designerReadback.CopyFromBitmap(_bitmap).CheckError()
+        Else
+            Using resolved = _context.CreateBitmap(size, IntPtr.Zero, 0UI, New BitmapProperties1(pixel, 96, 96, BitmapOptions.Target))
+                _context.Target = resolved
+                Try
+                    _context.BeginDraw()
+                    Try
+                        _context.Clear(New Vortice.Mathematics.Color4(0, 0, 0, 0))
+                        _backdropColorTransfer.Draw(_bitmap, New Vortice.RawRectF(0, 0, size.Width, size.Height),
+                            New Vortice.RawRectF(0, 0, _pixelSize.Width, _pixelSize.Height), InterpolationMode.HighQualityCubic, linearOutput:=False)
+                    Finally
+                        _context.EndDraw()
+                    End Try
+                Finally
+                    _context.Target = Nothing
+                End Try
+                _designerReadback.CopyFromBitmap(resolved).CheckError()
+            End Using
+        End If
+        Return _designerReadback
     End Function
 
     Private Sub 确保资源(逻辑尺寸 As Size, 采样倍率 As Integer)
@@ -253,6 +281,8 @@ Friend NotInheritable Class D3D_ControlSurface
             _allocatedBytes = 0
         End If
         安全释放(_bitmap)
+        安全释放(_designerReadback)
+        _designerReadback = Nothing
         _bitmap = Nothing
         _logicalSize = 逻辑尺寸
         _pixelSize = 像素尺寸
@@ -343,6 +373,8 @@ Friend NotInheritable Class D3D_ControlSurface
             _allocatedBytes = 0
         End If
         安全释放(_bitmap)
+        安全释放(_designerReadback)
+        _designerReadback = Nothing
         安全释放(_backdropColorTransfer)
         _backdropColorTransfer = Nothing
         安全释放(_context)

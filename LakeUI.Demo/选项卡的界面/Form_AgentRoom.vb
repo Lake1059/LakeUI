@@ -1,4 +1,17 @@
-Public Class Form_AgentRoom
+﻿Public Class Form_AgentRoom
+    Friend Sub ConfigureScrollProbe()
+        AgentRoom1.AllowSmoothScroll = True
+        AgentRoom1.Dock = DockStyle.None
+        AgentRoom1.Size = New Size(620, 180)
+        AgentRoom1.Location = New Point(20, 170)
+        AgentRoom1.Clear()
+        For i As Integer = 1 To 80
+            AgentRoom1.AddAssistantMessage($"# Probe message {i}" & vbCrLf &
+                "Smooth scrolling keeps the Markdown message body moving with the transcript." & vbCrLf &
+                "- item one" & vbCrLf & "- item two" & vbCrLf & "- item three")
+        Next
+    End Sub
+
     Private Sub Form_AgentRoom_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         AgentRoom1.AddUserMessage("这是一段示例文本")
 

@@ -51,8 +51,7 @@ Friend NotInheritable Class D3D_ControlSurfaceRegistry
     End Sub
 
     Friend Shared Function RenderControl(control As Control, renderable As D3D_IGpuRenderable,
-                                         Optional requestedDirty As Rectangle = Nothing,
-                                         Optional 绘制后处理 As Action(Of D3D_PaintContext) = Nothing) As D3D_ControlSurface
+                                         Optional requestedDirty As Rectangle = Nothing) As D3D_ControlSurface
         Dim 无渲染控件 = TryCast(control, D3D_INativeTransparentPresentationSource)
         If 无渲染控件 IsNot Nothing AndAlso 无渲染控件.UseNativeTransparentPresentation Then Return Nothing
         Dim 项目 = 获取或创建项目(control)
@@ -63,7 +62,7 @@ Friend NotInheritable Class D3D_ControlSurfaceRegistry
         End If
         ' 失效事件提交 V5 帧之后仍可能收到 WM_PAINT。
         ' 保留持久表面，避免在绘制回调中重复构建同一帧。
-        If Not 渲染项目(control, 项目, renderable, 绘制后处理) Then Return Nothing
+        If Not 渲染项目(control, 项目, renderable) Then Return Nothing
         ' 表面提交属于动画热路径。预算维护由资源新增和显式清理入口负责，
         ' 这里不能同步扫描所有 GPU owner，否则多个控件动画会周期性停顿。
         Return 项目.Surface
@@ -417,8 +416,7 @@ Friend NotInheritable Class D3D_ControlSurfaceRegistry
         MarkDirty(consumer, requestConsumers:=False)
     End Sub
 
-    Private Shared Function 渲染项目(控件 As Control, 项目 As Entry, 可渲染对象 As D3D_IGpuRenderable,
-                                      Optional 绘制后处理 As Action(Of D3D_PaintContext) = Nothing) As Boolean
+    Private Shared Function 渲染项目(控件 As Control, 项目 As Entry, 可渲染对象 As D3D_IGpuRenderable) As Boolean
         If 项目.Rendering Then Return 项目.Surface.Bitmap IsNot Nothing
         项目.Rendering = True
         If _当前渲染控件 Is Nothing Then _当前渲染控件 = New HashSet(Of Control)()
@@ -431,7 +429,7 @@ Friend NotInheritable Class D3D_ControlSurfaceRegistry
             ' 进入 RenderGpu 前清空请求。若控件或其依赖来源在渲染期间自行失效，
             ' MarkDirty 写入的新待处理区域必须保留到下一帧。
             项目.PendingDirty = Rectangle.Empty
-            Dim 渲染成功 = 项目.Surface.Render(可渲染对象, 请求脏区, 绘制后处理)
+            Dim 渲染成功 = 项目.Surface.Render(可渲染对象, 请求脏区)
             If 渲染成功 Then
                 清理未使用依赖(控件, 项目)
                 项目.Revision = 项目.Surface.Revision
@@ -668,6 +666,8 @@ Friend NotInheritable Class D3D_ControlSurfaceRegistry
         Dim 失效事件 = TryCast(事件参数, InvalidateEventArgs)
         Dim 脏区 = If(失效事件 Is Nothing, Rectangle.Empty, 失效事件.InvalidRect)
         MarkDirty(控件, 脏区)
+        ' 设计器的 WM_PAINT 消费本次失效，不能再从批次反向触发 Invalidate。
+        If RenderBackendStartup.IsDesignerPreview Then Return
 
         ' 失效事件只标记目标并进入 V5 批次协调器；协调器按树深度从外到内提交，
         ' 因而不会在 Invalidated 回调中递归同步渲染。

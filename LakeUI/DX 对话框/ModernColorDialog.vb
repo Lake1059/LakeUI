@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Diagnostics
 Imports System.Drawing.Imaging
 Imports System.Threading
@@ -20,7 +20,7 @@ Public Class ModernColorDialog
     ''' <summary>
     ''' 色域图渲染精度步长。1 = 逐像素，2 = 2x2 块，4 = 4x4 块。值越大速度越快。
     ''' </summary>
-    <Category("LakeUI")>
+    <Category("渲染")>
     <Description("色域图渲染精度步长，1=最高质量，2-4=更快")>
     <DefaultValue(1)>
     Public Property RenderQuality As Integer
@@ -697,7 +697,7 @@ Public Class ModernColorDialog
 #Region "D2D 公共接口"
 
     Private _d2dElementBackColor As Color = Color.FromArgb(40, 220, 220, 220)
-    <Category("LakeUI"), Description("按钮、输入框、列表和色域图容器的基础背景色。"),
+    <Category("外观"), Description("按钮、输入框、列表和色域图容器的基础背景色。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property D2DElementBackColor As Color
         Get
@@ -711,7 +711,7 @@ Public Class ModernColorDialog
     End Property
 
     Private _d2dElementHoverBackColor As Color = Color.FromArgb(60, 220, 220, 220)
-    <Category("LakeUI"), Description("按钮、列表项等元素的悬停背景色。"),
+    <Category("外观"), Description("按钮、列表项等元素的悬停背景色。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property D2DElementHoverBackColor As Color
         Get
@@ -725,7 +725,7 @@ Public Class ModernColorDialog
     End Property
 
     Private _d2dElementPressedBackColor As Color = Color.FromArgb(80, 220, 220, 220)
-    <Category("LakeUI"), Description("按钮按下时的背景色。"),
+    <Category("外观"), Description("按钮按下时的背景色。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property D2DElementPressedBackColor As Color
         Get
@@ -739,7 +739,7 @@ Public Class ModernColorDialog
     End Property
 
     Private _d2dElementBorderColor As Color = Color.FromArgb(120, 220, 220, 220)
-    <Category("LakeUI"), Description("输入框、列表和色域图容器的边框色。"),
+    <Category("外观"), Description("输入框、列表和色域图容器的边框色。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property D2DElementBorderColor As Color
         Get
@@ -753,7 +753,7 @@ Public Class ModernColorDialog
     End Property
 
     Private _d2dFavoriteSlotBackColor As Color = Color.Black
-    <Category("LakeUI"), Description("收藏夹空槽的底色。"),
+    <Category("外观"), Description("收藏夹空槽的底色。"),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)>
     Public Property D2DFavoriteSlotBackColor As Color
         Get
@@ -792,7 +792,7 @@ Public Class ModernColorDialog
     End Sub
 
     Private _d2dKeepWindowBackdropTransparent As Boolean = True
-    <Category("LakeUI"), Description("挂接 ThisIsYourWindow 等窗口级背景时，客户区底色保持透明，只绘制 D2D 交互元素。"),
+    <Category("外观"), Description("挂接 ThisIsYourWindow 等窗口级背景时，客户区底色保持透明，只绘制 D2D 交互元素。"),
      DefaultValue(True)>
     Public Property D2DKeepWindowBackdropTransparent As Boolean
         Get

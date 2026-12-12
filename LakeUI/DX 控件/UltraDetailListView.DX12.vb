@@ -16,11 +16,23 @@ Partial Public Class UltraDetailListView
         If clipRect.Width > 0 AndAlso clipRect.Height > 0 Then
             Using context.PushClip(clipRect)
                 If 列标题可见 AndAlso _columns.Count > 0 Then 绘制列标题形状_DX12(context)
-                绘制全部行形状_DX12(context)
-                绘制拖选框_DX12(context)
-                绘制拖动排序指示线_DX12(context)
+
+                Dim contentRect = 获取内容区域()
+                If contentRect.Width > 0 AndAlso contentRect.Height > 0 Then
+                    Using context.PushClip(New RectangleF(contentRect.X, contentRect.Y, contentRect.Width, contentRect.Height))
+                        绘制全部行形状_DX12(context)
+                        绘制拖选框_DX12(context)
+                        绘制拖动排序指示线_DX12(context)
+                    End Using
+                End If
+
                 If 列标题可见 AndAlso _columns.Count > 0 Then 绘制列标题_DX12(context)
-                绘制全部行_DX12(context)
+
+                If contentRect.Width > 0 AndAlso contentRect.Height > 0 Then
+                    Using context.PushClip(New RectangleF(contentRect.X, contentRect.Y, contentRect.Width, contentRect.Height))
+                        绘制全部行_DX12(context)
+                    End Using
+                End If
             End Using
         End If
 
@@ -168,9 +180,10 @@ Partial Public Class UltraDetailListView
         Dim contentRect = 获取内容区域()
         If contentRect.Height <= 0 OrElse contentRect.Width <= 0 Then Return
 
-        Dim hasMoreAbove As Boolean = _scrollOffset > 0
+        Dim visualTop As Single = 当前视觉滚动位置()
+        Dim hasMoreAbove As Boolean = 应显示更多指示器() AndAlso _scrollOffset > 0
         Dim topIndicatorH As Integer = If(hasMoreAbove, Dpi(更多指示器高度), 0)
-        Dim currentY As Integer = contentRect.Y + topIndicatorH + 获取有效内容上边距()
+        Dim baseY As Integer = contentRect.Y + topIndicatorH + 获取有效内容上边距()
         Dim bottomLimit As Integer = contentRect.Bottom - 获取有效内容下边距()
 
         Dim availW As Integer = 获取行绘制宽度(contentRect)
@@ -188,17 +201,16 @@ Partial Public Class UltraDetailListView
                               项悬停背景颜色, Color.Empty, 0)
         End If
 
-        For i As Integer = _scrollOffset To _displayRows.Count - 1
+        Dim firstRow As Integer = 首个可见显示行(visualTop)
+        For i As Integer = firstRow To _displayRows.Count - 1
             Dim row = _displayRows(i)
             Dim rowH As Integer = row.Height
-            Dim spacing As Integer = If(i = _scrollOffset, 0, row.Spacing)
-            If currentY + spacing + rowH > bottomLimit Then Exit For
-            currentY += spacing
+            Dim currentY As Integer = CInt(Math.Round(baseY + _rowTops(i) - visualTop))
+            If currentY >= bottomLimit Then Exit For
             Dim rowRect As New Rectangle(contentRect.X, currentY, availW, rowH)
             Dim itemFocusRect As New Rectangle(contentRect.X, currentY, itemFocusW, rowH)
 
             If Not context.IntersectsDirty(rowRect) Then
-                currentY += rowH
                 Continue For
             End If
 
@@ -216,7 +228,6 @@ Partial Public Class UltraDetailListView
                 End If
                 If 显示复选框 Then 绘制项复选框_DX12(context, row.Item, row.Group, rowRect, i)
             End If
-            currentY += rowH
         Next
     End Sub
 
@@ -241,27 +252,27 @@ Partial Public Class UltraDetailListView
         Dim contentRect = 获取内容区域()
         If contentRect.Height <= 0 OrElse contentRect.Width <= 0 Then Return
 
-        Dim hasMoreAbove As Boolean = _scrollOffset > 0
+        Dim visualTop As Single = 当前视觉滚动位置()
+        Dim hasMoreAbove As Boolean = 应显示更多指示器() AndAlso _scrollOffset > 0
         Dim topIndicatorH As Integer = If(hasMoreAbove, Dpi(更多指示器高度), 0)
-        Dim currentY As Integer = contentRect.Y + topIndicatorH + 获取有效内容上边距()
+        Dim baseY As Integer = contentRect.Y + topIndicatorH + 获取有效内容上边距()
+        Dim currentY As Integer
         Dim bottomLimit As Integer = contentRect.Bottom - 获取有效内容下边距()
-        Dim lastDrawnIndex As Integer = _scrollOffset - 1
+        Dim lastDrawnIndex As Integer = 首个可见显示行(visualTop) - 1
 
         Dim availW As Integer = 获取行绘制宽度(contentRect)
         PrepareClipTextForViewport(contentRect, availW)
         Dim itemFocusW As Integer = 获取项焦点宽度(contentRect)
         确保列X缓存()
 
-        For i As Integer = _scrollOffset To _displayRows.Count - 1
+        For i As Integer = 首个可见显示行(visualTop) To _displayRows.Count - 1
             Dim row = _displayRows(i)
             Dim rowH As Integer = row.Height
-            Dim spacing As Integer = If(i = _scrollOffset, 0, row.Spacing)
-            If currentY + spacing + rowH > bottomLimit Then Exit For
-            currentY += spacing
+            currentY = CInt(Math.Round(baseY + _rowTops(i) - visualTop))
+            If currentY >= bottomLimit Then Exit For
             Dim rowRect As New Rectangle(contentRect.X, currentY, availW, rowH)
 
             If Not context.IntersectsDirty(rowRect) Then
-                currentY += rowH
                 lastDrawnIndex = i
                 Continue For
             End If
@@ -274,13 +285,13 @@ Partial Public Class UltraDetailListView
                 绘制项行_DX12(context, row.Item, rowRect, i)
             End If
 
-            currentY += rowH
             lastDrawnIndex = i
         Next
 
         Dim hasMoreBelow As Boolean = lastDrawnIndex < _displayRows.Count - 1
-        If hasMoreBelow AndAlso currentY < bottomLimit Then
-            绘制更多指示器符号_DX12(context, New Rectangle(contentRect.X, currentY, availW, bottomLimit - currentY), False)
+        Dim indicatorY As Integer = If(lastDrawnIndex >= 0, CInt(Math.Round(baseY + _rowBottoms(lastDrawnIndex) - visualTop)), baseY)
+        If 应显示更多指示器() AndAlso hasMoreBelow AndAlso indicatorY < bottomLimit Then
+            绘制更多指示器符号_DX12(context, New Rectangle(contentRect.X, indicatorY, availW, bottomLimit - indicatorY), False)
         End If
         If hasMoreAbove Then
             绘制更多指示器符号_DX12(context, New Rectangle(contentRect.X, contentRect.Y, availW, topIndicatorH), True)

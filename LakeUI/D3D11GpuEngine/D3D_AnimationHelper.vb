@@ -816,3 +816,106 @@ Friend Class D3D_AnimationHelper
         End Function
     End Class
 End Class
+
+Friend NotInheritable Class D3D_SmoothScrollAnimator
+    Implements IDisposable
+
+    Private ReadOnly _owner As Control
+    Private ReadOnly _frames As D3D_AnimationHelper
+    Private ReadOnly _clock As New D3D_CompositionFrameClock()
+    Private _startedAt As Long
+    Private _from As Single
+    Private _to As Single
+    Private _durationMs As Integer = 260
+    Private _apply As Action(Of Integer)
+    Private _disposed As Boolean
+
+    Public Sub New(owner As Control)
+        _owner = owner
+        _frames = New D3D_AnimationHelper(owner) With {
+            .FrameLoopRequestsInvalidate = False, .FrameLoopUsesExternalDeadline = True, .FPS = 0
+        }
+    End Sub
+
+    Public Property Duration As Integer
+        Get
+            Return _durationMs
+        End Get
+        Set(value As Integer)
+            _durationMs = Math.Max(0, value)
+        End Set
+    End Property
+
+    Public Property FPS As Integer
+        Get
+            Return _frames.FPS
+        End Get
+        Set(value As Integer)
+            _frames.FPS = Math.Max(0, value)
+        End Set
+    End Property
+
+    Public ReadOnly Property IsRunning As Boolean
+        Get
+            Return _startedAt <> 0
+        End Get
+    End Property
+
+    Public ReadOnly Property TargetValue As Integer
+        Get
+            Return CInt(Math.Round(_to))
+        End Get
+    End Property
+
+    Public Sub Start(currentValue As Integer, targetValue As Integer, applyValue As Action(Of Integer))
+        If _disposed Then Return
+        If _durationMs <= 0 OrElse currentValue = targetValue Then
+            StopAnimation()
+            applyValue(targetValue)
+            Return
+        End If
+        Dim wasRunning = IsRunning
+        _apply = applyValue
+        _from = currentValue
+        _to = targetValue
+        _startedAt = Stopwatch.GetTimestamp()
+        If Not wasRunning Then
+            _frames.SetFrameLoopNotBefore(_clock.NextDeadline(_owner, _startedAt, FPS))
+            _frames.StartFrameLoop(AddressOf Tick)
+        End If
+    End Sub
+
+    Public Sub StopAnimation()
+        _startedAt = 0
+        _apply = Nothing
+        _frames.StopFrameLoop()
+        _clock.Reset()
+    End Sub
+
+    Private Sub Tick(sender As Object, e As EventArgs)
+        If _startedAt = 0 OrElse _apply Is Nothing Then
+            StopAnimation()
+            Return
+        End If
+        Dim now = Stopwatch.GetTimestamp()
+        Dim elapsedMs As Double = (now - _startedAt) * 1000.0 / Stopwatch.Frequency
+        Dim t As Single = CSng(Math.Min(1.0, elapsedMs / Math.Max(1, _durationMs)))
+        Dim eased As Single = 1.0F - CSng(Math.Pow(1.0F - t, 3.0))
+        Dim value As Integer = CInt(Math.Round(_from + (_to - _from) * eased))
+        Dim callback = _apply
+        If t >= 1.0F Then
+            StopAnimation()
+            callback(TargetValue)
+        Else
+            _frames.SetFrameLoopNotBefore(_clock.NextDeadline(_owner, now, FPS))
+            callback(value)
+        End If
+    End Sub
+
+    Public Sub Dispose() Implements IDisposable.Dispose
+        If _disposed Then Return
+        _disposed = True
+        StopAnimation()
+        _frames.Dispose()
+    End Sub
+End Class

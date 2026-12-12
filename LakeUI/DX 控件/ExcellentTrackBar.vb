@@ -1,4 +1,4 @@
-Imports System.Collections.ObjectModel
+﻿Imports System.Collections.ObjectModel
 Imports System.ComponentModel
 Imports System.Numerics
 Imports D2D = Vortice.Direct2D1
@@ -11,7 +11,7 @@ Public Class ExcellentTrackBar
 #Region "背景源"
     Private _backgroundSource As Control = Nothing
 
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源。设置后记录关联源控件；GPU 渲染由窗口合成器统一调度。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -280,7 +280,7 @@ Public Class ExcellentTrackBar
         Return CSng((val - 最小值) / range)
     End Function
 
-    <Category("LakeUI"), Description(GlobalOptions.动画时长描述词), DefaultValue(0), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画时长描述词), DefaultValue(0), Browsable(True)>
     Public Property AnimationDuration As Integer
         Get
             Return 动画助手.Duration
@@ -290,7 +290,7 @@ Public Class ExcellentTrackBar
         End Set
     End Property
 
-    <Category("LakeUI"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
     Public Property AnimationFPS As Integer
         Get
             Return 动画助手.FPS
@@ -301,7 +301,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率
@@ -312,7 +312,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 方向 As TrackOrientationEnum = TrackOrientationEnum.Horizontal
-    <Category("LakeUI"), Description("控件方向"), DefaultValue(GetType(TrackOrientationEnum), "Horizontal"), Browsable(True)>
+    <Category("行为"), Description("控件方向"), DefaultValue(GetType(TrackOrientationEnum), "Horizontal"), Browsable(True)>
     Public Property Orientation As TrackOrientationEnum
         Get
             Return 方向
@@ -323,7 +323,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 最小值 As Double = 0
-    <Category("LakeUI"), Description("最小值"), DefaultValue(0.0), Browsable(True)>
+    <Category("行为"), Description("最小值"), DefaultValue(0.0), Browsable(True)>
     Public Property Minimum As Double
         Get
             Return 最小值
@@ -339,7 +339,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 最大值 As Double = 100
-    <Category("LakeUI"), Description("最大值"), DefaultValue(100.0), Browsable(True)>
+    <Category("行为"), Description("最大值"), DefaultValue(100.0), Browsable(True)>
     Public Property Maximum As Double
         Get
             Return 最大值
@@ -355,7 +355,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 当前值 As Double = 0
-    <Category("LakeUI"), Description("当前值"), DefaultValue(0.0), Browsable(True)>
+    <Category("数据"), Description("当前值"), DefaultValue(0.0), Browsable(True)>
     Public Property Value As Double
         Get
             Return 当前值
@@ -375,7 +375,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 小步进值 As Double = 1
-    <Category("LakeUI"), Description("方向键和鼠标滚轮的步进值"), DefaultValue(1.0), Browsable(True)>
+    <Category("滚动"), Description("方向键和鼠标滚轮的步进值"), DefaultValue(1.0), Browsable(True)>
     Public Property SmallChange As Double
         Get
             Return 小步进值
@@ -386,7 +386,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 大步进值 As Double = 10
-    <Category("LakeUI"), Description("Page Up/Down 的步进值"), DefaultValue(10.0), Browsable(True)>
+    <Category("行为"), Description("Page Up/Down 的步进值"), DefaultValue(10.0), Browsable(True)>
     Public Property LargeChange As Double
         Get
             Return 大步进值
@@ -397,7 +397,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 字符串集合 As StringItemCollection
-    <Category("LakeUI"), Description("字符串列表，启用 UseStringItems 后滑动条的范围将对应列表的索引顺序"),
+    <Category("文本"), Description("字符串列表，启用 UseStringItems 后滑动条的范围将对应列表的索引顺序"),
      Browsable(True),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Content),
      Editor("System.Windows.Forms.Design.StringCollectionEditor, System.Windows.Forms.Design", GetType(System.Drawing.Design.UITypeEditor))>
@@ -415,7 +415,7 @@ Public Class ExcellentTrackBar
     End Sub
 
     Private 使用字符串列表 As Boolean = False
-    <Category("LakeUI"), Description("启用字符串列表模式，范围自动绑定到 StringItems 的索引"), DefaultValue(False), Browsable(True)>
+    <Category("文本"), Description("启用字符串列表模式，范围自动绑定到 StringItems 的索引"), DefaultValue(False), Browsable(True)>
     Public Property UseStringItems As Boolean
         Get
             Return 使用字符串列表
@@ -440,7 +440,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 轨道颜色 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI"), Description("轨道背景颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
+    <Category("外观"), Description("轨道背景颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
     Public Property TrackColor As Color
         Get
             Return 轨道颜色
@@ -451,7 +451,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 轨道填充颜色 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI"), Description("轨道已完成部分的填充颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
+    <Category("外观"), Description("轨道已完成部分的填充颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
     Public Property TrackFillColor As Color
         Get
             Return 轨道填充颜色
@@ -462,7 +462,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 轨道粗细 As Integer = 6
-    <Category("LakeUI"), Description("轨道粗细"), DefaultValue(6), Browsable(True)>
+    <Category("布局"), Description("轨道粗细"), DefaultValue(6), Browsable(True)>
     Public Property TrackThickness As Integer
         Get
             Return 轨道粗细
@@ -473,7 +473,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 轨道圆角半径 As Integer = 3
-    <Category("LakeUI"), Description("轨道圆角半径"), DefaultValue(3), Browsable(True)>
+    <Category("布局"), Description("轨道圆角半径"), DefaultValue(3), Browsable(True)>
     Public Property TrackRadius As Integer
         Get
             Return 轨道圆角半径
@@ -484,7 +484,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 轨道边框颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("轨道边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("轨道边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property TrackBorderColor As Color
         Get
             Return 轨道边框颜色
@@ -495,7 +495,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 轨道边框宽度 As Integer = 0
-    <Category("LakeUI"), Description("轨道边框宽度，0 为不显示"), DefaultValue(0), Browsable(True)>
+    <Category("布局"), Description("轨道边框宽度，0 为不显示"), DefaultValue(0), Browsable(True)>
     Public Property TrackBorderWidth As Integer
         Get
             Return 轨道边框宽度
@@ -506,7 +506,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 滑块宽度 As Integer = 20
-    <Category("LakeUI"), Description("滑块宽度"), DefaultValue(20), Browsable(True)>
+    <Category("布局"), Description("滑块宽度"), DefaultValue(20), Browsable(True)>
     Public Property ThumbWidth As Integer
         Get
             Return 滑块宽度
@@ -517,7 +517,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 滑块高度 As Integer = 20
-    <Category("LakeUI"), Description("滑块高度"), DefaultValue(20), Browsable(True)>
+    <Category("布局"), Description("滑块高度"), DefaultValue(20), Browsable(True)>
     Public Property ThumbHeight As Integer
         Get
             Return 滑块高度
@@ -528,7 +528,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 滑块颜色 As Color = Color.FromArgb(100, 180, 255)
-    <Category("LakeUI"), Description("滑块填充颜色"), DefaultValue(GetType(Color), "100,180,255"), Browsable(True)>
+    <Category("外观"), Description("滑块填充颜色"), DefaultValue(GetType(Color), "100,180,255"), Browsable(True)>
     Public Property ThumbColor As Color
         Get
             Return 滑块颜色
@@ -539,7 +539,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 滑块渐变颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("滑块渐变颜色，Empty 为纯色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("滑块渐变颜色，Empty 为纯色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property ThumbGradientColor As Color
         Get
             Return 滑块渐变颜色
@@ -550,7 +550,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 滑块边框颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("滑块边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("滑块边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property ThumbBorderColor As Color
         Get
             Return 滑块边框颜色
@@ -561,7 +561,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 滑块边框宽度 As Integer = 1
-    <Category("LakeUI"), Description("滑块边框宽度，0 为不显示"), DefaultValue(1), Browsable(True)>
+    <Category("布局"), Description("滑块边框宽度，0 为不显示"), DefaultValue(1), Browsable(True)>
     Public Property ThumbBorderWidth As Integer
         Get
             Return 滑块边框宽度
@@ -572,7 +572,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 滑块圆角半径 As Integer = 4
-    <Category("LakeUI"), Description("滑块圆角半径"), DefaultValue(4), Browsable(True)>
+    <Category("布局"), Description("滑块圆角半径"), DefaultValue(4), Browsable(True)>
     Public Property ThumbRadius As Integer
         Get
             Return 滑块圆角半径
@@ -583,7 +583,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 滑块文字模式 As ThumbTextModeEnum = ThumbTextModeEnum.None
-    <Category("LakeUI"), Description("滑块上的文字显示模式"), DefaultValue(GetType(ThumbTextModeEnum), "None"), Browsable(True)>
+    <Category("文本"), Description("滑块上的文字显示模式"), DefaultValue(GetType(ThumbTextModeEnum), "None"), Browsable(True)>
     Public Property ThumbTextMode As ThumbTextModeEnum
         Get
             Return 滑块文字模式
@@ -594,7 +594,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 滑块自定义文字 As String = ""
-    <Category("LakeUI"), Description("滑块自定义文字，ThumbTextMode 为 Custom 时有效"), DefaultValue(""), Browsable(True)>
+    <Category("文本"), Description("滑块自定义文字，ThumbTextMode 为 Custom 时有效"), DefaultValue(""), Browsable(True)>
     Public Property ThumbCustomText As String
         Get
             Return 滑块自定义文字
@@ -605,7 +605,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 滑块文字小数位数 As Integer = -1
-    <Category("LakeUI"), Description("滑块文字显示的小数位数（四舍五入），-1 为不限制"), DefaultValue(-1), Browsable(True)>
+    <Category("文本"), Description("滑块文字显示的小数位数（四舍五入），-1 为不限制"), DefaultValue(-1), Browsable(True)>
     Public Property ThumbTextDecimalPlaces As Integer
         Get
             Return 滑块文字小数位数
@@ -616,7 +616,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 滑块文字颜色 As Color = Color.White
-    <Category("LakeUI"), Description("滑块文字颜色"), DefaultValue(GetType(Color), "White"), Browsable(True)>
+    <Category("外观"), Description("滑块文字颜色"), DefaultValue(GetType(Color), "White"), Browsable(True)>
     Public Property ThumbTextColor As Color
         Get
             Return 滑块文字颜色
@@ -627,7 +627,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 鼠标移上时滑块颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时的滑块填充颜色，Empty 时使用 ThumbColor"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时的滑块填充颜色，Empty 时使用 ThumbColor"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverThumbColor As Color
         Get
             Return 鼠标移上时滑块颜色
@@ -638,7 +638,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 鼠标按下时滑块颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时的滑块填充颜色，Empty 时使用 ThumbColor"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时的滑块填充颜色，Empty 时使用 ThumbColor"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedThumbColor As Color
         Get
             Return 鼠标按下时滑块颜色
@@ -649,7 +649,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 鼠标移上时滑块边框颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时的滑块边框颜色，Empty 时使用 ThumbBorderColor"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时的滑块边框颜色，Empty 时使用 ThumbBorderColor"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverThumbBorderColor As Color
         Get
             Return 鼠标移上时滑块边框颜色
@@ -660,7 +660,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 鼠标按下时滑块边框颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时的滑块边框颜色，Empty 时使用 ThumbBorderColor"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时的滑块边框颜色，Empty 时使用 ThumbBorderColor"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedThumbBorderColor As Color
         Get
             Return 鼠标按下时滑块边框颜色
@@ -671,7 +671,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 标签颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("刻度标签文字颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("文本"), Description("刻度标签文字颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property LabelColor As Color
         Get
             Return 标签颜色
@@ -685,7 +685,7 @@ Public Class ExcellentTrackBar
     Private 标签字体缓存 As Font = Nothing
     Private 标签字体缓存键 As String = ""
 
-    <Category("LakeUI"), Description("刻度标签字号，字体名称和样式遵从控件的 Font"), DefaultValue(9.0F), Browsable(True)>
+    <Category("文本"), Description("刻度标签字号，字体名称和样式遵从控件的 Font"), DefaultValue(9.0F), Browsable(True)>
     Public Property LabelSize As Single
         Get
             Return 标签字号
@@ -722,7 +722,7 @@ Public Class ExcellentTrackBar
     End Sub
 
     Private 标签连线颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("刻度标签连线颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("文本"), Description("刻度标签连线颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property LabelLineColor As Color
         Get
             Return 标签连线颜色
@@ -733,7 +733,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 标签连线长度 As Integer = 6
-    <Category("LakeUI"), Description("刻度标签连线长度"), DefaultValue(6), Browsable(True)>
+    <Category("文本"), Description("刻度标签连线长度"), DefaultValue(6), Browsable(True)>
     Public Property LabelLineLength As Integer
         Get
             Return 标签连线长度
@@ -744,7 +744,7 @@ Public Class ExcellentTrackBar
     End Property
 
     Private 标签列表 As TrackLabelCollection
-    <Category("LakeUI"), Description("刻度标签列表，点击 ... 可在设计器中直接编辑"), Browsable(True),
+    <Category("文本"), Description("刻度标签列表，点击 ... 可在设计器中直接编辑"), Browsable(True),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Content),
      Editor("System.ComponentModel.Design.CollectionEditor, System.Windows.Forms.Design", GetType(System.Drawing.Design.UITypeEditor))>
     Public ReadOnly Property Labels As TrackLabelCollection
@@ -776,7 +776,7 @@ Public Class ExcellentTrackBar
     Private 章节提示 As FloatingToolTipForm
     Private 当前提示标记 As ChapterMarker
 
-    <Category("LakeUI"), Description("指定值上的章节三角形标记；文字在鼠标悬停时显示"), Browsable(True),
+    <Category("交互"), Description("指定值上的章节三角形标记；文字在鼠标悬停时显示"), Browsable(True),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Content),
      Editor("System.ComponentModel.Design.CollectionEditor, System.Windows.Forms.Design", GetType(System.Drawing.Design.UITypeEditor))>
     Public ReadOnly Property ChapterMarkers As ChapterMarkerCollection
@@ -785,7 +785,7 @@ Public Class ExcellentTrackBar
         End Get
     End Property
 
-    <Category("LakeUI"), Description("章节标记颜色"), DefaultValue(GetType(Color), "White")>
+    <Category("外观"), Description("章节标记颜色"), DefaultValue(GetType(Color), "White")>
     Public Property ChapterMarkerColor As Color
         Get
             Return 章节标记颜色
@@ -795,7 +795,7 @@ Public Class ExcellentTrackBar
         End Set
     End Property
 
-    <Category("LakeUI"), Description("章节标记的宽和高（逻辑像素）"), DefaultValue(GetType(Size), "10, 8")>
+    <Category("布局"), Description("章节标记的宽和高（逻辑像素）"), DefaultValue(GetType(Size), "10, 8")>
     Public Property ChapterMarkerSize As Size
         Get
             Return 章节标记尺寸
@@ -807,7 +807,7 @@ Public Class ExcellentTrackBar
         End Set
     End Property
 
-    <Category("LakeUI"), Description("章节标记距离控件上/下或左/右边缘的距离（不受 Padding 影响）"), DefaultValue(2)>
+    <Category("行为"), Description("章节标记距离控件上/下或左/右边缘的距离（不受 Padding 影响）"), DefaultValue(2)>
     Public Property ChapterMarkerEdgeDistance As Integer
         Get
             Return 章节标记边距
@@ -819,7 +819,7 @@ Public Class ExcellentTrackBar
         End Set
     End Property
 
-    <Category("LakeUI"), Description("三角形角落的贝塞尔圆滑强度，0 到 1"), DefaultValue(0.0F)>
+    <Category("布局"), Description("三角形角落的贝塞尔圆滑强度，0 到 1"), DefaultValue(0.0F)>
     Public Property ChapterMarkerCornerStrength As Single
         Get
             Return 章节标记圆角强度
@@ -830,7 +830,7 @@ Public Class ExcellentTrackBar
         End Set
     End Property
 
-    <Category("LakeUI - ToolTip"), Description("章节标记悬停工具提示的内边距"), DefaultValue(GetType(Padding), "10, 10, 10, 10")>
+    <Category("布局"), Description("章节标记悬停工具提示的内边距"), DefaultValue(GetType(Padding), "10, 10, 10, 10")>
     Public Property ChapterMarkerToolTipPadding As Padding
         Get
             Return 章节提示内边距

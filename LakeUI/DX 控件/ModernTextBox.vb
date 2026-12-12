@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Runtime.InteropServices
 Imports System.Text
 Imports System.Text.RegularExpressions
@@ -181,7 +181,7 @@ Public Class ModernTextBox
         End Get
     End Property
 
-    <Category("LakeUI"), Description("主要文本"), DefaultValue(GetType(String), ""), Browsable(True),
+    <Category("文本"), Description("主要文本"), DefaultValue(GetType(String), ""), Browsable(True),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)>
     Public Overrides Property Text As String
         Get
@@ -220,7 +220,7 @@ Public Class ModernTextBox
     End Sub
 
     Private 背景颜色 As Color = Color.FromArgb(36, 36, 36)
-    <Category("LakeUI"), Description("背景颜色"), DefaultValue(GetType(Color), "36,36,36"), Browsable(True)>
+    <Category("外观"), Description("背景颜色"), DefaultValue(GetType(Color), "36,36,36"), Browsable(True)>
     Public Property BackColor1 As Color
         Get
             Return 背景颜色
@@ -231,7 +231,7 @@ Public Class ModernTextBox
     End Property
 
     Private 文本颜色 As Color = Color.Silver
-    <Category("LakeUI"), Description("文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("文本颜色"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Overrides Property ForeColor As Color
         Get
             Return 文本颜色
@@ -242,7 +242,7 @@ Public Class ModernTextBox
     End Property
 
     Private 行高 As Integer = 25
-    <Category("LakeUI"), Description("行高"), DefaultValue(GetType(Integer), "25"), Browsable(True)>
+    <Category("布局"), Description("行高"), DefaultValue(GetType(Integer), "25"), Browsable(True)>
     Public Property LineHeight As Integer
         Get
             Return 行高
@@ -256,7 +256,7 @@ Public Class ModernTextBox
     End Property
 
     Private 光标线宽 As Integer = 2
-    <Category("LakeUI"), Description("光标线宽"), DefaultValue(GetType(Integer), "2"), Browsable(True)>
+    <Category("布局"), Description("光标线宽"), DefaultValue(GetType(Integer), "2"), Browsable(True)>
     Public Property CaretWidth As Integer
         Get
             Return 光标线宽
@@ -269,7 +269,7 @@ Public Class ModernTextBox
     End Property
 
     Private 光标颜色 As Color = Color.Gainsboro
-    <Category("LakeUI"), Description("光标颜色"), DefaultValue(GetType(Color), "Gainsboro"), Browsable(True)>
+    <Category("外观"), Description("光标颜色"), DefaultValue(GetType(Color), "Gainsboro"), Browsable(True)>
     Public Property CaretColor As Color
         Get
             Return 光标颜色
@@ -280,7 +280,7 @@ Public Class ModernTextBox
     End Property
 
     Private 选区背景色 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI"), Description("选区背景色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
+    <Category("选择"), Description("选区背景色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
     Public Property SelectionColor As Color
         Get
             Return 选区背景色
@@ -291,7 +291,7 @@ Public Class ModernTextBox
     End Property
 
     Private 边框颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property BorderColor As Color
         Get
             Return 边框颜色
@@ -302,7 +302,7 @@ Public Class ModernTextBox
     End Property
 
     Private 有焦点时边框颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("有焦点时边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("有焦点时边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property BorderColorFocus As Color
         Get
             Return 有焦点时边框颜色
@@ -313,7 +313,7 @@ Public Class ModernTextBox
     End Property
 
     Private 边框宽度 As Integer = 1
-    <Category("LakeUI"), Description("边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
+    <Category("布局"), Description("边框宽度"), DefaultValue(GetType(Integer), "1"), Browsable(True)>
     Public Property BorderSize As Integer
         Get
             Return 边框宽度
@@ -329,7 +329,7 @@ Public Class ModernTextBox
     End Property
 
     Private 边框圆角半径 As Integer = 0
-    <Category("LakeUI"), Description("边框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("边框圆角半径"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property BorderRadius As Integer
         Get
             Return 边框圆角半径
@@ -340,7 +340,7 @@ Public Class ModernTextBox
     End Property
 
     Private 启用多行 As Boolean = False
-    <Category("LakeUI"), Description("启用多行"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
+    <Category("行为"), Description("启用多行"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
     Public Property MultiLine As Boolean
         Get
             Return 启用多行
@@ -355,7 +355,7 @@ Public Class ModernTextBox
     End Property
 
     Private 启用只读模式 As Boolean
-    <Category("LakeUI"), Description("启用后阻止用户更改文本"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
+    <Category("行为"), Description("启用后阻止用户更改文本"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
     Public Property [ReadOnly] As Boolean
         Get
             Return 启用只读模式
@@ -378,7 +378,7 @@ Public Class ModernTextBox
         Right = 2
     End Enum
     Private 文本对齐 As TextAlignMode = TextAlignMode.Left
-    <Category("LakeUI"), Description("文本对齐方式，仅单行模式生效"), DefaultValue(TextAlignMode.Left), Browsable(True)>
+    <Category("布局"), Description("文本对齐方式，仅单行模式生效"), DefaultValue(TextAlignMode.Left), Browsable(True)>
     Public Property TextAlign As TextAlignMode
         Get
             Return 文本对齐
@@ -389,7 +389,7 @@ Public Class ModernTextBox
     End Property
 
     Private 水印文本 As String = ""
-    <Category("LakeUI"), Description("水印文本"), DefaultValue(GetType(String), ""), Browsable(True)>
+    <Category("文本"), Description("水印文本"), DefaultValue(GetType(String), ""), Browsable(True)>
     Public Property WaterText As String
         Get
             Return 水印文本
@@ -400,7 +400,7 @@ Public Class ModernTextBox
     End Property
 
     Private 水印颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("水印颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("水印颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property WaterTextForeColor As Color
         Get
             Return 水印颜色
@@ -414,7 +414,7 @@ Public Class ModernTextBox
     Private 前置文本颜色 As Color = Color.Silver
     Private 前置文本间距 As Integer = 0
 
-    <Category("LakeUI"), Description("绘制在 Text 之前的独立前置文本，仅单行模式生效"), DefaultValue(GetType(String), ""), Browsable(True)>
+    <Category("文本"), Description("绘制在 Text 之前的独立前置文本，仅单行模式生效"), DefaultValue(GetType(String), ""), Browsable(True)>
     Public Property PrefixText As String
         Get
             Return 前置文本
@@ -427,7 +427,7 @@ Public Class ModernTextBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("前置文本颜色，仅单行模式生效"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
+    <Category("外观"), Description("前置文本颜色，仅单行模式生效"), DefaultValue(GetType(Color), "Silver"), Browsable(True)>
     Public Property PrefixForeColor As Color
         Get
             Return 前置文本颜色
@@ -439,7 +439,7 @@ Public Class ModernTextBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("前置文本与 Text 之间的距离（96 DPI 像素，随 DPI 缩放），仅单行模式生效"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
+    <Category("布局"), Description("前置文本与 Text 之间的距离（96 DPI 像素，随 DPI 缩放），仅单行模式生效"), DefaultValue(GetType(Integer), "0"), Browsable(True)>
     Public Property PrefixGap As Integer
         Get
             Return 前置文本间距
@@ -453,7 +453,7 @@ Public Class ModernTextBox
     End Property
 
     Private 滚动条宽度 As Integer = 10
-    <Category("LakeUI"), Description("滚动条宽度"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
+    <Category("滚动"), Description("滚动条宽度"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
     Public Property ScrollBarWidth As Integer
         Get
             Return 滚动条宽度
@@ -466,7 +466,7 @@ Public Class ModernTextBox
 
     Private Shared ReadOnly 默认滚动条颜色 As Color = Color.FromArgb(140, 140, 140)
     Private 滚动条颜色 As Color = 默认滚动条颜色
-    <Category("LakeUI"), Description("滚动条滑块颜色"), Browsable(True)>
+    <Category("滚动"), Description("滚动条滑块颜色"), Browsable(True)>
     Public Property ScrollBarColor As Color
         Get
             Return 滚动条颜色
@@ -486,7 +486,7 @@ Public Class ModernTextBox
 
     Private Shared ReadOnly 默认滚动条悬停颜色 As Color = Color.FromArgb(200, 200, 200)
     Private 滚动条悬停颜色 As Color = 默认滚动条悬停颜色
-    <Category("LakeUI"), Description("滚动条滑块悬停/拖拽颜色"), Browsable(True)>
+    <Category("滚动"), Description("滚动条滑块悬停/拖拽颜色"), Browsable(True)>
     Public Property ScrollBarHoverColor As Color
         Get
             Return 滚动条悬停颜色
@@ -506,7 +506,7 @@ Public Class ModernTextBox
 
     Private Shared ReadOnly 默认滚动条轨道颜色 As Color = Color.FromArgb(20, 255, 255, 255)
     Private 滚动条轨道颜色 As Color = 默认滚动条轨道颜色
-    <Category("LakeUI"), Description("滚动条轨道颜色"), Browsable(True)>
+    <Category("滚动"), Description("滚动条轨道颜色"), Browsable(True)>
     Public Property ScrollBarTrackColor As Color
         Get
             Return 滚动条轨道颜色
@@ -525,7 +525,7 @@ Public Class ModernTextBox
     End Sub
 
     Private 启用链接识别 As Boolean = False
-    <Category("LakeUI"), Description("是否启用超链接自动识别"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
+    <Category("交互"), Description("是否启用超链接自动识别"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
     Public Property LinkDetection As Boolean
         Get
             Return 启用链接识别
@@ -540,7 +540,7 @@ Public Class ModernTextBox
     End Property
 
     Private 链接颜色 As Color = Color.FromArgb(86, 156, 214)
-    <Category("LakeUI"), Description("链接渲染颜色"), DefaultValue(GetType(Color), "86, 156, 214"), Browsable(True)>
+    <Category("渲染"), Description("链接渲染颜色"), DefaultValue(GetType(Color), "86, 156, 214"), Browsable(True)>
     Public Property LinkColor As Color
         Get
             Return 链接颜色
@@ -551,7 +551,7 @@ Public Class ModernTextBox
     End Property
 
     Private 链接下划线 As Boolean = True
-    <Category("LakeUI"), Description("是否为链接渲染下划线"), DefaultValue(GetType(Boolean), "True"), Browsable(True)>
+    <Category("渲染"), Description("是否为链接渲染下划线"), DefaultValue(GetType(Boolean), "True"), Browsable(True)>
     Public Property LinkUnderline As Boolean
         Get
             Return 链接下划线
@@ -561,7 +561,7 @@ Public Class ModernTextBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("语法高亮器，设置后自动对文本进行语法着色"), DefaultValue(GetType(ISyntaxHighlighter), Nothing), Browsable(False)>
+    <Category("行为"), Description("语法高亮器，设置后自动对文本进行语法着色"), DefaultValue(GetType(ISyntaxHighlighter), Nothing), Browsable(False)>
     Public Property SyntaxHighlighter As ISyntaxHighlighter
         Get
             Return _syntaxHighlighter
@@ -580,7 +580,7 @@ Public Class ModernTextBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("是否启用语法高亮"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
+    <Category("行为"), Description("是否启用语法高亮"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
     Public Property EnableSyntaxHighlight As Boolean
         Get
             Return _enableSyntaxHighlight
@@ -599,7 +599,7 @@ Public Class ModernTextBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("是否显示行号（仅多行模式）"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
+    <Category("行为"), Description("是否显示行号（仅多行模式）"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
     Public Property ShowLineNumbers As Boolean
         Get
             Return _showLineNumbers
@@ -613,7 +613,7 @@ Public Class ModernTextBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("行号文本颜色"), DefaultValue(GetType(Color), "140, 140, 140"), Browsable(True)>
+    <Category("外观"), Description("行号文本颜色"), DefaultValue(GetType(Color), "140, 140, 140"), Browsable(True)>
     Public Property LineNumberForeColor As Color
         Get
             Return _lineNumForeColor
@@ -623,7 +623,7 @@ Public Class ModernTextBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("行号区域背景颜色"), DefaultValue(GetType(Color), "30, 30, 30"), Browsable(True)>
+    <Category("外观"), Description("行号区域背景颜色"), DefaultValue(GetType(Color), "30, 30, 30"), Browsable(True)>
     Public Property LineNumberBackColor As Color
         Get
             Return _lineNumBackColor
@@ -633,7 +633,7 @@ Public Class ModernTextBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("行号字体，为 Nothing 时使用控件 Font"), Browsable(True),
+    <Category("文本"), Description("行号字体，为 Nothing 时使用控件 Font"), Browsable(True),
      DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)>
     Public Property LineNumberFont As Font
         Get
@@ -655,7 +655,7 @@ Public Class ModernTextBox
         LineNumberFont = Nothing
     End Sub
 
-    <Category("LakeUI"), Description("行号区域左侧内距"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
+    <Category("布局"), Description("行号区域左侧内距"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
     Public Property LineNumberPaddingLeft As Integer
         Get
             Return _lineNumPadLeft
@@ -670,7 +670,7 @@ Public Class ModernTextBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("行号区域右侧内距"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
+    <Category("布局"), Description("行号区域右侧内距"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
     Public Property LineNumberPaddingRight As Integer
         Get
             Return _lineNumPadRight
@@ -685,7 +685,7 @@ Public Class ModernTextBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("行号对齐方式"), DefaultValue(TextAlignMode.Right), Browsable(True)>
+    <Category("布局"), Description("行号对齐方式"), DefaultValue(TextAlignMode.Right), Browsable(True)>
     Public Property LineNumberAlign As TextAlignMode
         Get
             Return _lineNumAlign
@@ -696,7 +696,7 @@ Public Class ModernTextBox
     End Property
 
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率
@@ -706,7 +706,7 @@ Public Class ModernTextBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("重设 Text 时保留滚动条位置，适用于日志输出等场景"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
+    <Category("滚动"), Description("重设 Text 时保留滚动条位置，适用于日志输出等场景"), DefaultValue(GetType(Boolean), "False"), Browsable(True)>
     Public Property PreserveScrollPosition As Boolean
         Get
             Return _preserveScrollPosition
@@ -716,7 +716,7 @@ Public Class ModernTextBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("最大撤回次数，设为0则关闭撤回功能以节约性能"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
+    <Category("行为"), Description("最大撤回次数，设为0则关闭撤回功能以节约性能"), DefaultValue(GetType(Integer), "10"), Browsable(True)>
     Public Property MaxUndoCount As Integer
         Get
             Return _maxUndo
@@ -731,7 +731,7 @@ Public Class ModernTextBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description(GlobalOptions.动画时长描述词), DefaultValue(300), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画时长描述词), DefaultValue(300), Browsable(True)>
     Public Property AnimationDuration As Integer
         Get
             Return _scrollAnimationHelper.Duration
@@ -744,7 +744,7 @@ Public Class ModernTextBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("0 跟随合成刷新率（默认）；正数限制平滑滚动的余动帧率。"), DefaultValue(0), Browsable(True)>
+    <Category("滚动"), Description("0 跟随合成刷新率（默认）；正数限制平滑滚动的余动帧率。"), DefaultValue(0), Browsable(True)>
     Public Property AnimationFPS As Integer
         Get
             Return _scrollAnimationHelper.FPS
@@ -760,7 +760,7 @@ Public Class ModernTextBox
         End Set
     End Property
 
-    <Category("LakeUI"), Description("启用按合成刷新节奏提交的平滑滚动。AnimationFPS 限制余动帧率，交互响应可提前。默认关闭。"), DefaultValue(False), Browsable(True)>
+    <Category("滚动"), Description("启用按合成刷新节奏提交的平滑滚动。AnimationFPS 限制余动帧率，交互响应可提前。默认关闭。"), DefaultValue(False), Browsable(True)>
     Public Property AllowSmoothScroll As Boolean
         Get
             Return _allowSmoothScroll
@@ -775,7 +775,7 @@ Public Class ModernTextBox
     End Property
 
     Private _wordWrap As Boolean = True
-    <Category("LakeUI"), Description("自动换行（多行模式）"), DefaultValue(GetType(Boolean), "True"), Browsable(True)>
+    <Category("行为"), Description("自动换行（多行模式）"), DefaultValue(GetType(Boolean), "True"), Browsable(True)>
     Public Property WordWrap As Boolean
         Get
             Return _wordWrap
@@ -790,7 +790,7 @@ Public Class ModernTextBox
     End Property
 
     Private _maxLength As Integer = 0
-    <Category("LakeUI"), Description("最大允许字符数，0 = 无限制"), DefaultValue(0), Browsable(True)>
+    <Category("行为"), Description("最大允许字符数，0 = 无限制"), DefaultValue(0), Browsable(True)>
     Public Property MaxLength As Integer
         Get
             Return _maxLength
@@ -801,7 +801,7 @@ Public Class ModernTextBox
     End Property
 
     Private _passwordChar As Char = ChrW(0)
-    <Category("LakeUI"), Description("密码掩码字符，为空则不启用（仅单行模式）"), DefaultValue(GetType(Char), ""), Browsable(True)>
+    <Category("行为"), Description("密码掩码字符，为空则不启用（仅单行模式）"), DefaultValue(GetType(Char), ""), Browsable(True)>
     Public Property PasswordChar As Char
         Get
             Return _passwordChar
@@ -872,7 +872,7 @@ Public Class ModernTextBox
     ''' 从而实现跨越任意层级的"穿透显示"效果。
     ''' 为 Nothing 时不进行背景采样。
     ''' </summary>
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源（超容器背景映射）。设置后将跨越任意层级直接采样此控件的绘制内容作为透明背景；为空时不进行背景采样。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -1976,8 +1976,9 @@ Public Class ModernTextBox
         If Not 启用多行 OrElse _scrollBar.IsDragging OrElse e.Delta = 0 Then Return
         Dim maxOffset As Integer = MaxScrollPixelOffset()
         If maxOffset <= 0 Then Return
-        Dim wheelLines As Integer = Math.Max(1, SystemInformation.MouseWheelScrollLines)
-        Dim scrollAmount As Single = Math.Max(1.0F, wheelLines * _scaledLineHeight / 3.0F)
+        Dim wheelLines As Integer = SystemInformation.MouseWheelScrollLines
+        If wheelLines = 0 Then Return
+        Dim scrollAmount As Single = If(wheelLines < 0, TextViewportHeight(), wheelLines * _scaledLineHeight)
         Dim deltaPixels As Single = -CSng(e.Delta) / 120.0F * scrollAmount
         Dim target = _scrollTargetPixelOffset
         ' A reversed wheel gesture should not spend the next frames chasing old input.

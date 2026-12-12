@@ -356,7 +356,7 @@ Friend Module D3D12StartupDispatch
                 Return
             End If
             Dim visible = D3D_ControlTreeWalker.IsEffectivelyVisible(owner)
-            If visible Then
+            If visible AndAlso Not designerPreview Then
                 Dim host = FindAtlasHost(owner)
                 If presenter.Atlas IsNot Nothing AndAlso presenter.Atlas.Host IsNot host Then DetachAtlas(presenter)
                 If presenter.Atlas Is Nothing Then AttachAtlas(presenter, host)
@@ -387,7 +387,6 @@ Friend Module D3D12StartupDispatch
                             context.DrawInheritedBackdrop()
                         End If
                         source.RenderGpu12(context)
-                        If designerPreview Then D3D_PaintBridge.绘制设计时选择装饰(context, owner)
                     End Sub, damage, allowWait) Then
                         MarkDirty(owner, damage)
                         DeferBusyOwner(owner)

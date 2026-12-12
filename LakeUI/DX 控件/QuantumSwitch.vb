@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports Vortice.Direct2D1
 
 <DefaultEvent("StateChanged")>
@@ -36,7 +36,7 @@ Public Class QuantumSwitch
 
 #Region "背景源"
     Private _backgroundSource As Control = Nothing
-    <Category("LakeUI"),
+    <Category("渲染"),
      Description("背景采样源。设置后记录关联源控件；GPU 渲染由窗口合成器统一调度。"),
      DefaultValue(GetType(Control), Nothing), Browsable(True)>
     Public Property BackgroundSource As Control
@@ -424,7 +424,7 @@ Public Class QuantumSwitch
     ''' 获取或设置开关的内部状态（Off / On / Superposition）。
     ''' 当启用观测者模式且鼠标不在控件上时，读取到的 State 为 Indeterminate。
     ''' </summary>
-    <Category("LakeUI"), Description("开关状态"), DefaultValue(GetType(QuantumStateEnum), "Off"), Browsable(True)>
+    <Category("行为"), Description("开关状态"), DefaultValue(GetType(QuantumStateEnum), "Off"), Browsable(True)>
     Public Property State As QuantumStateEnum
         Get
             If 观测者模式 AndAlso 鼠标状态 = MouseStateEnum.Normal Then
@@ -446,7 +446,7 @@ Public Class QuantumSwitch
     ''' <summary>
     ''' 启用后，只有鼠标移上去时才渲染真实状态；鼠标离开后显示不确定态，State 返回 Indeterminate。
     ''' </summary>
-    <Category("LakeUI"), Description("观测者模式：启用后仅在鼠标悬停时才渲染真实状态，否则显示不确定态"), DefaultValue(False), Browsable(True)>
+    <Category("渲染"), Description("观测者模式：启用后仅在鼠标悬停时才渲染真实状态，否则显示不确定态"), DefaultValue(False), Browsable(True)>
     Public Property ObserverMode As Boolean
         Get
             Return 观测者模式
@@ -457,7 +457,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 超采样倍率 As Integer = 1
-    <Category("LakeUI"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
+    <Category("渲染"), Description(GlobalOptions.超采样抗锯齿描述词), DefaultValue(GetType(GlobalOptions.SuperSamplingScaleEnum), "OFF"), Browsable(True)>
     Public Property SuperSamplingScale As GlobalOptions.SuperSamplingScaleEnum Implements D3D_ISuperSamplingSource.SuperSamplingScale
         Get
             Return 超采样倍率
@@ -468,7 +468,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 开启时轨道颜色 As Color = Color.FromArgb(0, 120, 215)
-    <Category("LakeUI"), Description("开启时轨道颜色"), DefaultValue(GetType(Color), "0, 120, 215"), Browsable(True)>
+    <Category("外观"), Description("开启时轨道颜色"), DefaultValue(GetType(Color), "0, 120, 215"), Browsable(True)>
     Public Property TrackColorOn As Color
         Get
             Return 开启时轨道颜色
@@ -479,7 +479,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 关闭时轨道颜色 As Color = Color.FromArgb(80, 80, 80)
-    <Category("LakeUI"), Description("关闭时轨道颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
+    <Category("外观"), Description("关闭时轨道颜色"), DefaultValue(GetType(Color), "80, 80, 80"), Browsable(True)>
     Public Property TrackColorOff As Color
         Get
             Return 关闭时轨道颜色
@@ -490,7 +490,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 叠加态轨道颜色值 As Color = Color.FromArgb(160, 80, 200)
-    <Category("LakeUI"), Description("叠加态轨道颜色"), DefaultValue(GetType(Color), "160, 80, 200"), Browsable(True)>
+    <Category("布局"), Description("叠加态轨道颜色"), DefaultValue(GetType(Color), "160, 80, 200"), Browsable(True)>
     Public Property TrackColorSuperposition As Color
         Get
             Return 叠加态轨道颜色值
@@ -501,7 +501,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 不确定态轨道颜色值 As Color = Color.FromArgb(120, 120, 120)
-    <Category("LakeUI"), Description("不确定态（未被观测）轨道颜色"), DefaultValue(GetType(Color), "120, 120, 120"), Browsable(True)>
+    <Category("外观"), Description("不确定态（未被观测）轨道颜色"), DefaultValue(GetType(Color), "120, 120, 120"), Browsable(True)>
     Public Property TrackColorIndeterminate As Color
         Get
             Return 不确定态轨道颜色值
@@ -512,7 +512,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 不确定态滑块颜色值 As Color = Color.FromArgb(180, 180, 180)
-    <Category("LakeUI"), Description("不确定态（未被观测）滑块颜色"), DefaultValue(GetType(Color), "180, 180, 180"), Browsable(True)>
+    <Category("外观"), Description("不确定态（未被观测）滑块颜色"), DefaultValue(GetType(Color), "180, 180, 180"), Browsable(True)>
     Public Property KnobColorIndeterminate As Color
         Get
             Return 不确定态滑块颜色值
@@ -523,7 +523,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 滑块基础颜色 As Color = Color.FromArgb(220, 220, 220)
-    <Category("LakeUI"), Description("滑块颜色"), DefaultValue(GetType(Color), "220, 220, 220"), Browsable(True)>
+    <Category("外观"), Description("滑块颜色"), DefaultValue(GetType(Color), "220, 220, 220"), Browsable(True)>
     Public Property KnobColor As Color
         Get
             Return 滑块基础颜色
@@ -534,7 +534,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 滑块边距值 As Integer = 3
-    <Category("LakeUI"), Description("滑块与轨道的边距"), DefaultValue(3), Browsable(True)>
+    <Category("布局"), Description("滑块与轨道的边距"), DefaultValue(3), Browsable(True)>
     Public Property KnobPadding As Integer
         Get
             Return 滑块边距值
@@ -545,7 +545,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 边框颜色 As Color = Color.Gray
-    <Category("LakeUI"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
+    <Category("外观"), Description("边框颜色"), DefaultValue(GetType(Color), "Gray"), Browsable(True)>
     Public Property BorderColor As Color
         Get
             Return 边框颜色
@@ -556,7 +556,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 边框宽度 As Integer = 0
-    <Category("LakeUI"), Description("边框宽度"), DefaultValue(0), Browsable(True)>
+    <Category("布局"), Description("边框宽度"), DefaultValue(0), Browsable(True)>
     Public Property BorderSize As Integer
         Get
             Return 边框宽度
@@ -567,7 +567,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 禁用时遮罩颜色 As Color = Color.FromArgb(120, 0, 0, 0)
-    <Category("LakeUI"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
+    <Category("外观"), Description("禁用（Enabled = False）时覆盖在主体区域上的遮罩颜色（受圆角裁剪，不影响圆角外的透明区域）。"), DefaultValue(GetType(Color), "120, 0, 0, 0"), Browsable(True)>
     Public Property DisabledOverlayColor As Color
         Get
             Return 禁用时遮罩颜色
@@ -577,7 +577,7 @@ Public Class QuantumSwitch
         End Set
     End Property
 
-    <Category("LakeUI"), Description(GlobalOptions.动画时长描述词), DefaultValue(300), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画时长描述词), DefaultValue(300), Browsable(True)>
     Public Property AnimationDuration As Integer
         Get
             Return 动画助手.Duration
@@ -587,7 +587,7 @@ Public Class QuantumSwitch
         End Set
     End Property
 
-    <Category("LakeUI"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
+    <Category("动画"), Description(GlobalOptions.动画帧率描述词), DefaultValue(60), Browsable(True)>
     Public Property AnimationFPS As Integer
         Get
             Return 动画助手.FPS
@@ -598,7 +598,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 鼠标移上时开启轨道颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时开启轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时开启轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverTrackColorOn As Color
         Get
             Return 鼠标移上时开启轨道颜色
@@ -609,7 +609,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 鼠标移上时关闭轨道颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时关闭轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时关闭轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverTrackColorOff As Color
         Get
             Return 鼠标移上时关闭轨道颜色
@@ -620,7 +620,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 鼠标移上时叠加态轨道颜色值 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时叠加态轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("布局"), Description("鼠标移上时叠加态轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverTrackColorSuperposition As Color
         Get
             Return 鼠标移上时叠加态轨道颜色值
@@ -631,7 +631,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 鼠标移上时滑块颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时滑块颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时滑块颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverKnobColor As Color
         Get
             Return 鼠标移上时滑块颜色
@@ -642,7 +642,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 鼠标移上时边框颜色值 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标移上时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标移上时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property HoverBorderColor As Color
         Get
             Return 鼠标移上时边框颜色值
@@ -653,7 +653,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 鼠标按下时开启轨道颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时开启轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时开启轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedTrackColorOn As Color
         Get
             Return 鼠标按下时开启轨道颜色
@@ -664,7 +664,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 鼠标按下时关闭轨道颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时关闭轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时关闭轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedTrackColorOff As Color
         Get
             Return 鼠标按下时关闭轨道颜色
@@ -675,7 +675,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 鼠标按下时叠加态轨道颜色值 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时叠加态轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("布局"), Description("鼠标按下时叠加态轨道颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedTrackColorSuperposition As Color
         Get
             Return 鼠标按下时叠加态轨道颜色值
@@ -686,7 +686,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 鼠标按下时滑块颜色 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时滑块颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时滑块颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedKnobColor As Color
         Get
             Return 鼠标按下时滑块颜色
@@ -697,7 +697,7 @@ Public Class QuantumSwitch
     End Property
 
     Private 鼠标按下时边框颜色值 As Color = Color.Empty
-    <Category("LakeUI"), Description("鼠标按下时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
+    <Category("外观"), Description("鼠标按下时边框颜色"), DefaultValue(GetType(Color), ""), Browsable(True)>
     Public Property PressedBorderColor As Color
         Get
             Return 鼠标按下时边框颜色值

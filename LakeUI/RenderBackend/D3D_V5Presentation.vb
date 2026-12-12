@@ -161,7 +161,7 @@ Partial Friend NotInheritable Class D3D_V5Presentation
         ' Exposure alone does not damage a retained GPU surface. Invalidated and explicit
         ' render requests track content damage even while a page has no visible HWND.
         If dx12 AndAlso Not D3D12StartupDispatch.NeedsPresentation(control) Then Return True
-        If route = RenderBackend.Direct3D11 AndAlso Not RenderBackendStartup.IsDesignerPreview AndAlso
+        If route = RenderBackend.Direct3D11 AndAlso
            control.IsHandleCreated AndAlso HasCommittedCurrentDx11Surface(control) Then Return True
         If D3D_RenderUpdate.IsActive OrElse D3D_RenderUpdate.IsCommitting OrElse
            (dx12 AndAlso If(D3D12StartupDispatch.FindPresenter(control)?.Atlas?.Count, 0) > 1) Then
@@ -408,6 +408,12 @@ Partial Friend NotInheritable Class D3D_V5Presentation
         If Not route.HasValue Then Return
         If Not CanRenderOwner(控件) Then
             D3D_RenderDiagnostics.V5InvisibleSkip()
+            Return
+        End If
+        ' 设计时可见控件只能由 OnPaint 呈现。批次、动画和设备恢复也不能再绑定 HWND visual。
+        ' 隐藏的 DX12 背景来源仍需离屏录制，供可见控件采样。
+        If RenderBackendStartup.IsDesignerPreview AndAlso 控件.Visible Then
+            If Not prepareOnly Then 控件.Invalidate()
             Return
         End If
         RenderBackendStartup.TrackThread()
