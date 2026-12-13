@@ -453,6 +453,13 @@ internal static class FrameRecoveryTests
         Draw(new RectangleF(0, 0, 24, 24));
         using var resized = cache.Acquire(key);
         Require(resized?.NativePointer == first!.NativePointer, "Icon scaling must reuse the same source texture.");
+        D3D12StartupDispatch.ReleaseOptionalCaches();
+        Require(HasFrame(surface, backend), "Optional cache cleanup must preserve the current presentation target.");
+        using var released = cache.Acquire(key);
+        Require(released is null, "ReleaseOptionalCaches must clear the reusable DX12 texture cache.");
+        Draw(new RectangleF(0, 0, 16, 16));
+        using var republished = cache.Acquire(key);
+        Require(republished is not null, "A cleared DX12 texture cache must republish on the next frame.");
     }
 
     private static void VerifyGlyphBudgetReuse(Surface surface)

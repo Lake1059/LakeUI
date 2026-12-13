@@ -81,6 +81,7 @@ Partial Public Class MarkdownViewerCore
                 If drawY + vl.Height < clipTop Then Continue For
                 If drawY > clipBottom Then Exit For
                 Dim block = _document.Blocks(vl.BlockIndex)
+                If Not context.IntersectsDirty(New RectangleF(clipLeft, drawY, clipW, vl.Height)) Then Continue For
                 If Not block.IsMermaidSequenceDiagram OrElse lastMermaidBlockIndex <> vl.BlockIndex Then
                     DrawBlockDecoration_DX12(context, block, vl, vli, CInt(clipLeft), drawY, clipW, s)
                     If block.IsMermaidSequenceDiagram Then lastMermaidBlockIndex = vl.BlockIndex

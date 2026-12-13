@@ -119,6 +119,7 @@ Public Class ModernTextBox
     Private ReadOnly _richRowOrder As New Queue(Of (Integer, Integer, Integer))()
     Private ReadOnly _textFormats As New D3D_D2DInterop.TextFormatCache()
     Private _scrollAnimationRunning As Boolean = False
+    Private _scrollVelocity As Double = 0.0R
     Private _scrollAnimationLastTicks As Long = 0
     Private _scrollAnimationLastPaintOffset As Single = Single.NaN
     Private _scrollAnimationFrameNeedsInvalidate As Boolean = True
@@ -2547,6 +2548,7 @@ Public Class ModernTextBox
         animate = animate AndAlso _allowSmoothScroll
         If animate Then
             Dim nextTarget = ClampScrollTargetOffset(value)
+            If _scrollAnimationRunning Then AdvanceScrollSpringForRetarget(Stopwatch.GetTimestamp())
             If _scrollAnimationRunning AndAlso scrollPreparationLifetime IsNot Nothing AndAlso
                Math.Sign(nextTarget - _scrollPixelOffset) <> Math.Sign(_scrollTargetPixelOffset - _scrollPixelOffset) Then
                 ClearScrollPreparation()
@@ -2563,6 +2565,9 @@ Public Class ModernTextBox
                         Return
                     End If
                     _scrollAnimationRunning = True
+                    D3D_SmoothScrollAnimator.SetInitialVelocity(_scrollVelocity, _scrollPixelOffset,
+                                                                ClampScrollOffset(_scrollTargetPixelOffset),
+                                                                _scrollAnimationHelper.Duration)
                     _scrollAnimationLastPaintOffset = _scrollPixelOffset
                     Dim traceOnset = D3D_FrameTimeline.Log.IsEnabled()
                     Dim traceHandle = If(traceOnset, Handle.ToInt64(), 0L)
@@ -2609,6 +2614,7 @@ Public Class ModernTextBox
         End If
         _scrollFrameClock.Reset()
         _scrollAnimationLastTicks = 0
+        _scrollVelocity = 0.0R
         _scrollAnimationLastPaintOffset = Single.NaN
     End Sub
     Private Sub SyncScrollLineOffset()
@@ -2651,6 +2657,30 @@ Public Class ModernTextBox
         If _scrollAnimationFrameNeedsInvalidate Then RequestInputFrame(滚动动画失效区域())
     End Sub
 
+    Private Sub AdvanceScrollSpringForRetarget(nowTicks As Long)
+        Dim elapsed = nowTicks - _scrollAnimationLastTicks
+        If elapsed <= 0 Then Return
+        Dim stepTicks = _scrollFrameClock.ScrollStepTicks(elapsed, _scrollAnimationHelper.FPS)
+        Dim maxOffset = MaxScrollPixelOffset()
+        Dim target = _scrollTargetPixelOffset
+        Dim speedMultiplier As Double = 1.0R
+        If target < 0 Then
+            target = 0
+            speedMultiplier = ScrollReboundCoefficient() / Math.Max(1.0F, ScrollSmoothCoefficient())
+        ElseIf target > maxOffset Then
+            target = maxOffset
+            speedMultiplier = ScrollReboundCoefficient() / Math.Max(1.0F, ScrollSmoothCoefficient())
+        End If
+        Dim position As Double = _scrollPixelOffset
+        Dim settled = D3D_SmoothScrollAnimator.IntegrateSpringPosition(
+            position, _scrollVelocity, target, stepTicks / CDbl(Stopwatch.Frequency),
+            _scrollAnimationHelper.Duration, speedMultiplier)
+        _scrollPixelOffset = CSng(Math.Max(0.0R, Math.Min(maxOffset, If(settled, target, position))))
+        If settled Then _scrollVelocity = 0.0R
+        _scrollAnimationLastTicks = nowTicks
+        SyncScrollLineOffset()
+    End Sub
+
     Private Sub AdvanceScrollAnimation(nowTicks As Long, dt As Single)
         If dt < 0.001F Then dt = 0.001F
         _scrollAnimationLastTicks = nowTicks
@@ -2665,9 +2695,14 @@ Public Class ModernTextBox
             coef = ScrollReboundCoefficient()
         End If
 
-        Dim stopAfterThisTick As Boolean
-        _scrollPixelOffset = IntegrateScrollOffset(_scrollPixelOffset, _scrollTargetPixelOffset, coef, dt, stopAfterThisTick)
-        _scrollPixelOffset = Math.Max(0.0F, Math.Min(maxOffset, _scrollPixelOffset))
+        Dim position As Double = _scrollPixelOffset
+        Dim speedMultiplier As Double = coef / Math.Max(1.0F, ScrollSmoothCoefficient())
+        Dim settled = D3D_SmoothScrollAnimator.IntegrateSpringPosition(
+            position, _scrollVelocity, _scrollTargetPixelOffset, dt, _scrollAnimationHelper.Duration,
+            speedMultiplier)
+        Dim stopAfterThisTick As Boolean = settled
+        If settled Then _scrollVelocity = 0.0R
+        _scrollPixelOffset = CSng(Math.Max(0.0R, Math.Min(maxOffset, position)))
         SyncScrollLineOffset()
         _scrollAnimationFrameNeedsInvalidate = 应重绘滚动动画帧(stopAfterThisTick)
         If D3D_FrameTimeline.Log.IsEnabled() AndAlso IsHandleCreated Then

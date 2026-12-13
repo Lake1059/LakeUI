@@ -24,6 +24,7 @@ Friend NotInheritable Class D3D12_DeviceManager
     Private _activeAllocator As CommandAllocatorSlot
     Private _factory As IDXGIFactory4
     Private _adapter As IDXGIAdapter1
+    Private _memoryBudgetAdapter As IDXGIAdapter3
     Private _device As ID3D12Device
     Private _directQueue As ID3D12CommandQueue
     Private _fence As ID3D12Fence
@@ -45,6 +46,17 @@ Friend NotInheritable Class D3D12_DeviceManager
 
     Friend Function GetAllocationBytes(resource As ID3D12Resource) As Long
         Return CLng(Device.GetResourceAllocationInfo(0UI, resource.Description).SizeInBytes)
+    End Function
+
+    Friend Function TryGetVideoMemoryInfo(segment As MemorySegmentGroup, ByRef info As QueryVideoMemoryInfo) As Boolean
+        info = Nothing
+        If _memoryBudgetAdapter Is Nothing Then Return False
+        Try
+            info = _memoryBudgetAdapter.QueryVideoMemoryInfo(0UI, segment)
+            Return True
+        Catch
+            Return False
+        End Try
     End Function
 
     Friend ReadOnly Property DeviceGeneration As Integer
@@ -97,6 +109,11 @@ Friend NotInheritable Class D3D12_DeviceManager
                 Else
                     _factory.EnumAdapters1(0, _adapter).CheckError()
                 End If
+                Try
+                    _memoryBudgetAdapter = _adapter.QueryInterface(Of IDXGIAdapter3)()
+                Catch
+                    _memoryBudgetAdapter = Nothing
+                End Try
 
                 _device = D3D12.D3D12CreateDevice(Of ID3D12Device)(_adapter, Vortice.Direct3D.FeatureLevel.Level_11_0)
                 Dim queueDescription As New CommandQueueDescription(CommandListType.Direct)
@@ -524,6 +541,8 @@ Friend NotInheritable Class D3D12_DeviceManager
         _directQueue = Nothing
         _device?.Dispose()
         _device = Nothing
+        _memoryBudgetAdapter?.Dispose()
+        _memoryBudgetAdapter = Nothing
         _adapter?.Dispose()
         _adapter = Nothing
         _factory?.Dispose()

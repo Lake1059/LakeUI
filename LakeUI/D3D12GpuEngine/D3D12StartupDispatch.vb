@@ -594,6 +594,12 @@ Friend Module D3D12StartupDispatch
         End If
     End Sub
 
+    Friend Sub ReleaseOptionalCaches()
+        If group Is Nothing OrElse ownerThread <> Environment.CurrentManagedThreadId OrElse
+           D3D_V5Presentation.IsRendering OrElse D3D_RenderUpdate.IsActive OrElse RenderBackendSwitching.InTransition Then Return
+        D3D_GpuCache.ReleaseOptionalCaches()
+    End Sub
+
     Friend Sub ReleaseHiddenSubtreeResources(root As Control, keepPage As Boolean)
         If root Is Nothing OrElse group Is Nothing OrElse D3D_V5Presentation.IsRendering Then Return
         Dim retirements As New List(Of Action)()

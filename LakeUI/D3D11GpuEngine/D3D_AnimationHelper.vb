@@ -824,8 +824,10 @@ Friend NotInheritable Class D3D_SmoothScrollAnimator
     Private ReadOnly _frames As D3D_AnimationHelper
     Private ReadOnly _clock As New D3D_CompositionFrameClock()
     Private _startedAt As Long
-    Private _from As Single
-    Private _to As Single
+    Private _lastTick As Long
+    Private _position As Double
+    Private _velocity As Double
+    Private _to As Double
     Private _durationMs As Integer = 260
     Private _apply As Action(Of Integer)
     Private _disposed As Boolean
@@ -867,29 +869,80 @@ Friend NotInheritable Class D3D_SmoothScrollAnimator
         End Get
     End Property
 
+    Friend Shared Sub SetInitialVelocity(ByRef velocity As Double, currentPosition As Double, targetPosition As Double, durationMs As Integer)
+        velocity = (targetPosition - currentPosition) * 3000.0 / Math.Max(1, durationMs)
+    End Sub
+
+    Friend Shared Function IntegrateSpringPosition(ByRef position As Double, ByRef velocity As Double,
+                                                   target As Double, elapsedSeconds As Double,
+                                                   durationMs As Integer,
+                                                   Optional speedMultiplier As Double = 1.0,
+                                                   Optional positionThreshold As Double = 0.5) As Boolean
+        If elapsedSeconds <= 0 Then Return Math.Abs(target - position) <= positionThreshold AndAlso Math.Abs(velocity) <= 8.0
+
+        ' Exact critically damped integration preserves velocity when input retargets the scroll.
+        Dim omega = 4.2 / Math.Max(0.001, durationMs / 1000.0) * Math.Max(0.1, speedMultiplier)
+        Dim errorPosition = position - target
+        Dim c = velocity + omega * errorPosition
+        Dim decay = Math.Exp(-omega * elapsedSeconds)
+        position = target + (errorPosition + c * elapsedSeconds) * decay
+        velocity = (velocity - omega * c * elapsedSeconds) * decay
+        Return Math.Abs(target - position) <= positionThreshold AndAlso Math.Abs(velocity) <= 8.0
+    End Function
+
     Public Sub Start(currentValue As Integer, targetValue As Integer, applyValue As Action(Of Integer))
         If _disposed Then Return
-        If _durationMs <= 0 OrElse currentValue = targetValue Then
+        If _durationMs <= 0 Then
             StopAnimation()
             applyValue(targetValue)
             Return
         End If
+
+        Dim now = Stopwatch.GetTimestamp()
         Dim wasRunning = IsRunning
-        _apply = applyValue
-        _from = currentValue
+        If wasRunning Then
+            AdvancePosition(now)
+        Else
+            If currentValue = targetValue Then
+                applyValue(targetValue)
+                Return
+            End If
+            _position = currentValue
+            ' Match the existing ease-out's initial speed while retaining it across retargets.
+            SetInitialVelocity(_velocity, currentValue, targetValue, _durationMs)
+            _startedAt = now
+            _lastTick = now
+        End If
+
         _to = targetValue
-        _startedAt = Stopwatch.GetTimestamp()
+        _apply = applyValue
         If Not wasRunning Then
-            _frames.SetFrameLoopNotBefore(_clock.NextDeadline(_owner, _startedAt, FPS))
+            _frames.SetFrameLoopNotBefore(_clock.NextDeadline(_owner, now, FPS))
             _frames.StartFrameLoop(AddressOf Tick)
         End If
     End Sub
 
     Public Sub StopAnimation()
         _startedAt = 0
+        _lastTick = 0
+        _velocity = 0
         _apply = Nothing
         _frames.StopFrameLoop()
         _clock.Reset()
+    End Sub
+
+    Private Sub AdvancePosition(now As Long)
+        If _lastTick = 0 Then
+            _lastTick = now
+            Return
+        End If
+        Dim elapsedSeconds = Math.Max(0.0, (now - _lastTick) / CDbl(Stopwatch.Frequency))
+        _lastTick = now
+        If elapsedSeconds <= 0 Then Return
+
+        ' Exact critically damped spring integration for a stationary target.
+        ' Re-targeting therefore changes the goal without resetting position or velocity.
+        IntegrateSpringPosition(_position, _velocity, _to, elapsedSeconds, _durationMs)
     End Sub
 
     Private Sub Tick(sender As Object, e As EventArgs)
@@ -897,19 +950,20 @@ Friend NotInheritable Class D3D_SmoothScrollAnimator
             StopAnimation()
             Return
         End If
+
         Dim now = Stopwatch.GetTimestamp()
-        Dim elapsedMs As Double = (now - _startedAt) * 1000.0 / Stopwatch.Frequency
-        Dim t As Single = CSng(Math.Min(1.0, elapsedMs / Math.Max(1, _durationMs)))
-        Dim eased As Single = 1.0F - CSng(Math.Pow(1.0F - t, 3.0))
-        Dim value As Integer = CInt(Math.Round(_from + (_to - _from) * eased))
+        AdvancePosition(now)
+        Dim value = CInt(Math.Round(_position))
         Dim callback = _apply
-        If t >= 1.0F Then
+        If Math.Abs(_to - _position) <= 0.5 AndAlso Math.Abs(_velocity) <= 8.0 Then
+            Dim finalValue = TargetValue
             StopAnimation()
-            callback(TargetValue)
-        Else
-            _frames.SetFrameLoopNotBefore(_clock.NextDeadline(_owner, now, FPS))
-            callback(value)
+            callback(finalValue)
+            Return
         End If
+
+        _frames.SetFrameLoopNotBefore(_clock.NextDeadline(_owner, now, FPS))
+        callback(value)
     End Sub
 
     Public Sub Dispose() Implements IDisposable.Dispose

@@ -34,6 +34,7 @@ Public NotInheritable Class D3D_DeviceManager
     Private _dwriteFactory As IDWriteFactory
     Private _d3dDevice As ID3D11Device
     Private _dxgiDevice As IDXGIDevice
+    Private _memoryBudgetAdapter As IDXGIAdapter3
     Private _d2dDevice As ID2D1Device
     Private _dxgiFactory As IDXGIFactory2
     Private _deviceGeneration As Integer
@@ -212,6 +213,13 @@ Public NotInheritable Class D3D_DeviceManager
 
             _d3dDevice = D3D11.D3D11CreateDevice(Vortice.Direct3D.DriverType.Hardware, flags, levels)
             _dxgiDevice = _d3dDevice.QueryInterface(Of IDXGIDevice)()
+            Try
+                Using adapter = _dxgiDevice.GetAdapter()
+                    _memoryBudgetAdapter = adapter.QueryInterface(Of IDXGIAdapter3)()
+                End Using
+            Catch
+                _memoryBudgetAdapter = Nothing
+            End Try
             _d2dDevice = _d2dFactory.CreateDevice(_dxgiDevice)
             _deviceGeneration = RenderBackendStartup.NextGeneration()
         Catch ex As Exception
@@ -220,6 +228,17 @@ Public NotInheritable Class D3D_DeviceManager
             Throw
         End Try
     End Sub
+
+    Friend Function TryGetVideoMemoryInfo(segment As MemorySegmentGroup, ByRef info As QueryVideoMemoryInfo) As Boolean
+        info = Nothing
+        If _memoryBudgetAdapter Is Nothing Then Return False
+        Try
+            info = _memoryBudgetAdapter.QueryVideoMemoryInfo(0UI, segment)
+            Return True
+        Catch
+            Return False
+        End Try
+    End Function
 
     Friend Sub DrainForSwitch()
         If _d3dDevice IsNot Nothing Then WaitForQueue(_d3dDevice)
@@ -244,6 +263,8 @@ Public NotInheritable Class D3D_DeviceManager
     Private Sub ReleaseAllNoLock()
         SafeDispose(_compositionDevice)
         _compositionDevice = Nothing
+        SafeDispose(_memoryBudgetAdapter)
+        _memoryBudgetAdapter = Nothing
         SafeDispose(_d2dDevice)
         SafeDispose(_dxgiDevice)
         If _d3dDevice IsNot Nothing Then

@@ -2,7 +2,7 @@ Imports Vortice.Direct3D12
 
 ''' <summary>Device-wide, reusable DX12 textures under the same global LRU budget as DX11.</summary>
 Friend NotInheritable Class D3D12_TextureCache
-    Implements D3D_IRenderCacheOwner
+    Implements D3D_IRenderCacheOwner, D3D_IOptionalRenderCacheOwner
 
     Private NotInheritable Class Entry
         Public Key As Object
@@ -17,6 +17,10 @@ Friend NotInheritable Class D3D12_TextureCache
     Private ReadOnly variants As New Dictionary(Of Object, LinkedListNode(Of Entry))()
     Private ReadOnly byAge As New LinkedList(Of Entry)()
     Private cacheSize As Long
+
+    Friend Shared Function CanCacheVariant(textureBytes As Long, budgetBytes As Long) As Boolean
+        Return textureBytes > 0 AndAlso textureBytes <= Math.Max(0L, budgetBytes)
+    End Function
 
     Friend Enum TextureKind
         Image
@@ -46,9 +50,9 @@ Friend NotInheritable Class D3D12_TextureCache
         SyncLock gate
             If entries.ContainsKey(key) Then Return
             Dim bytes = CLng(device.GetResourceAllocationInfo(0UI, texture.Description).SizeInBytes)
+            If Not CanCacheVariant(bytes, D3D_GpuMemoryBudget.EffectiveCacheBudgetBytes()) Then Return
             Dim previous As LinkedListNode(Of Entry) = Nothing
             If family IsNot Nothing AndAlso variants.TryGetValue(family, previous) Then Remove(previous)
-            If bytes <= 0 OrElse bytes > GlobalOptions.GpuCacheBudgetBytes Then Return
             Dim reference = texture.QueryInterface(Of ID3D12Resource)()
             Dim entry As New Entry With {.Key = key, .Family = family, .Texture = reference, .Bytes = bytes, .LastUse = D3D_GpuCache.NextTick()}
             Dim node = byAge.AddLast(entry)
@@ -90,6 +94,10 @@ Friend NotInheritable Class D3D12_TextureCache
             Return True
         End SyncLock
     End Function
+
+    Friend Sub ReleaseOptionalCaches() Implements D3D_IOptionalRenderCacheOwner.ReleaseOptionalCaches
+        ReleaseAll()
+    End Sub
 
     Friend Sub ReleaseAll() Implements D3D_IRenderCacheOwner.ReleaseAll
         SyncLock gate

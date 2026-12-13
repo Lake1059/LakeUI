@@ -1869,6 +1869,7 @@ Public Class ModernComboBox
         Private _scrollTarget As Single
         Private _scrollAnimationRunning As Boolean
         Private _scrollAnimationLastTicks As Long
+        Private _scrollVelocity As Double
         Private ReadOnly _scrollAnimationHelper As New D3D_AnimationHelper(Me) With {.Duration = 300, .FPS = 0, .FrameLoopUsesExternalDeadline = True, .FrameLoopRequestsInvalidate = False}
         Private ReadOnly _scrollFrameClock As New D3D_CompositionFrameClock()
         Private _thumbTargetOffset As Integer
@@ -2404,6 +2405,7 @@ Public Class ModernComboBox
             _scrollAnimationHelper.StopFrameLoop()
             _scrollFrameClock.Reset()
             _scrollAnimationLastTicks = 0
+            _scrollVelocity = 0.0R
         End Sub
 
         Private Sub 设置即时滚动偏移(value As Integer)
@@ -2421,10 +2423,15 @@ Public Class ModernComboBox
                 设置即时滚动偏移(CInt(Math.Round(value)))
                 Return
             End If
-            If Not _scrollAnimationRunning Then _scrollPosition = CSng(_scrollOffset)
+            Dim now = Stopwatch.GetTimestamp()
+            If _scrollAnimationRunning Then AdvanceSmoothScrollForRetarget(now)
+            If Not _scrollAnimationRunning Then
+                _scrollPosition = CSng(_scrollOffset)
+                D3D_SmoothScrollAnimator.SetInitialVelocity(_scrollVelocity, _scrollPosition, value,
+                                                            _scrollAnimationHelper.Duration)
+            End If
             _scrollTarget = value
             _scrollAnimationRunning = True
-            Dim now = Stopwatch.GetTimestamp()
             _scrollAnimationLastTicks = now
             Dim due = _scrollFrameClock.NextDeadline(Me, now, _scrollAnimationHelper.FPS)
             平滑滚动步进(now, _scrollFrameClock.StartupLeadSeconds())
@@ -2432,6 +2439,20 @@ Public Class ModernComboBox
                 _scrollAnimationHelper.SetFrameLoopNotBefore(due)
                 _scrollAnimationHelper.StartFrameLoop(AddressOf 平滑滚动帧)
             End If
+        End Sub
+
+        Private Sub AdvanceSmoothScrollForRetarget(now As Long)
+            Dim elapsed = now - _scrollAnimationLastTicks
+            If elapsed <= 0 Then Return
+            Dim stepTicks = _scrollFrameClock.ScrollStepTicks(elapsed, _scrollAnimationHelper.FPS)
+            Dim position As Double = _scrollPosition
+            Dim settled = D3D_SmoothScrollAnimator.IntegrateSpringPosition(
+                position, _scrollVelocity, _scrollTarget, stepTicks / CDbl(Stopwatch.Frequency),
+                _scrollAnimationHelper.Duration, positionThreshold:=0.01)
+            _scrollPosition = CSng(If(settled, _scrollTarget, position))
+            _scrollOffset = CInt(Math.Floor(_scrollPosition))
+            _scrollAnimationLastTicks = now
+            If settled Then 停止平滑滚动()
         End Sub
 
         Private Sub 平滑滚动帧(sender As Object, e As EventArgs)
@@ -2448,14 +2469,16 @@ Public Class ModernComboBox
             If Not _scrollAnimationRunning Then Return
             If dt < 0.001F Then dt = 0.001F
             _scrollAnimationLastTicks = now
-            Dim coefficient As Double = Math.Max(1.0R, 4200.0R / Math.Max(1, _scrollAnimationHelper.Duration))
-            Dim remaining = (_scrollTarget - _scrollPosition) * CSng(Math.Exp(-coefficient * dt))
-            If Math.Abs(remaining) <= 0.01F Then
+            Dim position As Double = _scrollPosition
+            Dim settled = D3D_SmoothScrollAnimator.IntegrateSpringPosition(
+                position, _scrollVelocity, _scrollTarget, dt, _scrollAnimationHelper.Duration,
+                positionThreshold:=0.01)
+            If settled Then
                 _scrollPosition = _scrollTarget
                 _scrollOffset = CInt(Math.Floor(_scrollPosition))
                 停止平滑滚动()
             Else
-                _scrollPosition = _scrollTarget - remaining
+                _scrollPosition = CSng(position)
                 _scrollOffset = CInt(Math.Floor(_scrollPosition))
             End If
             Dim pointer = PointToClient(Control.MousePosition)

@@ -923,6 +923,7 @@ Public Class UltraDetailListView
         _scrollAnimationHelper.StopFrameLoop()
         _scrollFrameClock.Reset()
         _scrollAnimationLastTicks = 0
+        _scrollAnimationVelocity = 0.0R
     End Sub
 
     Private Sub 设置即时滚动偏移(value As Integer)
@@ -950,11 +951,16 @@ Public Class UltraDetailListView
             设置即时滚动偏移(CInt(Math.Round(rowOffset)))
             Return
         End If
-        If Not _scrollAnimationRunning Then _scrollAnimationPosition = 当前视觉滚动位置()
+        Dim now = Stopwatch.GetTimestamp()
+        If _scrollAnimationRunning Then AdvanceSmoothScrollForRetarget(now)
+        If Not _scrollAnimationRunning Then
+            _scrollAnimationPosition = 当前视觉滚动位置()
+            D3D_SmoothScrollAnimator.SetInitialVelocity(_scrollAnimationVelocity, _scrollAnimationPosition, target,
+                                                        _scrollAnimationHelper.Duration)
+        End If
         _smoothScrollTargetRow = rowOffset
         _scrollOffset = CInt(Math.Round(rowOffset))
         _scrollAnimationTarget = target
-        Dim now = Stopwatch.GetTimestamp()
         If Not _scrollAnimationRunning Then
             _scrollAnimationRunning = True
             _scrollAnimationLastTicks = now
@@ -966,6 +972,23 @@ Public Class UltraDetailListView
             End If
         ElseIf _scrollAnimationHelper.FPS = 0 OrElse _scrollAnimationHelper.FPS >= 60 Then
             _scrollAnimationHelper.SetFrameLoopNotBefore(_scrollFrameClock.BringForwardForInput(now, _scrollAnimationLastTicks))
+        End If
+    End Sub
+
+    Private Sub AdvanceSmoothScrollForRetarget(now As Long)
+        Dim elapsed = now - _scrollAnimationLastTicks
+        If elapsed <= 0 Then Return
+        Dim stepTicks = _scrollFrameClock.ScrollStepTicks(elapsed, _scrollAnimationHelper.FPS)
+        Dim position As Double = _scrollAnimationPosition
+        Dim settled = D3D_SmoothScrollAnimator.IntegrateSpringPosition(
+            position, _scrollAnimationVelocity, _scrollAnimationTarget,
+            stepTicks / CDbl(Stopwatch.Frequency), _scrollAnimationHelper.Duration)
+        _scrollAnimationLastTicks = now
+        If settled Then
+            _scrollAnimationPosition = _scrollAnimationTarget
+            停止平滑滚动动画()
+        Else
+            _scrollAnimationPosition = CSng(position)
         End If
     End Sub
 
@@ -984,13 +1007,14 @@ Public Class UltraDetailListView
         If Not _scrollAnimationRunning Then Return
         If dt < 0.001F Then dt = 0.001F
         _scrollAnimationLastTicks = now
-        Dim coefficient As Double = Math.Max(1.0R, 4200.0R / Math.Max(1, _scrollAnimationHelper.Duration))
-        Dim remaining = (_scrollAnimationTarget - _scrollAnimationPosition) * CSng(Math.Exp(-coefficient * dt))
-        If Math.Abs(remaining) <= 0.5F Then
+        Dim position As Double = _scrollAnimationPosition
+        Dim settled = D3D_SmoothScrollAnimator.IntegrateSpringPosition(
+            position, _scrollAnimationVelocity, _scrollAnimationTarget, dt, _scrollAnimationHelper.Duration)
+        If settled Then
             _scrollAnimationPosition = _scrollAnimationTarget
             停止平滑滚动动画()
         Else
-            _scrollAnimationPosition = _scrollAnimationTarget - remaining
+            _scrollAnimationPosition = CSng(position)
         End If
         If _isDragSelecting Then 更新拖选坐标并应用选择(_dragCurrent)
         更新悬停(命中测试行(PointToClient(Control.MousePosition)))
@@ -2549,6 +2573,7 @@ Public Class UltraDetailListView
     Private _scrollAnimationRunning As Boolean
     Private _scrollAnimationPosition As Single
     Private _scrollAnimationTarget As Single
+    Private _scrollAnimationVelocity As Double
     Private _smoothScrollTargetRow As Single
     Private _scrollAnimationLastTicks As Long
     Private ReadOnly _scrollBar As New D3D_ScrollBarRenderer()

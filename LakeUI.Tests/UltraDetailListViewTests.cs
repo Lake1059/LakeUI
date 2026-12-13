@@ -45,7 +45,8 @@ internal static class UltraDetailListViewTests
                 _ => "CheckBox" + (name.StartsWith("Box") ? name[3..] : name) };
             var actual = TypeDescriptor.GetProperties(list)[renamed]!; var original = TypeDescriptor.GetProperties(check)[name]!;
             Assert(actual.PropertyType == original.PropertyType && Equals(actual.GetValue(list), original.GetValue(check)), $"ModernCheckBox default differs: {name}");
-            Assert(actual.IsBrowsable && actual.Category == "LakeUI - CheckBox", $"Designer property differs: {renamed}");
+            var expectedCategory = name == nameof(ModernCheckBox.ClickAnywhere) ? "交互" : original.Category;
+            Assert(actual.IsBrowsable && actual.Category == expectedCategory, $"Designer property differs: {renamed} ({actual.Category}, expected {expectedCategory})");
         }
         Assert(!list.CheckBoxVisible, "Checkbox mode must be opt-in.");
         foreach (var model in new object[] { new UltraDetailListView.ListItem(), new UltraDetailListView.ListGroup() })

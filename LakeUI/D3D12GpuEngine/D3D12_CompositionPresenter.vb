@@ -5,7 +5,7 @@ Imports Vortice.Mathematics
 
 ''' <summary>Retains a DX12 control surface for a slot in its host window atlas.</summary>
 Friend NotInheritable Class D3D12_CompositionPresenter
-    Implements IDisposable, D3D_IRenderCacheOwner, D3D_IRenderCachePriority
+    Implements IDisposable, D3D_IRenderCacheOwner, D3D_IRenderCachePriority, D3D_IOptionalRenderCacheOwner
 
     Private NotInheritable Class BackBufferFrame
         Implements D3D12_DeviceManager.IFenceUpload
@@ -1350,6 +1350,16 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         _deviceManager.RetireSubmittedResources(TakeGlyphResources())
         Return True
     End Function
+
+    Friend Sub ReleaseOptionalCaches() Implements D3D_IOptionalRenderCacheOwner.ReleaseOptionalCaches
+        If Not CanTrim() Then Return
+        If CanEvictParked() Then
+            D3D12StartupDispatch.SuspendPresentation(_owner)
+            Return
+        End If
+        If glyphs.Count = 0 AndAlso glyphPages.Count = 0 Then Return
+        _deviceManager.RetireSubmittedResources(TakeGlyphResources())
+    End Sub
 
     Private Sub ReleaseAllBudgeted() Implements D3D_IRenderCacheOwner.ReleaseAll
         If CanTrim() Then D3D12StartupDispatch.SuspendPresentation(_owner)

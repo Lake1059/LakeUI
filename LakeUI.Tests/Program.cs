@@ -52,6 +52,7 @@ internal static partial class Program
     {
         WindowInitializationTests.RunBackdropBeforeBackendSelection();
         GlobalOptions.SetRenderBackendAsync(RenderBackend.Direct3D11).GetAwaiter().GetResult();
+        GpuCacheBudgetTests.Run();
         UltraDetailListViewTests.Run();
         CheckModernPanelTransparentMode();
         CheckDependencyDirtyMapping();

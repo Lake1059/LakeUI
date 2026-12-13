@@ -7,15 +7,16 @@ dotnet build LakeUI.Tests -c Release
 dotnet run --project LakeUI.Tests -c Release --no-build
 ```
 
-无参数执行基础回归：控件布局和输入、GPU 局部呈现与背景依赖、缓存及资源生命周期、跨 STA 刷新队列。其余按功能分组，完整参数见 `--help`：
+无参数执行基础回归：控件布局和输入、GPU 局部呈现与背景依赖、GPU 缓存预算与资源生命周期、跨 STA 刷新队列。其余按功能分组，完整参数见 `--help`：
 
 | 参数 | 覆盖 |
 | --- | --- |
 | `--designer-preview default\|DX11\|DX12\|runtime` | 设计器后端选择和首帧 |
 | `--first-display DX11\|DX12\|DX12-layer\|native\|fallback` | 首帧解除隐藏、后端切换与回退 |
 | `--tab-backdrop DX11\|DX12` | 标签页缓存、跨窗背景和脏区 |
-| `--frame-recovery DX11\|DX12` | 批次合并、句柄重建、GPU 帧恢复；DX12 同时验证移动文本缓存和串行／并行 Atlas 像素一致性 |
+| `--frame-recovery DX11\|DX12` | 批次合并、句柄重建、GPU 帧恢复；DX12 同时验证可选缓存释放及重建、移动文本缓存和串行／并行 Atlas 像素一致性 |
 | `--scroll-chrome DX11\|DX12` | 窗口边框、折行与预取、滚动输入、局部重绘、呈现背压；DX12 含小数滚动装饰和选区 |
+| `--textbox-prefix DX11\|DX12` | 单独验证文本框前缀布局、输入与绘制 |
 | `--render-workers DX11\|DX12` | 后台预算、撤销与过期结果、列表及控件准备、阴影；Markdown 在 DX11 组，图表在 DX12 组 |
 | `--scroll-fractional-selection` | 单独回读 DX12 多行选区：位移、总覆盖、共享像素行与一行脏区 |
 

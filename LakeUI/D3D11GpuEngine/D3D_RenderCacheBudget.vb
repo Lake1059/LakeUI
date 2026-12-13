@@ -17,6 +17,10 @@ Friend Interface D3D_IRenderCachePriority
     ReadOnly Property EvictionPriority As Integer
 End Interface
 
+Friend Interface D3D_IOptionalRenderCacheOwner
+    Sub ReleaseOptionalCaches()
+End Interface
+
 Friend NotInheritable Class D3D_RenderCacheBudgetCoordinator
     Private ReadOnly _lock As New Object()
     Private ReadOnly _trimLock As New Object()
@@ -116,6 +120,16 @@ Friend NotInheritable Class D3D_RenderCacheBudgetCoordinator
         End SyncLock
     End Sub
 
+    Friend Sub ReleaseOptionalCaches()
+        SyncLock _trimLock
+            For Each owner In SnapshotOwners()
+                Dim optionalOwner = TryCast(owner, D3D_IOptionalRenderCacheOwner)
+                If optionalOwner Is Nothing Then Continue For
+                Try : optionalOwner.ReleaseOptionalCaches() : Catch : End Try
+            Next
+        End SyncLock
+    End Sub
+
     Friend Sub ReleaseAll()
         SyncLock _trimLock
             Dim owners As List(Of D3D_IRenderCacheOwner) = SnapshotOwners()
@@ -154,6 +168,18 @@ Friend NotInheritable Class D3D_RenderCacheBudgetCoordinator
         Return total
     End Function
 
+    Friend Function NonEvictableCacheBytes() As Long
+        Dim total As Long
+        For Each owner In SnapshotOwners()
+            Try
+                Dim bytes = Math.Max(0L, owner.CacheBytes)
+                If bytes > 0 AndAlso owner.OldestUseTick = Long.MaxValue Then total = SaturatingAdd(total, bytes)
+            Catch
+            End Try
+        Next
+        Return total
+    End Function
+
     Private Shared Function SaturatingAdd(current As Long, value As Long) As Long
         If value <= 0 Then Return current
         If current >= Long.MaxValue - value Then Return Long.MaxValue
@@ -186,7 +212,7 @@ Friend Module D3D_GpuCache
     Friend Sub TrimToBudget(Optional protectedOwner As D3D_IRenderCacheOwner = Nothing,
                              Optional immediate As Boolean = False)
         If Not immediate AndAlso Not D3D_CacheThrottle.ShouldRun(_lastBudgetTrimMilliseconds, BudgetTrimIntervalMilliseconds) Then Return
-        _coordinator.TrimToBudget(GlobalOptions.GpuCacheBudgetBytes,
+        _coordinator.TrimToBudget(D3D_GpuMemoryBudget.EffectiveTotalCacheBudgetBytes(),
                                   protectedOwner,
                                   AddressOf D3D_RenderDiagnostics.CacheEviction)
     End Sub
@@ -194,6 +220,14 @@ Friend Module D3D_GpuCache
     Friend Function TotalCacheBytes() As Long
         Return _coordinator.TotalCacheBytes()
     End Function
+
+    Friend Function NonEvictableCacheBytes() As Long
+        Return _coordinator.NonEvictableCacheBytes()
+    End Function
+
+    Friend Sub ReleaseOptionalCaches()
+        _coordinator.ReleaseOptionalCaches()
+    End Sub
 
     Friend Sub ReleaseAll()
         _coordinator.ReleaseAll()
@@ -239,5 +273,68 @@ Friend Module D3D_CacheThrottle
         Dim 上次时刻 = Threading.Interlocked.Read(lastTick)
         If 当前时刻 - 上次时刻 < intervalMilliseconds Then Return False
         Return Threading.Interlocked.CompareExchange(lastTick, 当前时刻, 上次时刻) = 上次时刻
+    End Function
+End Module
+
+
+Friend Module D3D_GpuMemoryBudget
+    Private Const MinimumHeadroomBytes As Long = 16L * 1024L * 1024L
+    Private Const MaximumHeadroomBytes As Long = 256L * 1024L * 1024L
+
+    Friend Function EffectiveCacheBudgetBytes() As Long
+        Return CalculatePressureLimitedBudget(TryGetUsageInfo())
+    End Function
+
+    Friend Function EffectiveTotalCacheBudgetBytes() As Long
+        Return CalculateEffectiveTotalBudget(EffectiveCacheBudgetBytes(), D3D_GpuCache.NonEvictableCacheBytes())
+    End Function
+
+    Friend Function CalculateEffectiveTotalBudget(pressureLimitedBudget As Long, nonEvictableBytes As Long) As Long
+        Return Math.Max(Math.Max(0L, pressureLimitedBudget), Math.Max(0L, nonEvictableBytes))
+    End Function
+
+    Private Function TryGetUsageInfo() As (HasInfo As Boolean, Budget As Long, Usage As Long, Headroom As Long)
+        Dim localInfo As Vortice.DXGI.QueryVideoMemoryInfo
+        Dim hasBudget As Boolean
+        Try
+            If GlobalOptions.ActiveBackend = RenderBackend.Direct3D12 Then
+                Dim manager = D3D12StartupDispatch.CurrentGroup
+                hasBudget = manager IsNot Nothing AndAlso manager.TryGetVideoMemoryInfo(Vortice.DXGI.MemorySegmentGroup.Local, localInfo)
+            Else
+                hasBudget = D3D_RenderCore.DeviceManager.TryGetVideoMemoryInfo(Vortice.DXGI.MemorySegmentGroup.Local, localInfo)
+            End If
+        Catch
+            hasBudget = False
+        End Try
+        If Not hasBudget OrElse localInfo.Budget = 0UL OrElse
+           localInfo.Budget > CULng(Long.MaxValue) OrElse localInfo.CurrentUsage > CULng(Long.MaxValue) Then
+            Return (False, 0L, 0L, 0L)
+        End If
+        Dim budget = CLng(localInfo.Budget)
+        Dim headroom = Math.Clamp(budget \ 20L, MinimumHeadroomBytes, MaximumHeadroomBytes)
+        Return (True, budget, CLng(localInfo.CurrentUsage), headroom)
+    End Function
+
+    Private Function CalculatePressureLimitedBudget(info As (HasInfo As Boolean, Budget As Long, Usage As Long, Headroom As Long)) As Long
+        Dim configuredBudget = Math.Max(0L, GlobalOptions.GpuCacheBudgetBytes)
+        If Not info.HasInfo Then Return configuredBudget
+        Return CalculateEffectiveCacheBudget(configuredBudget, info.Budget, info.Usage,
+                                             D3D_GpuCache.TotalCacheBytes(), info.Headroom)
+    End Function
+
+    Friend Function CalculateEffectiveCacheBudget(configuredBudget As Long,
+                                                   localBudget As Long,
+                                                   localUsage As Long,
+                                                   trackedCacheBytes As Long,
+                                                   headroomBytes As Long) As Long
+        configuredBudget = Math.Max(0L, configuredBudget)
+        localBudget = Math.Max(0L, localBudget)
+        localUsage = Math.Max(0L, localUsage)
+        trackedCacheBytes = Math.Max(0L, trackedCacheBytes)
+        headroomBytes = Math.Max(0L, headroomBytes)
+        Dim target As Decimal = CDec(localBudget) - CDec(localUsage) + CDec(trackedCacheBytes) - CDec(headroomBytes)
+        If target <= 0D Then Return 0L
+        If target >= CDec(configuredBudget) Then Return configuredBudget
+        Return CLng(target)
     End Function
 End Module
