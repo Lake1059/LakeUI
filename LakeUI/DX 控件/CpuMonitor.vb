@@ -11,6 +11,7 @@ Imports Vortice.DirectWrite
 ''' 通过枚举处理器组兼容 64 核以上多处理器高端主板。
 ''' </summary>
 <DefaultEvent("SampleUpdated")>
+<ToolboxItem(True)>
 Public Class CpuMonitor
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource
 
@@ -327,12 +328,12 @@ Public Class CpuMonitor
     End Sub
 
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
-        If Me.Width <= 0 OrElse Me.Height <= 0 Then Return
+        If Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return
 
         If _backgroundSource IsNot Nothing Then
-            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.Width, Me.Height))
+            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height))
         ElseIf MyBase.BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), MyBase.BackColor)
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), MyBase.BackColor)
         End If
 
         Dim layout = 获取绘制布局()
@@ -342,12 +343,12 @@ Public Class CpuMonitor
         End If
 
         If Not Enabled AndAlso 禁用时遮罩颜色.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), 禁用时遮罩颜色)
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), 禁用时遮罩颜色)
         End If
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Private Sub 绘制图形内容_GPU(context As D3D_PaintContext, layout As 绘制布局信息)
@@ -530,16 +531,16 @@ Public Class CpuMonitor
         Dim rows As Integer = CInt(Math.Ceiling(count / CDbl(cols)))
         Dim currentDpi As Integer = D3D_DpiContext.FromControl(Me).Dpi
 
-        Dim pad As Padding = Me.Padding
+        Dim pad As Padding = Me.DeviceLayout.Padding
         Dim gap As Single = 网格间距值 * s
-        Dim cellW As Single = (Math.Max(0, Me.Width - (pad.Left + pad.Right) * s) - gap * (cols - 1)) / cols
-        Dim cellH As Single = (Math.Max(0, Me.Height - (pad.Top + pad.Bottom) * s) - gap * (rows - 1)) / rows
+        Dim cellW As Single = (Math.Max(0, Me.DeviceLayout.Width - (pad.Left + pad.Right) * s) - gap * (cols - 1)) / cols
+        Dim cellH As Single = (Math.Max(0, Me.DeviceLayout.Height - (pad.Top + pad.Bottom) * s) - gap * (rows - 1)) / rows
         If cellW < 2 OrElse cellH < 2 Then Return Nothing
 
         Dim cached = _布局缓存
         If cached IsNot Nothing AndAlso
-           cached.ControlWidth = Me.Width AndAlso
-           cached.ControlHeight = Me.Height AndAlso
+           cached.ControlWidth = Me.DeviceLayout.Width AndAlso
+           cached.ControlHeight = Me.DeviceLayout.Height AndAlso
            cached.Dpi = currentDpi AndAlso
            cached.StartIndex = startIndex AndAlso
            cached.Count = count AndAlso
@@ -558,8 +559,8 @@ Public Class CpuMonitor
         End If
 
         Dim layout As New 绘制布局信息 With {
-            .ControlWidth = Me.Width,
-            .ControlHeight = Me.Height,
+            .ControlWidth = Me.DeviceLayout.Width,
+            .ControlHeight = Me.DeviceLayout.Height,
             .Dpi = currentDpi,
             .StartIndex = startIndex,
             .Count = count,
@@ -695,7 +696,7 @@ Public Class CpuMonitor
     End Function
 
     Private Function 文本行像素高度(s As Single) As Single
-        Return CSng(Math.Ceiling(Me.Font.GetHeight(96.0F * s)) + Math.Ceiling(s))
+        Return CSng(Math.Ceiling(D3D_D2DInterop.GetDWriteLineHeightPx(Me.Font, s)) + Math.Ceiling(s))
     End Function
 
     Private Shared Function 转文本水平对齐(a As ContentAlignment) As TextAlignment
@@ -882,9 +883,9 @@ Public Class CpuMonitor
         Dim s As Single = DpiScale()
         Dim cols As Integer = 计算列数(count, 应使用简化模式(count))
         Dim rows As Integer = CInt(Math.Ceiling(count / CDbl(cols)))
-        Dim pad As Padding = Me.Padding
+        Dim pad As Padding = Me.DeviceLayout.Padding
         Dim gap As Single = 网格间距值 * s
-        Dim h As Single = (Math.Max(0, Me.Height - (pad.Top + pad.Bottom) * s) - gap * (rows - 1)) / rows
+        Dim h As Single = (Math.Max(0, Me.DeviceLayout.Height - (pad.Top + pad.Bottom) * s) - gap * (rows - 1)) / rows
         Return If(h < 2, 0, h)
     End Function
 
@@ -993,7 +994,7 @@ Public Class CpuMonitor
     End Function
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -1055,8 +1056,7 @@ Public Class CpuMonitor
         请求GPU渲染()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         清除布局缓存()
         请求GPU渲染()
     End Sub

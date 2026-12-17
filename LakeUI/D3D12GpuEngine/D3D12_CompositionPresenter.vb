@@ -1351,14 +1351,18 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         Return True
     End Function
 
+    Friend Sub InvalidateScaleResources()
+        If Not CanTrim() OrElse (glyphs.Count = 0 AndAlso glyphPages.Count = 0) Then Return
+        _deviceManager.RetireSubmittedResources(TakeGlyphResources())
+    End Sub
+
     Friend Sub ReleaseOptionalCaches() Implements D3D_IOptionalRenderCacheOwner.ReleaseOptionalCaches
         If Not CanTrim() Then Return
         If CanEvictParked() Then
             D3D12StartupDispatch.SuspendPresentation(_owner)
             Return
         End If
-        If glyphs.Count = 0 AndAlso glyphPages.Count = 0 Then Return
-        _deviceManager.RetireSubmittedResources(TakeGlyphResources())
+        InvalidateScaleResources()
     End Sub
 
     Private Sub ReleaseAllBudgeted() Implements D3D_IRenderCacheOwner.ReleaseAll

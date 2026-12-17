@@ -3,8 +3,24 @@ using LakeUI;
 
 internal static class DesignerPreviewTests
 {
+    private static void CheckToolboxItems()
+    {
+        static bool IsVisible(Type type) => TypeDescriptor.GetAttributes(type)[typeof(ToolboxItemAttribute)]
+            is ToolboxItemAttribute item && !item.Equals(ToolboxItemAttribute.None);
+
+        var controls = typeof(LakeUserControl).Assembly.GetExportedTypes()
+            .Where(t => t.IsPublic && !t.IsAbstract && typeof(IUIScaleAware).IsAssignableFrom(t)
+                && t != typeof(LakeUserControl) && t.GetConstructor(Type.EmptyTypes) != null).ToArray();
+        var hidden = controls.Where(t => !IsVisible(t)).Select(t => t.Name).Order().ToArray();
+        Console.WriteLine($"Toolbox visibility: {controls.Length - hidden.Length}/{controls.Length} LakeUI controls.");
+        RenderingRegression.Require(controls.Contains(typeof(ModernButton)) && controls.Contains(typeof(MarkDownViewer)) && hidden.Length == 0,
+            $"Controls hidden from the toolbox: {string.Join(", ", hidden)}");
+        RenderingRegression.Require(!IsVisible(typeof(LakeUserControl)), "The shared base should not appear in the toolbox.");
+    }
+
     internal static void Run(string backend)
     {
+        CheckToolboxItems();
         var runtime = backend == "runtime";
         var expected = backend switch
         {

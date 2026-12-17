@@ -8,6 +8,11 @@ Imports D2D = Vortice.Direct2D1
 Public Class ModernColorDialog
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, V5_IGpuPresentationSource
 
+    Public Sub New()
+        InitializeComponent()
+        D3D_UIScale.Register(Me)
+    End Sub
+
 #Region "公共属性"
 
     ''' <summary>
@@ -1162,7 +1167,7 @@ Public Class ModernColorDialog
         Dim favoriteMainW As Single = Math.Max(1.0F, 测量界面文本宽度(favoriteMainText, Font, textFormatCache) + 6.0F * s)
         Dim favoriteMainH As Single = Math.Max(1.0F, CSng(D3D_TextInterop.MeasureLineHeight(Font, s, textFormatCache)))
         layout.FavoriteTitleMain = New RectangleF(favStartX, layout.Preview.Top, favoriteMainW, favoriteMainH)
-        Using hintFont As New Font(Font.Name, Math.Max(1.0F, Font.Size - 1.2F), FontStyle.Regular, GraphicsUnit.Point)
+        Using hintFont As New Font(Font.Name, Math.Max(1.0F, D3D_D2DInterop.LogicalPoints(Font) - 1.2F), FontStyle.Regular, GraphicsUnit.Point)
             Dim favoriteHintH As Single = Math.Max(1.0F, CSng(D3D_TextInterop.MeasureLineHeight(hintFont, s, textFormatCache)))
             layout.FavoriteTitleHint = New RectangleF(layout.FavoriteTitleMain.Right + 2.0F * s,
                                                       layout.FavoriteTitleMain.Bottom - favoriteHintH,
@@ -1600,7 +1605,7 @@ Public Class ModernColorDialog
         Dim flagsMain As TextFormatFlags = TextFormatFlags.Left Or TextFormatFlags.Top Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine
         Dim flagsHint As TextFormatFlags = TextFormatFlags.Left Or TextFormatFlags.Bottom Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine
         MessageDialogRendering.DrawText(context, 取界面文本("FavoritesTitle", "收藏夹"), Font, l.FavoriteTitleMain, ForeColor, flagsMain, s)
-        Using hintFont As New Font(Font.Name, Math.Max(1.0F, Font.Size - 1.2F), FontStyle.Regular, GraphicsUnit.Point)
+        Using hintFont As New Font(Font.Name, Math.Max(1.0F, D3D_D2DInterop.LogicalPoints(Font) - 1.2F), FontStyle.Regular, GraphicsUnit.Point)
             MessageDialogRendering.DrawText(context,
                                             取界面文本("FavoritesHint", "左键读取，右键写入，中键清除，仅保留在当前应用程序运行周期内"),
                                             hintFont,

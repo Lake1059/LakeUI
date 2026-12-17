@@ -12,6 +12,7 @@ Public Class ModernFontDialog
     Public Sub New()
         MyBase.New()
         InitializeComponent()
+        D3D_UIScale.Register(Me)
     End Sub
 
 #Region "公共属性"
@@ -2128,7 +2129,7 @@ Public Class ModernFontDialog
                 End If
             End If
 
-            Return New Font(family, Font.SizeInPoints, style, GraphicsUnit.Point)
+            Return New Font(family, D3D_D2DInterop.LogicalPoints(Font), style, GraphicsUnit.Point)
         Catch
             Return Nothing
         End Try
@@ -2156,7 +2157,7 @@ Public Class ModernFontDialog
                 End If
             End If
 
-            Return New Font(family, Font.SizeInPoints, style, GraphicsUnit.Point)
+            Return New Font(family, D3D_D2DInterop.LogicalPoints(Font), style, GraphicsUnit.Point)
         Catch
             Return Nothing
         End Try

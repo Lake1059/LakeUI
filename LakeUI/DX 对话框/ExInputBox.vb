@@ -380,7 +380,7 @@ Friend Class ExInputBoxForm
         End If
 
         ' DPI 缩放
-        SC = D3D_DpiContext.FromControl(Me).Scale
+        SC = D3D_UIScale.RegisterPixelDialog(Me, AddressOf 更新缩放布局)
         缩放常量()
 
         ' 字体
@@ -392,7 +392,12 @@ Friend Class ExInputBoxForm
         构建提示标签(prompt)
         构建输入框(defaultResponse)
         构建操作按钮()
-        计算布局(xPos, yPos)
+        计算布局()
+        If xPos >= 0 AndAlso yPos >= 0 Then
+            Me.Location = New Point(xPos, yPos)
+        ElseIf 拥有者 IsNot Nothing Then
+            MessageDialogRendering.CenterOnOwner(Me, 拥有者)
+        End If
 
         ' 聚焦输入框并全选
         Me.ActiveControl = 输入框
@@ -416,6 +421,13 @@ Friend Class ExInputBoxForm
 #End Region
 
 #Region "界面构建"
+
+    Private Sub 更新缩放布局(scale As Single)
+        SC = scale
+        缩放常量()
+        计算布局()
+        RequestGpuRender()
+    End Sub
 
     Private Sub 缩放常量()
         标题栏高度 = CInt(L_标题栏高度 * SC)
@@ -455,7 +467,6 @@ Friend Class ExInputBoxForm
             .BorderColor = 主题.InputBorderColor,
             .BorderColorFocus = 主题.InputBorderFocusColor,
             .BorderRadius = 主题.InputBorderRadius,
-            .Padding = 主题.InputPadding,
             .BorderSize = 1,
             .MultiLine = False,
             .TabStop = True,
@@ -478,7 +489,6 @@ Friend Class ExInputBoxForm
         ' 确定按钮（高亮）
         确定按钮 = New ModernButton() With {
             .Text = sOK,
-            .Size = New Size(按钮宽度, 按钮高度),
             .Font = New Font(MessageDialogRendering.ResolveDialogFontName(拥有者, Me), 9.0F),
             .BorderRadius = 主题.ButtonBorderRadius,
             .BorderSize = 1,
@@ -504,7 +514,6 @@ Friend Class ExInputBoxForm
         ' 取消按钮
         取消按钮 = New ModernButton() With {
             .Text = sCancel,
-            .Size = New Size(按钮宽度, 按钮高度),
             .Font = New Font(MessageDialogRendering.ResolveDialogFontName(拥有者, Me), 9.0F),
             .BorderRadius = 主题.ButtonBorderRadius,
             .BorderSize = 1,
@@ -528,7 +537,7 @@ Friend Class ExInputBoxForm
         Me.Controls.Add(取消按钮)
     End Sub
 
-    Private Sub 计算布局(xPos As Integer, yPos As Integer)
+    Private Sub 计算布局()
         Dim 最大文本宽 As Integer = 窗体宽度 - 内边距 * 2
 
         ' 使用与 GPU 绘制相同的 DirectWrite 度量，避免不同字体的行高和换行差异导致裁剪。
@@ -558,22 +567,15 @@ Friend Class ExInputBoxForm
         提示标签.Size = New Size(最大文本宽, 提示高度)
 
         ' 输入框
-        输入框.Location = New Point(内边距, 标题栏高度 + 内边距 + 提示高度 + 提示与输入间距)
-        输入框.Size = New Size(最大文本宽, 输入框高度)
+        输入框.Padding = 主题.InputPadding
+        输入框.DeviceLayout.SetBounds(内边距, 标题栏高度 + 内边距 + 提示高度 + 提示与输入间距, 最大文本宽, 输入框高度)
 
         ' 按钮位置（右对齐）
         Dim 按钮组宽度 As Integer = 按钮宽度 * 2 + 按钮间距
         Dim btnX As Integer = 窗体宽度 - 内边距 - 按钮组宽度
         Dim btnY As Integer = 按钮区域.Y + (按钮区高度 - 按钮高度) \ 2
-        确定按钮.Location = New Point(btnX, btnY)
-        取消按钮.Location = New Point(btnX + 按钮宽度 + 按钮间距, btnY)
-
-        ' 定位窗口
-        If xPos >= 0 AndAlso yPos >= 0 Then
-            Me.Location = New Point(xPos, yPos)
-        ElseIf 拥有者 IsNot Nothing Then
-            MessageDialogRendering.CenterOnOwner(Me, 拥有者)
-        End If
+        确定按钮.DeviceLayout.SetBounds(btnX, btnY, 按钮宽度, 按钮高度)
+        取消按钮.DeviceLayout.SetBounds(btnX + 按钮宽度 + 按钮间距, btnY, 按钮宽度, 按钮高度)
     End Sub
 
 #End Region

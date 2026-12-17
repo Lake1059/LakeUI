@@ -11,6 +11,7 @@ Imports Vortice.Direct2D1
 <DefaultEvent("LinkClicked")>
 Public Class AgentRoom
     Inherits Control
+    Implements IUIScaleAware
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource
 
 #Region "枚举与项类型"
@@ -534,6 +535,7 @@ Public Class AgentRoom
 
 #Region "构造"
     Public Sub New()
+        D3D_UIScale.Register(Me)
         SetStyle(ControlStyles.AllPaintingInWmPaint Or
                      ControlStyles.OptimizedDoubleBuffer Or
                      ControlStyles.UserPaint Or
@@ -2318,8 +2320,8 @@ Public Class AgentRoom
             Dim borderRadius As Integer = Dpi(_borderRadius)
             Dim inset As Integer = Math.Max(borderSize, If(borderRadius > 0, borderRadius \ 2, 0))
             Dim bandWidth As Integer = Dpi(_scrollBarWidth) + D3D_ScrollBarRenderer.Margin * 4 + inset
-            Dim bandLeft As Integer = Math.Max(0, Width - bandWidth)
-            dirty = Rectangle.Union(dirty, New Rectangle(bandLeft, 0, Width - bandLeft, Height))
+            Dim bandLeft As Integer = Math.Max(0, DeviceLayout.Width - bandWidth)
+            dirty = Rectangle.Union(dirty, New Rectangle(bandLeft, 0, DeviceLayout.Width - bandLeft, DeviceLayout.Height))
         End If
         dirty = Rectangle.Intersect(ClientRectangle, dirty)
         If dirty.Width > 0 AndAlso dirty.Height > 0 Then
@@ -2564,7 +2566,7 @@ Public Class AgentRoom
         Dim fore As Color = GetItemForeColor(it)
         If renderer.BackgroundSource IsNot Nothing Then renderer.BackgroundSource = Nothing
         renderer.Font = Me.Font
-        renderer.Padding = Padding.Empty
+        renderer.DeviceLayout.Padding = Padding.Empty
         renderer.ForeColor = fore
         renderer.HeadingColor = _markdownHeadingColor
         renderer.HeadingSeparatorColor = _markdownHeadingSeparatorColor
@@ -2679,16 +2681,16 @@ Public Class AgentRoom
         Dim borderSize As Integer = Dpi(_borderSize)
         Dim borderRadius As Integer = Dpi(_borderRadius)
         Dim inset As Integer = Math.Max(borderSize, If(borderRadius > 0, borderRadius \ 2, 0))
-        Dim pad As Padding = Dpi(Me.Padding)
+        Dim pad As Padding = Me.DeviceLayout.Padding
         Dim x As Integer = inset + pad.Left
         Dim y As Integer = inset + pad.Top
-        Dim right As Integer = Width - inset - pad.Right
+        Dim right As Integer = DeviceLayout.Width - inset - pad.Right
         If _scrollBarVisible AndAlso _scrollBarWidth > 0 Then
-            Dim scrollVisualLeft As Integer = Width - Dpi(_scrollBarWidth) - inset - D3D_ScrollBarRenderer.Margin
+            Dim scrollVisualLeft As Integer = DeviceLayout.Width - Dpi(_scrollBarWidth) - inset - D3D_ScrollBarRenderer.Margin
             right = scrollVisualLeft - pad.Right
         End If
         Dim w As Integer = Math.Max(0, right - x)
-        Dim h As Integer = Math.Max(0, Height - inset * 2 - pad.Vertical)
+        Dim h As Integer = Math.Max(0, DeviceLayout.Height - inset * 2 - pad.Vertical)
         Return New Rectangle(x, y, w, h)
     End Function
 
@@ -3147,16 +3149,16 @@ Public Class AgentRoom
         Dim layoutStarted = Diagnostics.Stopwatch.GetTimestamp()
         EnsureLayout()
         _maxLayoutMilliseconds = Math.Max(_maxLayoutMilliseconds, ElapsedMilliseconds(layoutStarted))
-        If Me.Width < 1 OrElse Me.Height < 1 Then Return
+        If Me.DeviceLayout.Width < 1 OrElse Me.DeviceLayout.Height < 1 Then Return
 
         Dim borderSize As Integer = Dpi(_borderSize)
         Dim borderRadius As Integer = Dpi(_borderRadius)
         Dim scrollBarWidth As Integer = Dpi(_scrollBarWidth)
-        Dim scaledPadding As Padding = Dpi(Me.Padding)
-        Dim bgRect As RectangleF = GetCenteredStrokeRect(New RectangleF(0, 0, Width, Height), borderSize)
+        Dim scaledPadding As Padding = Me.DeviceLayout.Padding
+        Dim bgRect As RectangleF = GetCenteredStrokeRect(New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height), borderSize)
 
         If _backgroundSource IsNot Nothing Then
-            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Width, Height))
+            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height))
         End If
 
         Dim backColorMask As Color = MyBase.BackColor
@@ -3193,7 +3195,7 @@ Public Class AgentRoom
         Dim viewH As Integer = area.Height
         Dim totalH As Integer = Math.Max(viewH, _contentHeight)
         If _scrollBarVisible AndAlso scrollBarWidth > 0 Then
-            _scrollBar.ComputeLayout(Width, Height, borderSize, borderRadius,
+            _scrollBar.ComputeLayout(DeviceLayout.Width, DeviceLayout.Height, borderSize, borderRadius,
                                      scaledPadding.Top, scaledPadding.Bottom,
                                      scrollBarWidth, totalH, viewH, _滚动偏移)
             DrawScrollBar_GPU(context, scrollBarWidth)
@@ -3212,11 +3214,11 @@ Public Class AgentRoom
     End Function
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Private Sub RequestGpuRender(Optional immediate As Boolean = False)
-        RequestGpuRender(New Rectangle(Point.Empty, Me.Size), immediate)
+        RequestGpuRender(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub RequestGpuRender(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -3540,7 +3542,7 @@ Public Class AgentRoom
         Dim visibleLocalBottom As Integer = Math.Min(renderer.ContentHeight, viewportRect.Bottom - origin.Y)
         If visibleLocalBottom <= visibleLocalTop Then Return
 
-        Dim contentRect As New Rectangle(origin.X, origin.Y, Math.Max(1, renderer.Width), Math.Max(1, renderer.ContentHeight))
+        Dim contentRect As New Rectangle(origin.X, origin.Y, Math.Max(1, renderer.DeviceLayout.Width), Math.Max(1, renderer.ContentHeight))
         If Not context.IntersectsDirty(contentRect) Then Return
 
         If context.DirtyRectangle.Width > 0 AndAlso context.DirtyRectangle.Height > 0 Then
@@ -3549,7 +3551,7 @@ Public Class AgentRoom
             If visibleLocalBottom <= visibleLocalTop Then Return
         End If
 
-        Dim clipSize As New Size(Math.Max(1, renderer.Width), Math.Max(1, renderer.ContentHeight))
+        Dim clipSize As New Size(Math.Max(1, renderer.DeviceLayout.Width), Math.Max(1, renderer.ContentHeight))
         renderer.DrawEmbeddedContent_GPU(context, origin, clipSize, drawBackground:=False,
                                          visibleLocalTop:=visibleLocalTop,
                                          visibleLocalBottom:=visibleLocalBottom)
@@ -4373,6 +4375,10 @@ Public Class AgentRoom
 
     Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
         MyBase.OnDpiChangedAfterParent(e)
+        If Not D3D_UIScale.Layout(Me).PendingDpi Then OnUIScaleChanged()
+    End Sub
+
+    Private Sub OnUIScaleChanged() Implements IUIScaleAware.OnUIScaleChanged
         InvalidateMeasureCache()
         InvalidateMarkdownRenderers()
         InvalidateAllItemsLayout()

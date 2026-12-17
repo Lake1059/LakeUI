@@ -66,7 +66,16 @@ Public NotInheritable Class D3D12_PaintContext
     Public Sub FillRoundedRectangle(bounds As RectangleF, radius As Single, color As Drawing.Color)
         If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
         If color.A = 0 Then Return
-        presenter.RenderRoundedRectangle(Map(bounds), radius, ToColor(color))
+        Dim mapped = Map(bounds)
+        presenter.RenderRoundedRectangle(mapped, radius, ToColor(color))
+        If color.A = 255 Then
+            ' 圆角边缘有覆盖率，只有完整填充的内矩形可安全使用 ClearType。
+            Dim inset = Math.Max(0.0F, radius) * 0.3F + 0.5F
+            Dim inner = Rectangle.FromLTRB(CInt(Math.Ceiling(mapped.Left + inset)), CInt(Math.Ceiling(mapped.Top + inset)),
+                                           CInt(Math.Floor(mapped.Right - inset)), CInt(Math.Floor(mapped.Bottom - inset)))
+            Dim filled = Rectangle.Intersect(inner, presenter.FrameClip)
+            If Not filled.IsEmpty AndAlso Not opaqueRect.Contains(filled) Then opaqueRect = filled
+        End If
     End Sub
 
     Friend Sub FillShape(bounds As RectangleF, radius As Single, color As Drawing.Color, Optional last As Drawing.Color = Nothing,
@@ -455,7 +464,7 @@ Public NotInheritable Class D3D12_PaintContext
         ' An integral translation keeps the same raster phase after a layout or scroll change.
         Dim placement As New Point(CInt(Math.Floor(bounds.X)), CInt(Math.Floor(bounds.Y)))
         Dim rasterBounds As New RectangleF(bounds.X - placement.X, bounds.Y - placement.Y, bounds.Width, bounds.Height)
-        Dim key = (text, font.Name, font.SizeInPoints, font.Style, rasterBounds, dpiScale, subpixel, alignment, vertical, wordWrap, trim, TextQualityKey())
+        Dim key = (text, font.Name, D3D_D2DInterop.LogicalPoints(font), font.Style, rasterBounds, dpiScale, subpixel, alignment, vertical, wordWrap, trim, TextQualityKey())
         Using PushClip(bounds)
             If presenter.FrameClip.Width <= 0 OrElse presenter.FrameClip.Height <= 0 Then Return
             Dim offset As New Point(origin.X + placement.X, origin.Y + placement.Y)
@@ -466,14 +475,15 @@ Public NotInheritable Class D3D12_PaintContext
     Friend Sub DrawTransformedText(text As String, font As Font, color As Drawing.Color, bounds As RectangleF, dpiScale As Single,
                                    transform As System.Numerics.Matrix3x2)
         If String.IsNullOrEmpty(text) OrElse font Is Nothing OrElse color.A = 0 OrElse bounds.Width <= 0 OrElse bounds.Height <= 0 Then Return
-        Dim key = (text, font.Name, font.SizeInPoints, font.Style, bounds, origin, dpiScale, transform, D3D_HdrOutput.VectorColorRevision, TextQualityKey())
+        Dim key = (text, font.Name, D3D_D2DInterop.LogicalPoints(font), font.Style, bounds, origin, dpiScale, transform, D3D_HdrOutput.VectorColorRevision, TextQualityKey())
         presenter.DrawGlyphBatch(key, ToColor(color), Sub() RasterizeText(text, font, color, bounds, dpiScale,
                        Vortice.DirectWrite.TextAlignment.Center, Vortice.DirectWrite.ParagraphAlignment.Center, False, transform))
     End Sub
 
     Friend Sub DrawTextLayout(layout As Vortice.DirectWrite.IDWriteTextLayout, color As Drawing.Color, location As System.Numerics.Vector2)
         If layout Is Nothing OrElse color.A = 0 Then Return
-        Using renderer As New D3D12_GlyphRenderer(Me, ToColor(color), Nothing, presenter.SampleScale)
+        Dim bounds As New RectangleF(location.X, location.Y, layout.MaxWidth, layout.MaxHeight)
+        Using renderer As New D3D12_GlyphRenderer(Me, ToColor(color), Nothing, presenter.SampleScale, CanUseSubpixelText(bounds))
             layout.Draw(renderer, location.X, location.Y)
         End Using
     End Sub
@@ -506,7 +516,7 @@ Public NotInheritable Class D3D12_PaintContext
     End Sub
 
     Private Shared Function TextQualityKey() As (GlobalOptions.TextQualityMode, Vortice.DirectWrite.RenderingMode, Vortice.DirectWrite.GridFitMode)
-        Return (GlobalOptions.GlobalTextQuality, GlobalOptions.OutlineText.RenderingMode, GlobalOptions.OutlineText.GridFitMode)
+        Return D3D_MovingText.Quality()
     End Function
 
     Private Sub RasterizeText(text As String, font As Font, color As Drawing.Color, bounds As RectangleF, dpiScale As Single,

@@ -10,6 +10,7 @@ internal static partial class Program
             switch (args)
             {
                 case []: RunCore(); break;
+                case ["--list-drag", "DX11" or "DX12"]: UltraDetailListViewTests.RunDragRegions(args[1]); break;
                 case ["--designer-preview", var mode] when mode is "default" or "DX11" or "DX12" or "runtime":
                     DesignerPreviewTests.Run(mode); break;
                 case ["--first-display", var mode] when mode is "DX11" or "DX12" or "DX12-layer" or "native" or "fallback":
@@ -20,6 +21,9 @@ internal static partial class Program
                 case ["--textbox-prefix", "DX11" or "DX12"]: ScrollChromeTests.RunTextBoxPrefix(args[1]); break;
                 case ["--render-workers", "DX11" or "DX12"]: RunRenderWorkers(args[1]); break;
                 case ["--scroll-fractional-selection"]: ScrollChromeTests.RunFractionalSelection(); break;
+                case ["--dialog-layout", "DX11" or "DX12"]: DialogLayoutTests.Run(args[1]); break;
+                case ["--dpi-layout", "DX11" or "DX12"]: UIScaleTests.RunDpiLayout(args[1]); break;
+                case ["--ui-scale", "DX11" or "DX12"]: UIScaleTests.Run(args[1]); break;
                 case ["--help"]: PrintUsage(); return 0;
                 default: PrintUsage(); return 2;
             }
@@ -37,6 +41,7 @@ internal static partial class Program
     {
         Console.WriteLine("""
             LakeUI.Tests options (no arguments runs the core regression suite):
+              --list-drag DX11|DX12
               --designer-preview default|DX11|DX12|runtime
               --first-display DX11|DX12|DX12-layer|native|fallback
               --tab-backdrop DX11|DX12
@@ -44,6 +49,9 @@ internal static partial class Program
               --scroll-chrome DX11|DX12
               --textbox-prefix DX11|DX12
               --render-workers DX11|DX12
+              --ui-scale DX11|DX12
+              --dialog-layout DX11|DX12
+              --dpi-layout DX11|DX12
               --scroll-fractional-selection
             """);
     }

@@ -5,6 +5,7 @@ Imports System.Text.RegularExpressions
 Imports Vortice.Direct2D1
 
 <DefaultEvent("TextChanged")>
+<ToolboxItem(True)>
 Public Class ModernTextBox
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource, D3D_IGpuDirtyRegionCoverage
 
@@ -1165,7 +1166,7 @@ Public Class ModernTextBox
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Private Function CoversDirtyRegion(dirty As Rectangle) As Boolean Implements D3D_IGpuDirtyRegionCoverage.CoversDirtyRegion
@@ -1179,7 +1180,7 @@ Public Class ModernTextBox
     End Sub
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -1508,7 +1509,7 @@ Public Class ModernTextBox
             Return
         End If
 
-        If Not hasLinks AndAlso Not context.UseLinearColors Then
+        If _scrollAnimationRunning AndAlso Not hasLinks AndAlso Not context.UseLinearColors Then
             Dim row = GetRichRow(lineIndex, vlStartCol, vlLength, lineStr, runs)
             If row IsNot Nothing Then
                 Using context.PushClip(New RectangleF(x, lineY, row.Width, _scaledLineHeight))
@@ -1620,13 +1621,19 @@ Public Class ModernTextBox
         Dim measuredWidth As Single = If(measureAdvance OrElse underline, MeasureSegmentWidth(text, font), 0.0F)
         Dim layoutWidth As Single = Math.Max(1.0F, width)
         Dim layoutHeight As Single = Math.Max(1.0F, height)
-        Dim prepared As Func(Of Action(Of Byte(), Rectangle), Boolean) = Nothing
-        If lineNumber Then
-            If preparedLineNumbers.Count > 0 Then prepared = Function(upload) TryUploadPreparedLineNumber(text, layoutWidth, upload)
-        ElseIf preparedScrollRows.Count > 0 Then
-            prepared = Function(upload) TryUploadPreparedScrollRow(text, font, New SizeF(layoutWidth, layoutHeight), upload)
+        Dim bounds As New RectangleF(x, y, layoutWidth, layoutHeight)
+        If Not _scrollAnimationRunning Then
+            ' 静止文字沿用通用 DrawText 的字形栅格相位、ClearType 判定及 SSAA。
+            context.DrawText(text, font, foreColor, bounds, Vortice.DirectWrite.TextAlignment.Leading, Vortice.DirectWrite.ParagraphAlignment.Center)
+        Else
+            Dim prepared As Func(Of Action(Of Byte(), Rectangle), Boolean) = Nothing
+            If lineNumber Then
+                If preparedLineNumbers.Count > 0 Then prepared = Function(upload) TryUploadPreparedLineNumber(text, layoutWidth, upload)
+            ElseIf preparedScrollRows.Count > 0 Then
+                prepared = Function(upload) TryUploadPreparedScrollRow(text, font, New SizeF(layoutWidth, layoutHeight), upload)
+            End If
+            _movingTextCache.Draw(context, text, font, foreColor, bounds, _textFormats, prepared)
         End If
-        _movingTextCache.Draw(context, text, font, foreColor, New RectangleF(x, y, layoutWidth, layoutHeight), _textFormats, prepared)
 
         If underline AndAlso measuredWidth > 0.0F Then
             Dim brush = context.Compositor.BrushCache.GetSolidBrush(context.DeviceContext, foreColor, context.DeviceGeneration)
@@ -2702,7 +2709,7 @@ Public Class ModernTextBox
             speedMultiplier)
         Dim stopAfterThisTick As Boolean = settled
         If settled Then _scrollVelocity = 0.0R
-        _scrollPixelOffset = CSng(Math.Max(0.0R, Math.Min(maxOffset, position)))
+        _scrollPixelOffset = CSng(Math.Max(0.0R, Math.Min(maxOffset, If(settled, _scrollTargetPixelOffset, position))))
         SyncScrollLineOffset()
         _scrollAnimationFrameNeedsInvalidate = 应重绘滚动动画帧(stopAfterThisTick)
         If D3D_FrameTimeline.Log.IsEnabled() AndAlso IsHandleCreated Then
@@ -2949,7 +2956,7 @@ Public Class ModernTextBox
         ' WinForms scales Control.Padding when AutoScaleMode is Dpi. It is already
         ' in device pixels here, so multiplying it by DpiScale again would shrink
         ' the usable text area at high DPI.
-        Return Padding
+        Return DeviceLayout.Padding
     End Function
     Private Function LineNumberGutterWidth() As Integer
         If Not _showLineNumbers OrElse Not 启用多行 Then Return 0
@@ -3439,8 +3446,8 @@ Public Class ModernTextBox
     Private Sub UpdateDpiCache()
         _cachedDpiScale = D3D_DpiContext.FromControl(Me).Scale
         _cachedBorderInset = CInt(Math.Round(边框宽度 * _cachedDpiScale))
-        _scaledLineHeight = CInt(Math.Round(行高 * _cachedDpiScale))
-        _scaledCaretWidth = CInt(Math.Round(光标线宽 * _cachedDpiScale))
+        _scaledLineHeight = Math.Max(1, CInt(Math.Round(行高 * _cachedDpiScale)))
+        _scaledCaretWidth = Math.Max(1, CInt(Math.Round(光标线宽 * _cachedDpiScale)))
         _scaledLineNumPadL = CInt(Math.Round(_lineNumPadLeft * _cachedDpiScale))
         _scaledLineNumPadR = CInt(Math.Round(_lineNumPadRight * _cachedDpiScale))
         InvalidateLineNumberGutterCache()
@@ -3523,13 +3530,13 @@ Public Class ModernTextBox
         请求GPU渲染()
     End Sub
     Protected Overrides Sub SetBoundsCore(x As Integer, y As Integer, width As Integer, height As Integer, specified As BoundsSpecified)
-        If Not 保留只读视口 OrElse _visualLines.Count = 0 OrElse (width = Me.Width AndAlso height = Me.Height) Then
+        If Not 保留只读视口 OrElse _visualLines.Count = 0 OrElse (width = Me.DeviceLayout.Width AndAlso height = Me.DeviceLayout.Height) Then
             MyBase.SetBoundsCore(x, y, width, height, specified)
             Return
         End If
 
         ' 宽度改变会重新折行，因此用首个可见字符而不是旧的视觉行号定位。
-        Dim previousSize As Size = Me.Size
+        Dim previousSize As Size = Me.DeviceLayout.Size
         Dim topIndex As Integer = _scrollLineOffset
         Dim anchor = _visualLines(topIndex)
         Dim offsetWithinLine = _scrollPixelOffset - topIndex * _scaledLineHeight
@@ -3537,7 +3544,7 @@ Public Class ModernTextBox
         Dim wasAtBottom = maxOffset > 0 AndAlso _scrollPixelOffset >= maxOffset - ScrollStopThreshold
 
         MyBase.SetBoundsCore(x, y, width, height, specified)
-        If Size = previousSize Then Return
+        If DeviceLayout.Size = previousSize Then Return
 
         If wasAtBottom Then
             ScrollToBottom()
@@ -3582,8 +3589,11 @@ Public Class ModernTextBox
         MyBase.OnForeColorChanged(e)
         请求GPU渲染()
     End Sub
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
+        ClearScrollPreparation()
+        _movingTextCache.Clear()
+        _richCoverage.Clear()
+        _textFormats.Invalidate()
         UpdateDpiCache()
         RefreshVisualLayout(True)
         请求GPU渲染()

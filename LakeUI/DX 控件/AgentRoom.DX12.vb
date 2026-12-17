@@ -9,13 +9,13 @@ Partial Public Class AgentRoom
         Dim layoutStarted = Diagnostics.Stopwatch.GetTimestamp()
         EnsureLayout()
         _maxLayoutMilliseconds = Math.Max(_maxLayoutMilliseconds, ElapsedMilliseconds(layoutStarted))
-        If Me.Width < 1 OrElse Me.Height < 1 Then Return
+        If Me.DeviceLayout.Width < 1 OrElse Me.DeviceLayout.Height < 1 Then Return
 
         Dim borderSize As Integer = Dpi(_borderSize)
         Dim borderRadius As Integer = Dpi(_borderRadius)
         Dim scrollBarWidth As Integer = Dpi(_scrollBarWidth)
-        Dim scaledPadding As Padding = Dpi(Me.Padding)
-        Dim bgRect As RectangleF = GetCenteredStrokeRect(New RectangleF(0, 0, Width, Height), borderSize)
+        Dim scaledPadding As Padding = Me.DeviceLayout.Padding
+        Dim bgRect As RectangleF = GetCenteredStrokeRect(New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height), borderSize)
 
         If _backgroundSource IsNot Nothing Then
             context.DrawBackgroundSource(_backgroundSource, ClientRectangle)
@@ -55,7 +55,7 @@ Partial Public Class AgentRoom
         Dim viewH As Integer = area.Height
         Dim totalH As Integer = Math.Max(viewH, _contentHeight)
         If _scrollBarVisible AndAlso scrollBarWidth > 0 Then
-            _scrollBar.ComputeLayout(Width, Height, borderSize, borderRadius,
+            _scrollBar.ComputeLayout(DeviceLayout.Width, DeviceLayout.Height, borderSize, borderRadius,
                                      scaledPadding.Top, scaledPadding.Bottom,
                                      scrollBarWidth, totalH, viewH, _滚动偏移)
             DrawScrollBar_DX12(context, scrollBarWidth)
@@ -375,7 +375,7 @@ Partial Public Class AgentRoom
         Dim visibleLocalBottom As Integer = Math.Min(renderer.ContentHeight, viewportRect.Bottom - origin.Y)
         If visibleLocalBottom <= visibleLocalTop Then Return
 
-        Dim contentRect As New Rectangle(origin.X, origin.Y, Math.Max(1, renderer.Width), Math.Max(1, renderer.ContentHeight))
+        Dim contentRect As New Rectangle(origin.X, origin.Y, Math.Max(1, renderer.DeviceLayout.Width), Math.Max(1, renderer.ContentHeight))
         If Not context.IntersectsDirty(contentRect) Then Return
 
         If context.DirtyRectangle.Width > 0 AndAlso context.DirtyRectangle.Height > 0 Then
@@ -384,7 +384,7 @@ Partial Public Class AgentRoom
             If visibleLocalBottom <= visibleLocalTop Then Return
         End If
 
-        Dim clipSize As New Size(Math.Max(1, renderer.Width), Math.Max(1, renderer.ContentHeight))
+        Dim clipSize As New Size(Math.Max(1, renderer.DeviceLayout.Width), Math.Max(1, renderer.ContentHeight))
         renderer.DrawEmbeddedContent_DX12(context, origin, clipSize, drawBackground:=False,
                                          visibleLocalTop:=visibleLocalTop,
                                          visibleLocalBottom:=visibleLocalBottom)

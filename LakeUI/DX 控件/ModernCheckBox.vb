@@ -3,6 +3,7 @@ Imports System.Numerics
 Imports Vortice.Direct2D1
 
 <DefaultEvent("CheckedChanged")>
+<ToolboxItem(True)>
 Public Class ModernCheckBox
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, D3D_IGpuDirtyRegionCoverage, V5_IGpuPresentationSource
 
@@ -58,12 +59,12 @@ Public Class ModernCheckBox
     End Sub
 
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
-        If context Is Nothing OrElse Me.Width <= 0 OrElse Me.Height <= 0 Then Return
+        If context Is Nothing OrElse Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return
 
         If _backgroundSource IsNot Nothing Then
-            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.Width, Me.Height))
+            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height))
         ElseIf MyBase.BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), MyBase.BackColor)
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), MyBase.BackColor)
         End If
 
         绘制图形内容_GPU(context)
@@ -72,7 +73,7 @@ Public Class ModernCheckBox
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Public Function CoversDirtyRegion(dirtyRegion As Rectangle) As Boolean Implements D3D_IGpuDirtyRegionCoverage.CoversDirtyRegion
@@ -176,8 +177,8 @@ Public Class ModernCheckBox
         Dim 框尺寸 As Single = 操作框尺寸 * s
         Dim 间距 As Single = 框文本间距 * s
         Dim 边框偏移 As Single = 框边框宽度 * s / 2.0F
-        Dim 文本X As Single = Me.Padding.Left + 边框偏移 + 框尺寸 + 间距
-        Dim 文本可用宽度 As Single = Me.Width - 文本X - Me.Padding.Right
+        Dim 文本X As Single = Me.DeviceLayout.Padding.Left + 边框偏移 + 框尺寸 + 间距
+        Dim 文本可用宽度 As Single = Me.DeviceLayout.Width - 文本X - Me.DeviceLayout.Padding.Right
         If 文本可用宽度 <= 0 Then Return
 
         Dim mainText As String = If(MyBase.Text, "")
@@ -239,9 +240,9 @@ Public Class ModernCheckBox
             Dim 次文本高度 As Integer = 获取次文本行高()
             Dim _主次间距 As Integer = CInt(Math.Round(主次文本间距 * s))
             Dim 文本总高度 As Integer = 主文本高度 + _主次间距 + 次文本高度
-            Return Me.Padding.Top + (Me.Height - Me.Padding.Vertical - 文本总高度) / 2.0F
+            Return Me.DeviceLayout.Padding.Top + (Me.DeviceLayout.Height - Me.DeviceLayout.Padding.Vertical - 文本总高度) / 2.0F
         Else
-            Return Me.Padding.Top + (Me.Height - Me.Padding.Vertical - 主文本高度) / 2.0F
+            Return Me.DeviceLayout.Padding.Top + (Me.DeviceLayout.Height - Me.DeviceLayout.Padding.Vertical - 主文本高度) / 2.0F
         End If
     End Function
 
@@ -250,8 +251,8 @@ Public Class ModernCheckBox
         Dim 边框偏移 As Single = 框边框宽度 * s / 2.0F
         Dim 主文本Y As Single = 计算主文本Y(s)
         Dim 主文本高度 As Integer = 获取主文本行高()
-        Dim 框X As Single = Me.Padding.Left + 边框偏移
-        Dim 框Y As Single = Math.Max(Me.Padding.Top + 边框偏移, 主文本Y + (主文本高度 - 框尺寸) / 2.0F)
+        Dim 框X As Single = Me.DeviceLayout.Padding.Left + 边框偏移
+        Dim 框Y As Single = Math.Max(Me.DeviceLayout.Padding.Top + 边框偏移, 主文本Y + (主文本高度 - 框尺寸) / 2.0F)
         Return New RectangleF(框X, 框Y, 框尺寸, 框尺寸)
     End Function
 
@@ -369,8 +370,7 @@ Public Class ModernCheckBox
         End If
         请求GPU渲染()
     End Sub
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         重置文本行高缓存()
         更新自动尺寸()
         请求GPU渲染()
@@ -406,7 +406,7 @@ Public Class ModernCheckBox
     End Function
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -419,14 +419,14 @@ Public Class ModernCheckBox
 
     Private Function 获取主文本行高() As Integer
         If _缓存主文本行高 < 0 Then
-            _缓存主文本行高 = TextRenderer.MeasureText("A", Me.Font).Height
+            _缓存主文本行高 = D3D_TextInterop.MeasureText("A", Me.Font, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.SingleLine, DpiScale()).Height
         End If
         Return _缓存主文本行高
     End Function
 
     Private Function 获取次文本行高() As Integer
         If _缓存次文本行高 < 0 AndAlso Not String.IsNullOrEmpty(次要文本) Then
-            _缓存次文本行高 = TextRenderer.MeasureText("A", 获取次文本字体()).Height
+            _缓存次文本行高 = D3D_TextInterop.MeasureText("A", 获取次文本字体(), New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.SingleLine, DpiScale()).Height
         End If
         Return _缓存次文本行高
     End Function
@@ -848,7 +848,7 @@ Public Class ModernCheckBox
                     更新自动尺寸()
                 Else
                     If 自动尺寸前的大小 <> Size.Empty Then
-                        Me.Size = 自动尺寸前的大小
+                        Me.DeviceLayout.Size = 自动尺寸前的大小
                     End If
                 End If
                 请求GPU渲染()
@@ -857,31 +857,31 @@ Public Class ModernCheckBox
     End Property
 
     Public Overrides Function GetPreferredSize(proposedSize As Size) As Size
-        If Not 启用自动尺寸 Then Return Me.Size
+        If Not 启用自动尺寸 Then Return Me.DeviceLayout.Size
         Dim s As Single = DpiScale()
         Dim 框尺寸 As Single = 操作框尺寸 * s
         Dim 间距 As Single = 框文本间距 * s
         Dim 边框额外 As Single = 框边框宽度 * s
         Dim 文本格式 As TextFormatFlags = TextFormatFlags.Left Or TextFormatFlags.NoPadding Or TextFormatFlags.SingleLine
-        Dim 主文本尺寸 As Size = TextRenderer.MeasureText(If(String.IsNullOrEmpty(MyBase.Text), "A", MyBase.Text), Me.Font, New Size(Integer.MaxValue, Integer.MaxValue), 文本格式)
-        Dim 新宽度 As Integer = CInt(Me.Padding.Left + 边框额外 + 框尺寸 + 间距) + 主文本尺寸.Width + Me.Padding.Right
+        Dim 主文本尺寸 As Size = D3D_TextInterop.MeasureText(If(String.IsNullOrEmpty(MyBase.Text), "A", MyBase.Text), Me.Font, New Size(Integer.MaxValue, Integer.MaxValue), 文本格式, DpiScale())
+        Dim 新宽度 As Integer = CInt(Me.DeviceLayout.Padding.Left + 边框额外 + 框尺寸 + 间距) + 主文本尺寸.Width + Me.DeviceLayout.Padding.Right
         Dim 新高度 As Integer
         If Not String.IsNullOrEmpty(次要文本) Then
             Dim 次要文本字体 = 获取次文本字体()
             If 次要文本字体 IsNot Nothing Then
-                Dim 次文本尺寸 As Size = TextRenderer.MeasureText(次要文本, 次要文本字体, New Size(Integer.MaxValue, Integer.MaxValue), 文本格式)
+                Dim 次文本尺寸 As Size = D3D_TextInterop.MeasureText(次要文本, 次要文本字体, New Size(Integer.MaxValue, Integer.MaxValue), 文本格式, DpiScale())
                 Dim _主次间距 As Integer = CInt(Math.Round(主次文本间距 * s))
                 Dim 文本总高度 As Integer = 主文本尺寸.Height + _主次间距 + 次文本尺寸.Height
-                新高度 = Math.Max(CInt(框尺寸 + 边框额外), 文本总高度) + Me.Padding.Vertical
-                新宽度 = Math.Max(新宽度, CInt(Me.Padding.Left + 边框额外 + 框尺寸 + 间距) + 次文本尺寸.Width + Me.Padding.Right)
+                新高度 = Math.Max(CInt(框尺寸 + 边框额外), 文本总高度) + Me.DeviceLayout.Padding.Vertical
+                新宽度 = Math.Max(新宽度, CInt(Me.DeviceLayout.Padding.Left + 边框额外 + 框尺寸 + 间距) + 次文本尺寸.Width + Me.DeviceLayout.Padding.Right)
             End If
         Else
-            新高度 = Math.Max(CInt(框尺寸 + 边框额外), 主文本尺寸.Height) + Me.Padding.Vertical
+            新高度 = Math.Max(CInt(框尺寸 + 边框额外), 主文本尺寸.Height) + Me.DeviceLayout.Padding.Vertical
         End If
-        If Me.MaximumSize.Width > 0 Then 新宽度 = Math.Min(新宽度, Me.MaximumSize.Width)
-        If Me.MaximumSize.Height > 0 Then 新高度 = Math.Min(新高度, Me.MaximumSize.Height)
-        If Me.MinimumSize.Width > 0 Then 新宽度 = Math.Max(新宽度, Me.MinimumSize.Width)
-        If Me.MinimumSize.Height > 0 Then 新高度 = Math.Max(新高度, Me.MinimumSize.Height)
+        If Me.DeviceLayout.MaximumSize.Width > 0 Then 新宽度 = Math.Min(新宽度, Me.DeviceLayout.MaximumSize.Width)
+        If Me.DeviceLayout.MaximumSize.Height > 0 Then 新高度 = Math.Min(新高度, Me.DeviceLayout.MaximumSize.Height)
+        If Me.DeviceLayout.MinimumSize.Width > 0 Then 新宽度 = Math.Max(新宽度, Me.DeviceLayout.MinimumSize.Width)
+        If Me.DeviceLayout.MinimumSize.Height > 0 Then 新高度 = Math.Max(新高度, Me.DeviceLayout.MinimumSize.Height)
         Return New Size(新宽度, 新高度)
     End Function
 
@@ -890,7 +890,7 @@ Public Class ModernCheckBox
         If 启用自动尺寸 Then
             更新自动尺寸()
         Else
-            自动尺寸前的大小 = Me.Size
+            自动尺寸前的大小 = Me.DeviceLayout.Size
         End If
     End Sub
 
@@ -919,15 +919,15 @@ Public Class ModernCheckBox
         If Not 启用自动尺寸 OrElse Not IsHandleCreated OrElse 正在更新尺寸 Then Return
         正在更新尺寸 = True
         Try
-            Dim preferred = GetPreferredSize(New Size(Me.Width, Me.Height))
+            Dim preferred = GetPreferredSize(New Size(Me.DeviceLayout.Width, Me.DeviceLayout.Height))
             Select Case Dock
                 Case DockStyle.Top, DockStyle.Bottom
-                    If Me.Height <> preferred.Height Then Me.Height = preferred.Height
+                    If Me.DeviceLayout.Height <> preferred.Height Then Me.DeviceLayout.Height = preferred.Height
                 Case DockStyle.Left, DockStyle.Right
-                    If Me.Width <> preferred.Width Then Me.Width = preferred.Width
+                    If Me.DeviceLayout.Width <> preferred.Width Then Me.DeviceLayout.Width = preferred.Width
                 Case DockStyle.Fill
                 Case Else
-                    Me.Size = preferred
+                    Me.DeviceLayout.Size = preferred
             End Select
         Finally
             正在更新尺寸 = False

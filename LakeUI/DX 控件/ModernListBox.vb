@@ -6,6 +6,7 @@ Imports Vortice.Direct2D1
 Imports Vortice.DirectWrite
 
 <DefaultEvent("SelectedIndexChanged")>
+<ToolboxItem(True)>
 Public Class ModernListBox
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource
 
@@ -1270,10 +1271,10 @@ Public Class ModernListBox
 
     Private Function 获取内容区域() As Rectangle
         Dim inset As Integer = 获取边框内边距()
-        Dim x As Integer = inset + Padding.Left
-        Dim y As Integer = inset + Padding.Top
-        Dim w As Integer = Width - inset * 2 - Padding.Horizontal
-        Dim h As Integer = Height - inset * 2 - Padding.Vertical
+        Dim x As Integer = inset + DeviceLayout.Padding.Left
+        Dim y As Integer = inset + DeviceLayout.Padding.Top
+        Dim w As Integer = DeviceLayout.Width - inset * 2 - DeviceLayout.Padding.Horizontal
+        Dim h As Integer = DeviceLayout.Height - inset * 2 - DeviceLayout.Padding.Vertical
         Return New Rectangle(x, y, Math.Max(0, w), Math.Max(0, h))
     End Function
 
@@ -1338,7 +1339,7 @@ Public Class ModernListBox
         If Not 允许拖动排序 Then Return True
         Dim contentRect = 获取内容区域()
         Dim inset As Integer = 获取边框内边距()
-        Dim scrollW As Integer = If(Not _scrollBar.TrackRect.IsEmpty, Width - inset - _scrollBar.VisualLeft, 0)
+        Dim scrollW As Integer = If(Not _scrollBar.TrackRect.IsEmpty, DeviceLayout.Width - inset - _scrollBar.VisualLeft, 0)
         Dim visibleWidth = Math.Max(0, contentRect.Width - scrollW)
         Dim zoneWidth = If(拖选区域比例 > 0.0F, CInt(visibleWidth * 拖选区域比例), CInt(Math.Round(拖选区域宽度 * DpiScale())))
         Dim zoneLeft As Integer = contentRect.Left + visibleWidth - zoneWidth
@@ -1360,7 +1361,7 @@ Public Class ModernListBox
     End Sub
 
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
-        If Width < 1 OrElse Height < 1 Then Return
+        If DeviceLayout.Width < 1 OrElse DeviceLayout.Height < 1 Then Return
 
         Dim w As Integer = ClientRectangle.Width
         Dim h As Integer = ClientRectangle.Height
@@ -1394,12 +1395,12 @@ Public Class ModernListBox
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Private Function 获取内容裁剪矩形() As RectangleF
         Dim inset As Integer = 获取边框内边距()
-        Return New RectangleF(inset, inset, Math.Max(0, Width - inset * 2), Math.Max(0, Height - inset * 2))
+        Return New RectangleF(inset, inset, Math.Max(0, DeviceLayout.Width - inset * 2), Math.Max(0, DeviceLayout.Height - inset * 2))
     End Function
 
     Private Sub DrawBackground_GPU(context As D3D_PaintContext, hasRadius As Boolean, sourceRect As RectangleF, boundsRect As RectangleF, borderClr As Color, bgClr As Color)
@@ -1435,7 +1436,7 @@ Public Class ModernListBox
         Dim scaledIconH As Integer = CInt(Math.Round(图标尺寸.Height * s))
 
         Dim inset As Integer = 获取边框内边距()
-        Dim scrollW As Integer = If(Not _scrollBar.TrackRect.IsEmpty, Width - inset - _scrollBar.VisualLeft, 0)
+        Dim scrollW As Integer = If(Not _scrollBar.TrackRect.IsEmpty, DeviceLayout.Width - inset - _scrollBar.VisualLeft, 0)
         Dim availW As Integer = contentRect.Width - scrollW
 
         Dim animatingSingleSelection As Boolean =
@@ -1498,7 +1499,7 @@ Public Class ModernListBox
         Dim scaledIconW As Integer = CInt(Math.Round(图标尺寸.Width * s))
         Dim scaledIconMR As Integer = CInt(Math.Round(图标右边距 * s))
         Dim inset As Integer = 获取边框内边距()
-        Dim scrollW As Integer = If(Not _scrollBar.TrackRect.IsEmpty, Width - inset - _scrollBar.VisualLeft, 0)
+        Dim scrollW As Integer = If(Not _scrollBar.TrackRect.IsEmpty, DeviceLayout.Width - inset - _scrollBar.VisualLeft, 0)
         Dim availW As Integer = contentRect.Width - scrollW
 
         Dim visCount As Integer = 估算可见行数()
@@ -1724,7 +1725,7 @@ Public Class ModernListBox
         If _items.Count = 0 Then
             _scrollBar.ThumbRect = Rectangle.Empty
             _scrollBar.TrackRect = Rectangle.Empty
-            _scrollBar.VisualLeft = Width
+            _scrollBar.VisualLeft = DeviceLayout.Width
             Return
         End If
         Dim visCount As Integer = 估算可见行数()
@@ -1732,13 +1733,13 @@ Public Class ModernListBox
             Dim contentRect = 获取内容区域()
             Dim inset As Integer = 获取边框内边距()
             Dim s As Single = DpiScale()
-            _scrollBar.ComputeLayout(Width, Height, CInt(Math.Round(边框宽度 * s)), CInt(Math.Round(边框圆角半径 * s)),
-                contentRect.Y - inset, Height - contentRect.Bottom, CInt(Math.Round(滚动条宽度 * s)),
+            _scrollBar.ComputeLayout(DeviceLayout.Width, DeviceLayout.Height, CInt(Math.Round(边框宽度 * s)), CInt(Math.Round(边框圆角半径 * s)),
+                contentRect.Y - inset, DeviceLayout.Height - contentRect.Bottom, CInt(Math.Round(滚动条宽度 * s)),
                 _items.Count, visCount, CSng(当前视觉滚动偏移()))
         Else
             _scrollBar.ThumbRect = Rectangle.Empty
             _scrollBar.TrackRect = Rectangle.Empty
-            _scrollBar.VisualLeft = Width
+            _scrollBar.VisualLeft = DeviceLayout.Width
         End If
     End Sub
 
@@ -2309,7 +2310,7 @@ Public Class ModernListBox
         If Not _hoverAnimActive AndAlso Not _selectionAnimActive Then 停止动画驱动()
         If updated Then
             Dim dirty As Rectangle = 合并脏区(dirtyBefore, 获取全部动画脏区())
-            请求GPU渲染(If(dirty.IsEmpty, New Rectangle(Point.Empty, Me.Size), dirty))
+            请求GPU渲染(If(dirty.IsEmpty, New Rectangle(Point.Empty, Me.DeviceLayout.Size), dirty))
         End If
     End Sub
 
@@ -2410,7 +2411,7 @@ Public Class ModernListBox
         If contentRect.Width <= 0 OrElse contentRect.Height <= 0 Then Return ClientRectangle
 
         Dim inset As Integer = 获取边框内边距()
-        Dim scrollW As Integer = If(Not _scrollBar.TrackRect.IsEmpty, Width - inset - _scrollBar.VisualLeft, 0)
+        Dim scrollW As Integer = If(Not _scrollBar.TrackRect.IsEmpty, DeviceLayout.Width - inset - _scrollBar.VisualLeft, 0)
         Dim availW As Integer = Math.Max(0, contentRect.Width - scrollW)
         If availW <= 0 Then Return Rectangle.Empty
 
@@ -2559,12 +2560,12 @@ Public Class ModernListBox
                 End If
                 _tipSourceScreenRect = RectangleToScreen(itemRect)
                 Dim gap As Integer = ScaledToolTipGap()
-                Dim screenPt As Point = Me.PointToScreen(New Point(Me.Width + gap, itemRect.Y))
+                Dim screenPt As Point = Me.PointToScreen(New Point(Me.DeviceLayout.Width + gap, itemRect.Y))
                 Dim preferredSide As FloatingToolTipSide = If(提示默认侧 = ToolTipSideEnum.Left,
                                                               FloatingToolTipSide.Left,
                                                               FloatingToolTipSide.Right)
                 _tipForm.ShowTip(tipText, screenPt, CreateToolTipStyle(),
-                                 Math.Max(0, Me.Width + gap * 2),
+                                 Math.Max(0, Me.DeviceLayout.Width + gap * 2),
                                  preferredSide)
                 Return
             End If
@@ -2735,8 +2736,7 @@ Public Class ModernListBox
         请求GPU渲染()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         停止悬停动画()
         停止选中动画()
         校正滚动偏移()
@@ -2752,7 +2752,7 @@ Public Class ModernListBox
     End Function
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)

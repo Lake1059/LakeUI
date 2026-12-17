@@ -9,6 +9,7 @@ Imports Vortice.DirectWrite
 ''' 运行时自动切换其可见性。支持分割线和小字说明项。
 ''' </summary>
 <DefaultEvent("SelectedIndexChanged")>
+<ToolboxItem(True)>
 Public Class ModernTabListControl
     Implements IOuterToInnerRefreshFilter, D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource, D3D_IGpuDirtyRegionCoverage
 
@@ -910,7 +911,7 @@ Public Class ModernTabListControl
 
         Dim changed As Boolean = False
         Try
-            If ctrl.IsHandleCreated Then D3D_D2DInterop.SetWindowDpi(ctrl.Handle, hostDpi)
+            If ctrl.IsHandleCreated Then D3D_D2DInterop.SetWindowDpi(ctrl.Handle, D3D_DpiContext.FromControl(Me).DeviceDpi)
         Catch
         End Try
 
@@ -1211,7 +1212,7 @@ Public Class ModernTabListControl
 
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
         确保Owner()
-        If Me.Width <= 0 OrElse Me.Height <= 0 Then Return
+        If Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return
 
         Dim effectiveStripColor = 获取标签栏有效背景颜色()
 
@@ -1222,12 +1223,12 @@ Public Class ModernTabListControl
                                              _selectedIndex)
 
         If _backgroundSource IsNot Nothing Then
-            If Not context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.Width, Me.Height)) AndAlso
+            If Not context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)) AndAlso
                MyBase.BackColor.A > 0 Then
-                context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), MyBase.BackColor)
+                context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), MyBase.BackColor)
             End If
         ElseIf MyBase.BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), MyBase.BackColor)
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), MyBase.BackColor)
         End If
 
         绘制图形内容_GPU(context)
@@ -1236,11 +1237,11 @@ Public Class ModernTabListControl
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Friend Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Friend Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -1542,15 +1543,15 @@ Public Class ModernTabListControl
         ' 标签栏 / 内容区矩形
         Dim w As Integer = CInt(标签栏宽度 * s)
         If 标签页位置 = TabSideEnum.Left Then
-            _布局标签栏矩形 = New Rectangle(0, 0, w, Me.Height)
-            _布局内容区矩形 = New Rectangle(w, 0, Math.Max(0, Me.Width - w), Me.Height)
+            _布局标签栏矩形 = New Rectangle(0, 0, w, Me.DeviceLayout.Height)
+            _布局内容区矩形 = New Rectangle(w, 0, Math.Max(0, Me.DeviceLayout.Width - w), Me.DeviceLayout.Height)
         Else
-            _布局标签栏矩形 = New Rectangle(Me.Width - w, 0, w, Me.Height)
-            _布局内容区矩形 = New Rectangle(0, 0, Math.Max(0, Me.Width - w), Me.Height)
+            _布局标签栏矩形 = New Rectangle(Me.DeviceLayout.Width - w, 0, w, Me.DeviceLayout.Height)
+            _布局内容区矩形 = New Rectangle(0, 0, Math.Max(0, Me.DeviceLayout.Width - w), Me.DeviceLayout.Height)
         End If
 
         _布局搜索区高度 = If(_搜索框控件 Is Nothing, 0, 标签栏内边距.Top * s + _搜索框高度 * s)
-        _布局视口高度 = Math.Max(0, Me.Height - _布局搜索区高度)
+        _布局视口高度 = Math.Max(0, Me.DeviceLayout.Height - _布局搜索区高度)
 
         ' 项可见 / 高度 / 总高
         Dim requiredCapacity As Integer = Math.Max(count, 4)
@@ -1710,7 +1711,7 @@ Public Class ModernTabListControl
 
 
     Private Sub 更新底部圆角裁剪()
-        If _底部圆角半径 <= 0 OrElse ClientSize.Width <= 0 OrElse ClientSize.Height <= 0 Then
+        If _底部圆角半径 <= 0 OrElse DeviceLayout.ClientSize.Width <= 0 OrElse DeviceLayout.ClientSize.Height <= 0 Then
             还原所有绑定页圆角区域()
             Me.Region = Nothing
             _内容面板.Region = Nothing
@@ -1721,7 +1722,7 @@ Public Class ModernTabListControl
             Return
         End If
 
-        Using 路径 = 创建底部圆角路径(ClientSize, _底部圆角半径)
+        Using 路径 = 创建底部圆角路径(DeviceLayout.ClientSize, _底部圆角半径)
             Using 原始区域 As New Region(路径)
                 更新控件圆角区域(Me, 原始区域, _选项卡圆角区域)
                 Using 内容区域 As Region = 原始区域.Clone()
@@ -1861,8 +1862,8 @@ Public Class ModernTabListControl
             _标签栏滚动条.TrackRect = Rectangle.Empty
             Return
         End If
-        Dim sbContainerW As Integer = If(标签页位置 = TabSideEnum.Left, CInt(标签栏宽度 * s), Me.Width)
-        _标签栏滚动条.ComputeLayout(sbContainerW, Me.Height, 0, 0, CInt(标签栏内边距.Top * s) + searchAreaH, CInt(标签栏内边距.Bottom * s), CInt(滚动条宽度 * s), totalH, visibleH, CInt(_滚动偏移))
+        Dim sbContainerW As Integer = If(标签页位置 = TabSideEnum.Left, CInt(标签栏宽度 * s), Me.DeviceLayout.Width)
+        _标签栏滚动条.ComputeLayout(sbContainerW, Me.DeviceLayout.Height, 0, 0, CInt(标签栏内边距.Top * s) + searchAreaH, CInt(标签栏内边距.Bottom * s), CInt(滚动条宽度 * s), totalH, visibleH, CInt(_滚动偏移))
     End Sub
 
     Protected Overrides Sub OnResize(e As EventArgs)
@@ -2270,8 +2271,7 @@ Public Class ModernTabListControl
         请求GPU渲染()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         InvalidateFontResources()
         同步内容面板布局()
         请求GPU渲染()

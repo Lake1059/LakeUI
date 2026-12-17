@@ -338,7 +338,7 @@ Partial Public Class ModernTextBox
             Return
         End If
 
-        If Not hasLinks AndAlso context.SupportsRichTextRows Then
+        If _scrollAnimationRunning AndAlso Not hasLinks AndAlso context.SupportsRichTextRows Then
             Dim row = GetRichRow(lineIndex, vlStartCol, vlLength, lineStr, runs)
             If row IsNot Nothing Then
                 Using context.PushClip(New RectangleF(x, lineY, row.Width, _scaledLineHeight))
@@ -404,13 +404,19 @@ Partial Public Class ModernTextBox
         Dim measuredWidth As Single = If(measureAdvance OrElse underline, MeasureSegmentWidth(text, font), 0.0F)
         Dim layoutWidth As Single = Math.Max(1.0F, width)
         Dim layoutHeight As Single = Math.Max(1.0F, height)
-        Dim prepared As Func(Of Action(Of Byte(), Rectangle), Boolean) = Nothing
-        If lineNumber Then
-            If preparedLineNumbers.Count > 0 Then prepared = Function(upload) TryUploadPreparedLineNumber(text, layoutWidth, upload)
-        ElseIf preparedScrollRows.Count > 0 Then
-            prepared = Function(upload) TryUploadPreparedScrollRow(text, font, New SizeF(layoutWidth, layoutHeight), upload)
+        Dim textBounds As New RectangleF(x, y, layoutWidth, layoutHeight)
+        If Not _scrollAnimationRunning Then
+            ' 静止文字沿用通用 DrawText 的字形栅格相位、ClearType 判定及 SSAA。
+            context.DrawText(text, font, foreColor, textBounds, DpiScale(), Vortice.DirectWrite.TextAlignment.Leading, Vortice.DirectWrite.ParagraphAlignment.Center)
+        Else
+            Dim prepared As Func(Of Action(Of Byte(), Rectangle), Boolean) = Nothing
+            If lineNumber Then
+                If preparedLineNumbers.Count > 0 Then prepared = Function(upload) TryUploadPreparedLineNumber(text, layoutWidth, upload)
+            ElseIf preparedScrollRows.Count > 0 Then
+                prepared = Function(upload) TryUploadPreparedScrollRow(text, font, New SizeF(layoutWidth, layoutHeight), upload)
+            End If
+            context.DrawMovingText(text, font, foreColor, textBounds, DpiScale(), _textFormats, prepared)
         End If
-        context.DrawMovingText(text, font, foreColor, New RectangleF(x, y, layoutWidth, layoutHeight), DpiScale(), _textFormats, prepared)
 
         If underline AndAlso measuredWidth > 0.0F Then
             Dim drawWidth = If(width >= Short.MaxValue, measuredWidth, Math.Min(measuredWidth, width))

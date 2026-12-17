@@ -5,13 +5,13 @@ Partial Public Class EasyStatesPanel
     Implements ID3D12Renderable
 
     Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
-        If context Is Nothing OrElse Width <= 0 OrElse Height <= 0 Then Return
+        If context Is Nothing OrElse DeviceLayout.Width <= 0 OrElse DeviceLayout.Height <= 0 Then Return
         EnsureLayout()
 
         If _backgroundSource IsNot Nothing Then
             context.DrawBackgroundSource(_backgroundSource, ClientRectangle)
         ElseIf MyBase.BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Width, Height), MyBase.BackColor)
+            context.FillRectangle(New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height), MyBase.BackColor)
         End If
         DrawBackgroundAndFrame_DX12(context)
         DrawCards_DX12(context)
@@ -22,7 +22,7 @@ Partial Public Class EasyStatesPanel
 
     Private Sub DrawBackgroundAndFrame_DX12(context As D3D12_PaintContext)
         Dim s As Single = DpiScale()
-        Dim rect As New RectangleF(0, 0, Width, Height)
+        Dim rect As New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height)
         If _borderSize > 0 Then
             Dim half As Single = _borderSize * s / 2.0F
             rect.Inflate(-half, -half)
@@ -115,7 +115,7 @@ Partial Public Class EasyStatesPanel
 
     Private Sub DrawDisabledOverlay_DX12(context As D3D12_PaintContext)
         Dim s As Single = DpiScale()
-        Dim rect As New RectangleF(0, 0, Width, Height)
+        Dim rect As New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height)
         If _borderSize > 0 Then
             Dim half As Single = _borderSize * s / 2.0F
             rect.Inflate(-half, -half)

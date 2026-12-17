@@ -2,6 +2,7 @@
 Imports Vortice.Direct2D1
 
 <DefaultEvent("CheckedChanged")>
+<ToolboxItem(True)>
 Public Class BooleanSwitch
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, D3D_IGpuDirtyRegionCoverage, V5_IGpuPresentationSource
 
@@ -23,9 +24,9 @@ Public Class BooleanSwitch
     End Sub
 
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
-        If context Is Nothing OrElse Me.Width <= 0 OrElse Me.Height <= 0 Then Return
+        If context Is Nothing OrElse Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return
 
-        Dim bounds As New RectangleF(0, 0, Me.Width, Me.Height)
+        Dim bounds As New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
         Dim scale As Single = DpiScale()
         If 边框宽度 > 0 Then
             Dim half As Single = 边框宽度 * scale / 2.0F
@@ -33,7 +34,7 @@ Public Class BooleanSwitch
         End If
         If bounds.Width <= 0 OrElse bounds.Height <= 0 Then Return
 
-        Dim sourceRect As New RectangleF(0, 0, Me.Width, Me.Height)
+        Dim sourceRect As New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
         If _backgroundSource IsNot Nothing Then
             context.DrawBackgroundSource(Me, _backgroundSource, sourceRect)
         ElseIf MyBase.BackColor.A > 0 Then
@@ -48,7 +49,7 @@ Public Class BooleanSwitch
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Public Function CoversDirtyRegion(dirtyRegion As Rectangle) As Boolean Implements D3D_IGpuDirtyRegionCoverage.CoversDirtyRegion
@@ -199,8 +200,7 @@ Public Class BooleanSwitch
         End If
         请求GPU渲染()
     End Sub
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         请求GPU渲染()
     End Sub
 
@@ -230,7 +230,7 @@ Public Class BooleanSwitch
     End Function
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -239,9 +239,9 @@ Public Class BooleanSwitch
     End Sub
 
     Private Function 计算动画脏区() As Rectangle
-        If Me.Width <= 0 OrElse Me.Height <= 0 Then Return Rectangle.Empty
+        If Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return Rectangle.Empty
         Dim inflate As Integer = Math.Max(2, CInt(Math.Ceiling((边框宽度 + 2) * DpiScale())))
-        Dim rect As New Rectangle(0, 0, Me.Width, Me.Height)
+        Dim rect As New Rectangle(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
         rect.Inflate(inflate, inflate)
         Return Rectangle.Intersect(Me.ClientRectangle, rect)
     End Function

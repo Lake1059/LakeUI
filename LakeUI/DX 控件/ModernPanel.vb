@@ -11,6 +11,7 @@ Imports Vortice.Direct2D1
 <Docking(DockingBehavior.Ask)>
 <DefaultEvent("Scroll")>
 Public Class ModernPanel
+    Implements IUIScaleAware
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource, D3D_INativeTransparentPresentationSource
 
     ''' <summary>
@@ -70,6 +71,7 @@ Public Class ModernPanel
 #Region "构造"
 
     Public Sub New()
+        D3D_UIScale.Register(Me)
         InitializeComponent()
         SetStyle(ControlStyles.OptimizedDoubleBuffer Or
                  ControlStyles.AllPaintingInWmPaint Or
@@ -79,7 +81,7 @@ Public Class ModernPanel
                  ControlStyles.SupportsTransparentBackColor, True)
         UpdateStyles()
         Me.AutoScroll = False
-        _lastDeviceDpi = Me.DeviceDpi
+        _lastScale = DpiScale()
         AddHandler Me.Disposed, Sub() 停止图片动画()
     End Sub
 
@@ -98,7 +100,7 @@ Public Class ModernPanel
     End Sub
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -121,7 +123,7 @@ Public Class ModernPanel
             End If
             D3D_ControlSurfaceRegistry.PresentationModeChanged(Me)
             If IsHandleCreated Then UpdateStyles()
-            Parent?.Invalidate(Bounds, True)
+            Parent?.Invalidate(DeviceLayout.Bounds, True)
             Me.Invalidate(True)
         End If
         If 无渲染 Then
@@ -133,7 +135,7 @@ Public Class ModernPanel
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Private Function DpiScale() As Single
@@ -153,10 +155,10 @@ Public Class ModernPanel
         Dim inset As Integer = 获取边框内边距()
         Dim endFix As Integer = If(边框宽度 > 0, 1, 0)
         Return New Padding(
-            inset + Me.Padding.Left,
-            inset + Me.Padding.Top,
-            inset + Me.Padding.Right + endFix,
-            inset + Me.Padding.Bottom + endFix)
+            inset + Me.DeviceLayout.Padding.Left,
+            inset + Me.DeviceLayout.Padding.Top,
+            inset + Me.DeviceLayout.Padding.Right + endFix,
+            inset + Me.DeviceLayout.Padding.Bottom + endFix)
     End Function
 
     ''' <summary>重写 DisplayRectangle，使 Dock 子控件自动避开边框和滚动条区域。</summary>
@@ -167,8 +169,8 @@ Public Class ModernPanel
             Return New Rectangle(
                 ep.Left,
                 ep.Top,
-                Math.Max(0, Me.ClientSize.Width - ep.Horizontal - If(_showVScroll, sbReserve, 0)),
-                Math.Max(0, Me.ClientSize.Height - ep.Vertical - If(_showHScroll, sbReserve, 0)))
+                Math.Max(0, Me.DeviceLayout.ClientSize.Width - ep.Horizontal - If(_showVScroll, sbReserve, 0)),
+                Math.Max(0, Me.DeviceLayout.ClientSize.Height - ep.Vertical - If(_showHScroll, sbReserve, 0)))
         End Get
     End Property
 
@@ -201,8 +203,8 @@ Public Class ModernPanel
     Private Function 获取有效视口大小() As Size
         Dim ep As Padding = 获取有效内边距()
         Dim sbReserve As Integer = CInt(Math.Round(滚动条宽度 * DpiScale())) + D3D_ScrollBarRenderer.Margin
-        Dim w As Integer = Me.Width - ep.Horizontal - If(_showVScroll, sbReserve, 0)
-        Dim h As Integer = Me.Height - ep.Vertical - If(_showHScroll, sbReserve, 0)
+        Dim w As Integer = Me.DeviceLayout.Width - ep.Horizontal - If(_showVScroll, sbReserve, 0)
+        Dim h As Integer = Me.DeviceLayout.Height - ep.Vertical - If(_showHScroll, sbReserve, 0)
         Return New Size(Math.Max(0, w), Math.Max(0, h))
     End Function
 
@@ -491,7 +493,7 @@ Public Class ModernPanel
     Private Function 图片动画可以渲染() As Boolean
         If UseNativeTransparentPresentation Then Return False
         If Me.IsDisposed OrElse Not Me.IsHandleCreated Then Return False
-        If Me.Width <= 0 OrElse Me.Height <= 0 Then Return False
+        If Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return False
 
         Dim ctrl As Control = Me
         While ctrl IsNot Nothing
@@ -614,10 +616,10 @@ Public Class ModernPanel
     End Function
 
     Private Function 获取背景图片刷新区域() As Rectangle
-        If _image Is Nothing OrElse Me.ClientSize.Width <= 0 OrElse Me.ClientSize.Height <= 0 Then Return Me.ClientRectangle
+        If _image Is Nothing OrElse Me.DeviceLayout.ClientSize.Width <= 0 OrElse Me.DeviceLayout.ClientSize.Height <= 0 Then Return Me.ClientRectangle
 
         Dim s As Single = DpiScale()
-        Dim area As New RectangleF(0, 0, Me.Width, Me.Height)
+        Dim area As New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
         If 边框宽度 > 0 Then
             Dim half As Single = 边框宽度 * s / 2.0F
             area.Inflate(-half, -half)
@@ -1015,7 +1017,7 @@ Public Class ModernPanel
 
     Private _inScrollUpdate As Boolean = False
 
-    Private _lastDeviceDpi As Integer = 96
+    Private _lastScale As Single = 1
     Private _inDpiChange As Boolean = False
 
 #End Region
@@ -1052,13 +1054,13 @@ Public Class ModernPanel
             Dim inset As Integer = 获取边框内边距()
             Dim ep As Padding = 获取有效内边距()
             Dim sbReserve As Integer = scaledScrollBarWidth + D3D_ScrollBarRenderer.Margin
-            Dim viewW As Integer = Math.Max(0, Me.Width - ep.Horizontal - If(_showVScroll, sbReserve, 0))
-            Dim viewH As Integer = Math.Max(0, Me.Height - ep.Vertical - If(_showHScroll, sbReserve, 0))
+            Dim viewW As Integer = Math.Max(0, Me.DeviceLayout.Width - ep.Horizontal - If(_showVScroll, sbReserve, 0))
+            Dim viewH As Integer = Math.Max(0, Me.DeviceLayout.Height - ep.Vertical - If(_showHScroll, sbReserve, 0))
 
             If _showVScroll Then
                 Dim maxOff As Integer = Math.Max(0, _contentSize.Height - viewH)
                 _vScrollOffset = Math.Max(0, Math.Min(_vScrollOffset, maxOff))
-                _vScrollBar.ComputeLayout(Me.Width, Me.Height, scaledBorderWidth, scaledBorderRadius,
+                _vScrollBar.ComputeLayout(Me.DeviceLayout.Width, Me.DeviceLayout.Height, scaledBorderWidth, scaledBorderRadius,
                     ep.Top - inset, ep.Bottom - inset + If(_showHScroll, sbReserve, 0), scaledScrollBarWidth,
                     _contentSize.Height, viewH, _vScrollOffset)
             End If
@@ -1066,8 +1068,8 @@ Public Class ModernPanel
             If _showHScroll Then
                 Dim maxOff As Integer = Math.Max(0, _contentSize.Width - viewW)
                 _hScrollOffset = Math.Max(0, Math.Min(_hScrollOffset, maxOff))
-                Dim vsbReserved As Integer = If(_showVScroll, Me.Width - inset - _vScrollBar.VisualLeft, 0)
-                _hScrollBar.ComputeHorizontalLayout(Me.Width, Me.Height, scaledBorderWidth, scaledBorderRadius,
+                Dim vsbReserved As Integer = If(_showVScroll, Me.DeviceLayout.Width - inset - _vScrollBar.VisualLeft, 0)
+                _hScrollBar.ComputeHorizontalLayout(Me.DeviceLayout.Width, Me.DeviceLayout.Height, scaledBorderWidth, scaledBorderRadius,
                     ep.Left - inset, ep.Right - inset + vsbReserved, scaledScrollBarWidth,
                     _contentSize.Width, viewW, _hScrollOffset)
             End If
@@ -1094,8 +1096,8 @@ Public Class ModernPanel
         Dim sbReserve As Integer = scaledScrollBarWidth + D3D_ScrollBarRenderer.Margin
 
         ' 不含滚动条的完整视口
-        Dim fullW As Integer = Me.Width - ep.Horizontal
-        Dim fullH As Integer = Me.Height - ep.Vertical
+        Dim fullW As Integer = Me.DeviceLayout.Width - ep.Horizontal
+        Dim fullH As Integer = Me.DeviceLayout.Height - ep.Vertical
 
         ' 两轮检测：先各自判断，再考虑对方占用空间后重新判断
         Dim needV As Boolean = (滚动模式 And ScrollMode.Vertical) <> 0 AndAlso _contentSize.Height > fullH
@@ -1122,7 +1124,7 @@ Public Class ModernPanel
 
         ' 垂直
         If needV Then
-            _vScrollBar.ComputeLayout(Me.Width, Me.Height, scaledBorderWidth, scaledBorderRadius,
+            _vScrollBar.ComputeLayout(Me.DeviceLayout.Width, Me.DeviceLayout.Height, scaledBorderWidth, scaledBorderRadius,
                 ep.Top - inset, ep.Bottom - inset + If(needH, sbReserve, 0), scaledScrollBarWidth,
                 _contentSize.Height, viewH, _vScrollOffset)
             Dim maxOff As Integer = Math.Max(0, _contentSize.Height - viewH)
@@ -1131,13 +1133,13 @@ Public Class ModernPanel
             _vScrollOffset = 0
             _vScrollBar.ThumbRect = Rectangle.Empty
             _vScrollBar.TrackRect = Rectangle.Empty
-            _vScrollBar.VisualLeft = Me.Width
+            _vScrollBar.VisualLeft = Me.DeviceLayout.Width
         End If
 
         ' 水平
         If needH Then
-            Dim vsbReserved As Integer = If(needV, Me.Width - inset - _vScrollBar.VisualLeft, 0)
-            _hScrollBar.ComputeHorizontalLayout(Me.Width, Me.Height, scaledBorderWidth, scaledBorderRadius,
+            Dim vsbReserved As Integer = If(needV, Me.DeviceLayout.Width - inset - _vScrollBar.VisualLeft, 0)
+            _hScrollBar.ComputeHorizontalLayout(Me.DeviceLayout.Width, Me.DeviceLayout.Height, scaledBorderWidth, scaledBorderRadius,
                 ep.Left - inset, ep.Right - inset + vsbReserved, scaledScrollBarWidth,
                 _contentSize.Width, viewW, _hScrollOffset)
             Dim maxOff As Integer = Math.Max(0, _contentSize.Width - viewW)
@@ -1146,7 +1148,7 @@ Public Class ModernPanel
             _hScrollOffset = 0
             _hScrollBar.ThumbRect = Rectangle.Empty
             _hScrollBar.TrackRect = Rectangle.Empty
-            _hScrollBar.VisualTop = Me.Height
+            _hScrollBar.VisualTop = Me.DeviceLayout.Height
         End If
 
         应用子控件偏移()
@@ -1192,7 +1194,7 @@ Public Class ModernPanel
 
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
         If UseNativeTransparentPresentation Then Return
-        If context Is Nothing OrElse Me.Width < 1 OrElse Me.Height < 1 Then Return
+        If context Is Nothing OrElse Me.DeviceLayout.Width < 1 OrElse Me.DeviceLayout.Height < 1 Then Return
 
         更新滚动区域()
         绘制背景与边框_GPU(context)
@@ -1202,7 +1204,7 @@ Public Class ModernPanel
 
     Private Sub 绘制背景与边框_GPU(context As D3D_PaintContext)
         Dim scale As Single = Math.Max(0.01F, context.DpiScale)
-        Dim boundsRect As New RectangleF(0, 0, Me.Width, Me.Height)
+        Dim boundsRect As New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
         If 边框宽度 > 0 Then
             Dim half As Single = 边框宽度 * scale / 2.0F
             boundsRect.Inflate(-half, -half)
@@ -1586,6 +1588,7 @@ Public Class ModernPanel
 
     Protected Overrides Sub OnHandleCreated(e As EventArgs)
         MyBase.OnHandleCreated(e)
+        _lastScale = DpiScale()
         更新图片动画可见性订阅()
         更新图片动画运行状态()
     End Sub
@@ -1629,6 +1632,10 @@ Public Class ModernPanel
         请求GPU渲染()
     End Sub
 
+    Friend Sub BeginScaleLayout()
+        _inDpiChange = True
+    End Sub
+
     Protected Overrides Sub OnDpiChangedBeforeParent(e As EventArgs)
         _inDpiChange = True
         MyBase.OnDpiChangedBeforeParent(e)
@@ -1636,13 +1643,16 @@ Public Class ModernPanel
 
     Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
         MyBase.OnDpiChangedAfterParent(e)
+        If Not D3D_UIScale.Layout(Me).PendingDpi Then OnUIScaleChanged()
+    End Sub
 
-        Dim newDpi As Integer = Me.DeviceDpi
-        Dim oldDpi As Integer = _lastDeviceDpi
-        _lastDeviceDpi = newDpi
+    Private Sub OnUIScaleChanged() Implements IUIScaleAware.OnUIScaleChanged
 
-        If oldDpi > 0 AndAlso oldDpi <> newDpi Then
-            Dim ratio As Single = CSng(newDpi) / CSng(oldDpi)
+        Dim newScale = DpiScale()
+        Dim oldScale = _lastScale
+        _lastScale = newScale
+        If oldScale > 0 AndAlso oldScale <> newScale Then
+            Dim ratio = newScale / oldScale
 
             ' 按 DPI 比例缩放滚动偏移（像素坐标）
             _vScrollOffset = CInt(Math.Round(_vScrollOffset * ratio))
@@ -1773,9 +1783,9 @@ Public Class ModernPanel
         Dim ep As Padding = 获取有效内边距()
 
         ' 稳定的换行/换列边界：使用可能显示滚动条后的视口尺寸，避免布局-滚动条反馈环。
-        Dim wrapWidth As Integer = Math.Max(1, Me.Width - ep.Horizontal -
+        Dim wrapWidth As Integer = Math.Max(1, Me.DeviceLayout.Width - ep.Horizontal -
             If((滚动模式 And ScrollMode.Vertical) <> 0, sbReserve, 0))
-        Dim wrapHeight As Integer = Math.Max(1, Me.Height - ep.Vertical -
+        Dim wrapHeight As Integer = Math.Max(1, Me.DeviceLayout.Height - ep.Vertical -
             If((滚动模式 And ScrollMode.Horizontal) <> 0, sbReserve, 0))
 
         Dim x As Integer = 0
@@ -1853,8 +1863,8 @@ Public Class ModernPanel
 
     Private Sub PerformAutoSize()
         Dim preferred As Size = GetPreferredSize(Size.Empty)
-        If Me.Size <> preferred Then
-            Me.Size = preferred
+        If Me.DeviceLayout.Size <> preferred Then
+            Me.DeviceLayout.Size = preferred
         End If
     End Sub
 

@@ -142,9 +142,76 @@ internal static class UltraDetailListViewTests
         item.Checked = true; Assert(events.Count == 2, "Setting same value emits no events.");
     }
 
+    internal static void RunDragRegions(string backend)
+    {
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        GlobalOptions.SetRenderBackendAsync(backend == "DX11" ? RenderBackend.Direct3D11 : RenderBackend.Direct3D12).GetAwaiter().GetResult();
+        var originalScale = GlobalOptions.UIScale;
+        int checks = 0;
+        try
+        {
+            foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
+            foreach (bool multi in new[] { false, true })
+            {
+                GlobalOptions.UIScale = scale;
+                using var list = CreateList();
+                list.AllowDragReorder = true;
+                list.MultiSelect = multi;
+                list.DragSelectZoneRatio = .5f;
+                list.Groups.Add(new UltraDetailListView.ListGroup("custom"));
+                list.Groups.Add(new UltraDetailListView.ListGroup("system"));
+                var items = Enumerable.Range(0, 3).Select(i => new UltraDetailListView.ListItem(new UltraDetailListView.ListSubItem($"row {i}")) { GroupName = "custom" }).ToArray();
+                list.Items.AddRange(items);
+                var fixedItem = new UltraDetailListView.ListItem(new UltraDetailListView.ListSubItem("fixed")) { GroupName = "system" };
+                list.Items.Add(fixedItem);
+                _ = list.Handle;
+                var content = (Rectangle)Call(list, "获取内容区域");
+                int width = content.Width - (int)Call(list, "获取垂直滚动条占位宽度");
+                int middle = content.Left + (int)Math.Round(width * .5);
+                Assert(!(bool)Call(list, "是否在拖选区域", middle - 1) && (bool)Call(list, "是否在拖选区域", middle), $"{backend}/{scale}/{multi} half-width boundary");
+                checks++;
+                var rows = (IList)typeof(UltraDetailListView).GetField("_displayRows", Private)!.GetValue(list)!;
+                int source = Enumerable.Range(0, rows.Count).Single(i => ReferenceEquals(Field<object?>(rows[i]!, "Item"), items[0]));
+                int target = Enumerable.Range(0, rows.Count).Single(i => ReferenceEquals(Field<object?>(rows[i]!, "Item"), items[2]));
+                int sourceY = (int)Call(list, "获取行Y坐标", source) + 10;
+                int targetY = (int)Call(list, "获取行Y坐标", target) + Field<int>(rows[target]!, "Height") - 1;
+                bool Reordering() => (bool)typeof(UltraDetailListView).GetField("_isDragReordering", Private)!.GetValue(list)!;
+                bool Selecting() => (bool)typeof(UltraDetailListView).GetField("_isDragSelecting", Private)!.GetValue(list)!;
+                int changed = 0;
+                list.ItemOrderChanged += (_, _) => changed++;
+                list.Down(new Point(middle + 20, sourceY));
+                list.Drag(new Point(middle + 25, targetY));
+                Assert(!Reordering() && Selecting() == multi, $"{backend}/{scale}/{multi} right side never reorders");
+                list.Up(new Point(middle + 25, targetY));
+                Assert(list.Items.Take(3).SequenceEqual(items) && changed == 0, "Right-side drag preserves order.");
+                checks += 2;
+                list.ClearSelection();
+                list.Down(new Point(content.Left + 20, sourceY));
+                list.Drag(new Point(content.Left + 25, sourceY + 15));
+                Assert(Reordering(), $"{backend}/{scale}/{multi} left side starts reordering");
+                list.Drag(new Point(content.Left + 25, targetY));
+                list.Up(new Point(content.Left + 25, targetY));
+                Assert(list.Items.Take(3).SequenceEqual(new[] { items[1], items[2], items[0] }) && ReferenceEquals(list.Items[3], fixedItem) && changed == 1,
+                    "Left-side drag changes order only within the source group.");
+                Assert(items[0].Selected, "Reorder preserves selection.");
+                checks += 3;
+                list.DragSelectZoneRatio = 0;
+                list.DragSelectZoneWidth = 40;
+                int zone = content.Right - (int)Call(list, "获取垂直滚动条占位宽度") - (int)Math.Round(40 * (float)Call(list, "DpiScale"));
+                Assert(!(bool)Call(list, "是否在拖选区域", zone - 1) && (bool)Call(list, "是否在拖选区域", zone), "Fixed-width region respects DPI.");
+                list.DragSelectZoneRatio = 1;
+                Assert((bool)Call(list, "是否在拖选区域", content.Left), "Ratio one reserves entire content width.");
+                checks += 2;
+            }
+        }
+        finally { GlobalOptions.UIScale = originalScale; }
+        Console.WriteLine($"{backend} list drag regions passed {checks} checks.");
+    }
+
     private sealed class TestList : UltraDetailListView
     {
         public void Down(Point pt) => OnMouseDown(new MouseEventArgs(MouseButtons.Left, 1, pt.X, pt.Y, 0));
+        public void Drag(Point pt) => OnMouseMove(new MouseEventArgs(MouseButtons.Left, 0, pt.X, pt.Y, 0));
         public void Up(Point pt) => OnMouseUp(new MouseEventArgs(MouseButtons.Left, 1, pt.X, pt.Y, 0));
         public void Key(Keys key) => OnKeyDown(new KeyEventArgs(key));
     }

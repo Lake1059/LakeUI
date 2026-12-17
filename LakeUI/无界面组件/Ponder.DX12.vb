@@ -22,7 +22,7 @@ Partial Friend Class PonderOverlayForm
             context.DrawRectangle(_textRect, _owner.TextBorderColor, _owner.TextBorderWidth)
             Dim inner = New RectangleF(_textRect.X + _owner.TextPadding.Left, _textRect.Y + _owner.TextPadding.Top,
                                        Math.Max(1, _textRect.Width - _owner.TextPadding.Horizontal), Math.Max(1, _textRect.Height - _owner.TextPadding.Vertical))
-            context.DrawText(_item.Text, _font, Color.FromArgb(CInt(255 * p), _owner.TextColor), inner, DeviceDpi / 96.0F, Vortice.DirectWrite.TextAlignment.Leading, Vortice.DirectWrite.ParagraphAlignment.Near, True)
+            context.DrawText(_item.Text, _font, Color.FromArgb(CInt(255 * p), _owner.TextColor), inner, D3D_DpiContext.FromControl(Me).Scale, Vortice.DirectWrite.TextAlignment.Leading, Vortice.DirectWrite.ParagraphAlignment.Near, True)
             If _item.ConnectorEnabled Then DrawConnector(context, p)
         End If
         DrawButtons(context)
@@ -64,9 +64,9 @@ Partial Friend Class PonderOverlayForm
                     context.DrawLine(New Vector2(cx - s, cy - s), New Vector2(cx + s, cy), pen, 2)
                     context.DrawLine(New Vector2(cx + s, cy), New Vector2(cx - s, cy + s), pen, 2)
                 Case "auto"
-                    context.DrawText(If(_autoPlay, "||", ">"), _font, glyphColor, rect, DeviceDpi / 96.0F, Vortice.DirectWrite.TextAlignment.Center, Vortice.DirectWrite.ParagraphAlignment.Center, False)
+                    context.DrawText(If(_autoPlay, "||", ">"), _font, glyphColor, rect, D3D_DpiContext.FromControl(Me).Scale, Vortice.DirectWrite.TextAlignment.Center, Vortice.DirectWrite.ParagraphAlignment.Center, False)
                 Case "restart"
-                    context.DrawText("R", _font, glyphColor, rect, DeviceDpi / 96.0F, Vortice.DirectWrite.TextAlignment.Center, Vortice.DirectWrite.ParagraphAlignment.Center, False)
+                    context.DrawText("R", _font, glyphColor, rect, D3D_DpiContext.FromControl(Me).Scale, Vortice.DirectWrite.TextAlignment.Center, Vortice.DirectWrite.ParagraphAlignment.Center, False)
             End Select
         Next
     End Sub

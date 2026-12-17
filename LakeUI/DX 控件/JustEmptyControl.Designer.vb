@@ -1,6 +1,6 @@
 <Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()> _
 Partial Class JustEmptyControl
-    Inherits System.Windows.Forms.UserControl
+    Inherits LakeUserControl
 
     'UserControl 重写释放以清理组件列表。
     <System.Diagnostics.DebuggerNonUserCode()> _
@@ -23,7 +23,7 @@ Partial Class JustEmptyControl
     <System.Diagnostics.DebuggerStepThrough()> _
     Private Sub InitializeComponent()
         components = New System.ComponentModel.Container()
-        Me.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font
+        AutoScaleMode = AutoScaleMode.Inherit
     End Sub
 
 End Class

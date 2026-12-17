@@ -1,12 +1,12 @@
 Partial Public Class ExcellentProgressBar
     Implements ID3D12Renderable
     Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
-        If context Is Nothing OrElse Me.Width < 1 OrElse Me.Height < 1 Then Return
+        If context Is Nothing OrElse Me.DeviceLayout.Width < 1 OrElse Me.DeviceLayout.Height < 1 Then Return
 
         Dim scale As Single = DpiScale()
-        Dim p As Padding = Me.Padding
-        Dim sourceRect As New RectangleF(0, 0, Me.Width, Me.Height)
-        Dim bounds As New RectangleF(0, 0, Me.Width, Me.Height)
+        Dim p As Padding = Me.DeviceLayout.Padding
+        Dim sourceRect As New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
+        Dim bounds As New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
         If 边框宽度 > 0 Then
             Dim half As Single = 边框宽度 * scale / 2.0F
             bounds.Inflate(-half, -half)
@@ -37,7 +37,7 @@ Partial Public Class ExcellentProgressBar
 
     Private Sub 绘制文字_DX12(context As D3D12_PaintContext)
         Dim p As Padding = 文字边距
-        Dim textRect As New RectangleF(p.Left, p.Top, Math.Max(0, Me.Width - p.Horizontal), Math.Max(0, Me.Height - p.Vertical))
+        Dim textRect As New RectangleF(p.Left, p.Top, Math.Max(0, Me.DeviceLayout.Width - p.Horizontal), Math.Max(0, Me.DeviceLayout.Height - p.Vertical))
         If textRect.Width < 1 OrElse textRect.Height < 1 Then Return
         Dim flags As TextFormatFlags = TextFormatFlags.SingleLine Or TextFormatFlags.EndEllipsis
         Select Case TextAlign

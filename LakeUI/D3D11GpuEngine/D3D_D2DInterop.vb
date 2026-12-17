@@ -99,12 +99,15 @@ Public Module D3D_D2DInterop
         If control IsNot Nothing AndAlso Not control.IsDisposed Then
             Dim form As Form = Nothing
             Try
-                form = If(TypeOf control Is Form, DirectCast(control, Form), control.FindForm())
+                form = TryCast(control.TopLevelControl, Form)
+                If form Is Nothing Then form = control.FindForm()
             Catch
                 form = Nothing
             End Try
 
             If form IsNot Nothing AndAlso Not form.IsDisposed AndAlso form.IsHandleCreated Then
+                Dim messageDpi = D3D_UIScale.GetWindowDpi(form)
+                If messageDpi > 0 Then Return messageDpi
                 Dim authorityForm As Form = ResolveDpiAuthorityForm(form)
                 If authorityForm IsNot Nothing AndAlso Not authorityForm.IsDisposed AndAlso authorityForm.IsHandleCreated Then
                     Dim authorityDpi As Integer = TryGetDpiFromFormWindow(authorityForm)
@@ -132,30 +135,39 @@ Public Module D3D_D2DInterop
         Return 96
     End Function
 
+    ' WinForms 在 WM_DPICHANGED 中会替换 Font。只对确认由系统按比例生成的实例还原其逻辑字号。
+    Private ReadOnly logicalFonts As New Runtime.CompilerServices.ConditionalWeakTable(Of Font, LogicalFontSize)()
+    Private NotInheritable Class LogicalFontSize
+        Public Points As Single
+    End Class
+
+    Friend Function LogicalPoints(font As Font) As Single
+        Dim baseline As LogicalFontSize = Nothing
+        If logicalFonts.TryGetValue(font, baseline) Then Return baseline.Points
+        Return font.SizeInPoints
+    End Function
+
+    Friend Sub TrackScaledFont(previous As Font, current As Font, fromDpi As Integer, toDpi As Integer)
+        If previous Is Nothing OrElse current Is Nothing OrElse current Is previous OrElse fromDpi = toDpi Then Return
+        If Math.Abs(current.SizeInPoints - previous.SizeInPoints * toDpi / fromDpi) > 0.05 Then Return
+        logicalFonts.GetValue(current, Function(f) New LogicalFontSize With {.Points = LogicalPoints(previous)})
+    End Sub
+
     Public Function GetCurrentDpiScale(control As Control) As Single
-        Return Math.Max(0.01F, CSng(GetCurrentDpi(control)) / 96.0F)
+        Return D3D_DpiContext.FromControl(control).Scale
     End Function
 
     ''' <summary>
     ''' 返回 DirectWrite 应使用的物理像素字号。
     ''' </summary>
-    ''' <remarks>
-    ''' 不要在普通控件文字路径继续使用 <c>font.SizeInPoints * 96 / 72 * DpiScale</c>。
-    ''' WinForms 自动缩放后 <see cref="Font.SizeInPoints"/> 已经可能包含当前 DPI 的缩放结果，
-    ''' 再乘当前 DPI 会二次放大；而未激活的嵌入页面又可能仍保留 96 DPI 字体。
-    ''' 这里用 <c>Font.Height / Font.GetHeight(96)</c> 反推出字体实际基准 DPI，
-    ''' 让 DirectWrite 的字号跟 WinForms/GDI 当前字体状态一致。
-    ''' </remarks>
+    ''' <remarks>传入逻辑字号和宿主的有效比例，布局、预取和两个绘制后端使用同一快照。</remarks>
     Public Function GetDWriteFontSizePx(font As Font, dpiScale As Single) As Single
         If font Is Nothing Then Return 1.0F
 
-        Dim fallbackDpi As Integer = 96
-        If Not Single.IsNaN(dpiScale) AndAlso Not Single.IsInfinity(dpiScale) AndAlso dpiScale > 0.0F Then
-            fallbackDpi = Math.Max(1, CInt(Math.Round(dpiScale * 96.0F)))
-        End If
-
-        Dim baselineDpi As Integer = GetDWriteFontBaselineDpi(font, fallbackDpi)
-        Return Math.Max(1.0F, CSng(font.SizeInPoints * baselineDpi / 72.0F))
+        ' Font.Height 只反映 WinForms 已采用的系统基准，用户倍率不会写回 Font。
+        ' 直接采用调用方快照中的比例，避免后台测量时读取下一帧的倍率。
+        If Not Single.IsFinite(dpiScale) OrElse dpiScale <= 0 Then dpiScale = 1
+        Return Math.Max(1.0F, LogicalPoints(font) * (96.0F / 72.0F) * dpiScale)
     End Function
 
     ''' <summary>

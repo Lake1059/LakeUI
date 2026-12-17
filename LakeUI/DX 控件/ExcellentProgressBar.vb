@@ -2,6 +2,7 @@
 Imports Vortice.Direct2D1
 
 <DefaultEvent("ValueChanged")>
+<ToolboxItem(True)>
 Public Class ExcellentProgressBar
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, D3D_IGpuDirtyRegionCoverage, V5_IGpuPresentationSource
 
@@ -45,12 +46,12 @@ Public Class ExcellentProgressBar
     End Sub
 
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
-        If context Is Nothing OrElse Me.Width < 1 OrElse Me.Height < 1 Then Return
+        If context Is Nothing OrElse Me.DeviceLayout.Width < 1 OrElse Me.DeviceLayout.Height < 1 Then Return
 
         Dim scale As Single = DpiScale()
-        Dim p As Padding = Me.Padding
-        Dim sourceRect As New RectangleF(0, 0, Me.Width, Me.Height)
-        Dim bounds As New RectangleF(0, 0, Me.Width, Me.Height)
+        Dim p As Padding = Me.DeviceLayout.Padding
+        Dim sourceRect As New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
+        Dim bounds As New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
         If 边框宽度 > 0 Then
             Dim half As Single = 边框宽度 * scale / 2.0F
             bounds.Inflate(-half, -half)
@@ -80,7 +81,7 @@ Public Class ExcellentProgressBar
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Public Function CoversDirtyRegion(dirtyRegion As Rectangle) As Boolean Implements D3D_IGpuDirtyRegionCoverage.CoversDirtyRegion
@@ -89,7 +90,7 @@ Public Class ExcellentProgressBar
 
     Private Sub 绘制文字_GPU(context As D3D_PaintContext)
         Dim p As Padding = 文字边距
-        Dim textRect As New RectangleF(p.Left, p.Top, Math.Max(0, Me.Width - p.Horizontal), Math.Max(0, Me.Height - p.Vertical))
+        Dim textRect As New RectangleF(p.Left, p.Top, Math.Max(0, Me.DeviceLayout.Width - p.Horizontal), Math.Max(0, Me.DeviceLayout.Height - p.Vertical))
         If textRect.Width < 1 OrElse textRect.Height < 1 Then Return
         Dim flags As TextFormatFlags = TextFormatFlags.SingleLine Or TextFormatFlags.EndEllipsis
         Select Case TextAlign
@@ -303,7 +304,7 @@ Public Class ExcellentProgressBar
     End Function
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -320,8 +321,7 @@ Public Class ExcellentProgressBar
         请求GPU渲染()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         请求GPU渲染()
     End Sub
 #End Region

@@ -1,6 +1,6 @@
 <Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()> _
 Partial Class BooleanSwitch
-    Inherits System.Windows.Forms.UserControl
+    Inherits LakeUserControl
 
     'UserControl 重写释放以清理组件列表。
     <System.Diagnostics.DebuggerNonUserCode()> _
@@ -29,8 +29,7 @@ Partial Class BooleanSwitch
         ' 
         ' BooleanSwitch
         ' 
-        AutoScaleDimensions = New SizeF(120F, 120F)
-        AutoScaleMode = AutoScaleMode.Dpi
+        AutoScaleMode = AutoScaleMode.Inherit
         DoubleBuffered = True
         Name = "BooleanSwitch"
         Size = New Size(75, 35)

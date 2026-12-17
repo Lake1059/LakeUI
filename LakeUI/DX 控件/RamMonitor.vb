@@ -13,6 +13,7 @@ Imports Vortice.DirectWrite
 ''' 硬件信息通过 GetSystemFirmwareTable("RSMB") 解析 SMBIOS 表 17 (Memory Device) 得到。
 ''' </summary>
 <DefaultEvent("SampleUpdated")>
+<ToolboxItem(True)>
 Public Class RamMonitor
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource
 
@@ -582,12 +583,12 @@ Public Class RamMonitor
     End Sub
 
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
-        If Me.Width <= 0 OrElse Me.Height <= 0 Then Return
+        If Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return
 
         If _backgroundSource IsNot Nothing Then
-            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.Width, Me.Height))
+            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height))
         ElseIf MyBase.BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), MyBase.BackColor)
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), MyBase.BackColor)
         End If
 
         Dim history = 获取历史快照()
@@ -600,15 +601,15 @@ Public Class RamMonitor
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Private Sub 绘制图形内容_GPU(context As D3D_PaintContext, history As HistorySnapshot)
         Dim s As Single = DpiScale()
-        Dim pad As Padding = Me.Padding
+        Dim pad As Padding = Me.DeviceLayout.Padding
         Dim rect As New RectangleF(pad.Left * s, pad.Top * s,
-                                   Math.Max(0, Me.Width - (pad.Left + pad.Right) * s),
-                                   Math.Max(0, Me.Height - (pad.Top + pad.Bottom) * s))
+                                   Math.Max(0, Me.DeviceLayout.Width - (pad.Left + pad.Right) * s),
+                                   Math.Max(0, Me.DeviceLayout.Height - (pad.Top + pad.Bottom) * s))
         If rect.Width <= 0 OrElse rect.Height <= 0 Then Return
 
         绘制背景与边框_GPU(context, rect, s)
@@ -709,20 +710,20 @@ Public Class RamMonitor
 
     Private Sub 绘制禁用遮罩_GPU(context As D3D_PaintContext)
         Dim s As Single = DpiScale()
-        Dim pad As Padding = Me.Padding
+        Dim pad As Padding = Me.DeviceLayout.Padding
         Dim rect As New RectangleF(pad.Left * s, pad.Top * s,
-                                   Math.Max(0, Me.Width - (pad.Left + pad.Right) * s),
-                                   Math.Max(0, Me.Height - (pad.Top + pad.Bottom) * s))
+                                   Math.Max(0, Me.DeviceLayout.Width - (pad.Left + pad.Right) * s),
+                                   Math.Max(0, Me.DeviceLayout.Height - (pad.Top + pad.Bottom) * s))
         If rect.Width <= 0 OrElse rect.Height <= 0 Then Return
         填充圆角矩形_GPU(context, rect, 圆角半径值 * s, 禁用时遮罩颜色)
     End Sub
 
     Private Sub 绘制文字内容_GPU(context As D3D_PaintContext, history As HistorySnapshot)
         Dim s As Single = DpiScale()
-        Dim pad As Padding = Me.Padding
+        Dim pad As Padding = Me.DeviceLayout.Padding
         Dim rect As New RectangleF(pad.Left * s, pad.Top * s,
-                                   Math.Max(0, Me.Width - (pad.Left + pad.Right) * s),
-                                   Math.Max(0, Me.Height - (pad.Top + pad.Bottom) * s))
+                                   Math.Max(0, Me.DeviceLayout.Width - (pad.Left + pad.Right) * s),
+                                   Math.Max(0, Me.DeviceLayout.Height - (pad.Top + pad.Bottom) * s))
         If rect.Width <= 0 OrElse rect.Height <= 0 Then Return
 
         Dim innerPad As Single = 核心内边距值 * s
@@ -791,11 +792,11 @@ Public Class RamMonitor
             (RamMonitorStrings.Available, 格式化字节(hp.FreeBytes + hp.StandbyBytes))
         }
 
-        Dim lineH As Single = Math.Max(1.0F, System.Windows.Forms.TextRenderer.MeasureText("Ag", Me.Font).Height)
+        Dim lineH As Single = Math.Max(1.0F, D3D_TextInterop.MeasureLineHeight(Me.Font, DpiScale()))
         Dim maxLabel As Single = 0, maxValue As Single = 0
         For i As Integer = 0 To lines.Count - 1
-            maxLabel = Math.Max(maxLabel, System.Windows.Forms.TextRenderer.MeasureText(lines(i).label, Me.Font, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.NoPadding Or TextFormatFlags.SingleLine).Width)
-            maxValue = Math.Max(maxValue, System.Windows.Forms.TextRenderer.MeasureText(lines(i).value, Me.Font, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.NoPadding Or TextFormatFlags.SingleLine).Width)
+            maxLabel = Math.Max(maxLabel, D3D_TextInterop.MeasureText(lines(i).label, Me.Font, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.NoPadding Or TextFormatFlags.SingleLine, DpiScale()).Width)
+            maxValue = Math.Max(maxValue, D3D_TextInterop.MeasureText(lines(i).value, Me.Font, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.NoPadding Or TextFormatFlags.SingleLine, DpiScale()).Width)
         Next
 
         Dim panelPad As Single = 6 * s
@@ -989,7 +990,7 @@ Public Class RamMonitor
     End Function
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -1072,8 +1073,7 @@ Public Class RamMonitor
         请求GPU渲染()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         请求GPU渲染()
     End Sub
 

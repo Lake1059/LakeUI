@@ -269,7 +269,7 @@ Public Class ModernContextMenu
     End Property
 
     Private 图标大小 As Integer = 24
-    <Category("布局"), Description("图标绘制大小，同时决定图标列宽度；0 = 不保留图标列"), DefaultValue(GetType(Integer), "24"), Browsable(True)>
+    <Category("布局"), Description("图标绘制大小，0 表示隐藏图标。仅有图标或勾选标记的项预留对应空间。"), DefaultValue(GetType(Integer), "24"), Browsable(True)>
     Public Property IconSize As Integer
         Get
             Return 图标大小
@@ -294,16 +294,18 @@ Public Class ModernContextMenu
 
     Private Const 勾选最小宽度 As Integer = 20
 
-    Friend ReadOnly Property 有效图标列宽度 As Integer
-        Get
-            For Each item In 项目列表
-                If Not item.IsSeparator AndAlso Not item.IsDescription AndAlso item.Checked Then
-                    Return Math.Max(图标大小, Math.Max(勾选最小宽度, 勾选大小))
-                End If
-            Next
-            Return 图标大小
-        End Get
-    End Property
+    Private Function 获取项目图标宽度(item As ModernMenuItem, scale As Single) As Integer
+        If item.IsSeparator OrElse item.IsDescription Then Return 0
+        If item.Checked Then Return CInt(Math.Max(图标大小, Math.Max(勾选最小宽度, 勾选大小)) * scale)
+        Return If(item.Icon Is Nothing, 0, CInt(图标大小 * scale))
+    End Function
+
+    Private Function 获取项目文本左偏移(item As ModernMenuItem, scale As Single) As Integer
+        Dim offset = CInt(项目内边距.Left * scale)
+        Dim iconWidth = 获取项目图标宽度(item, scale)
+        If iconWidth > 0 Then offset += iconWidth + CInt(图标文字间距 * scale)
+        Return offset
+    End Function
 
     Private 内边距 As New Padding(1)
     <Category("布局"), Description("菜单内边距"), DefaultValue(GetType(Padding), "1, 1, 1, 1"), Browsable(True)>
@@ -911,10 +913,7 @@ Public Class ModernContextMenu
             Dim maxContentWidth As Integer = CInt(80 * s)
             项目区域列表.Clear()
 
-            Dim iconCol As Integer = CInt(菜单.有效图标列宽度 * s)
-            Dim ipL As Integer = CInt(菜单.项目内边距.Left * s)
             Dim ipR As Integer = CInt(菜单.项目内边距.Right * s)
-            Dim iconTextGap As Integer = If(iconCol > 0, CInt(菜单.图标文字间距 * s), 0)
             Dim arrowExtra As Integer = CInt(20 * s)
 
             For Each item In 菜单.项目列表
@@ -924,8 +923,8 @@ Public Class ModernContextMenu
                     currentY += sepH
                 Else
                     Dim font = If(item.IsDescription, If(item.Font, 菜单.说明字体), If(item.Font, 菜单.菜单字体))
-                    Dim textWidth = TextRenderer.MeasureText(item.Text, font).Width
-                    Dim w = ipL + iconCol + iconTextGap + textWidth + ipR + arrowExtra
+                    Dim textWidth = D3D_TextInterop.MeasureText(item.Text, font, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.SingleLine, DpiScale()).Width
+                    Dim w = 菜单.获取项目文本左偏移(item, s) + textWidth + ipR + arrowExtra
                     If Not item.IsDescription AndAlso item.SubMenu IsNot Nothing Then w += arrowExtra
                     maxContentWidth = Math.Max(maxContentWidth, w)
                     Dim h As Integer = CInt(If(item.IsDescription, 菜单.说明项高度, 菜单.项目高度) * s)
@@ -1071,7 +1070,7 @@ Public Class ModernContextMenu
         Private Sub DrawItemGraphics_GPU(context As D3D_PaintContext, item As ModernMenuItem, rect As Rectangle)
             Dim s As Single = DpiScale()
             Dim ipL As Integer = CInt(菜单.项目内边距.Left * s)
-            Dim iconCol As Integer = CInt(菜单.有效图标列宽度 * s)
+            Dim iconCol As Integer = 菜单.获取项目图标宽度(item, s)
 
             If iconCol > 0 Then
                 Dim iconX As Integer = rect.X + ipL
@@ -1090,19 +1089,16 @@ Public Class ModernContextMenu
 
         Private Sub DrawAllText_GPU(context As D3D_PaintContext)
             Dim s As Single = DpiScale()
-            Dim iconCol As Integer = CInt(菜单.有效图标列宽度 * s)
-            Dim ipL As Integer = CInt(菜单.项目内边距.Left * s)
             Dim ipR As Integer = CInt(菜单.项目内边距.Right * s)
             Dim ipT As Integer = CInt(菜单.项目内边距.Top * s)
             Dim ipB As Integer = CInt(菜单.项目内边距.Bottom * s)
-            Dim iconTextGap As Integer = If(iconCol > 0, CInt(菜单.图标文字间距 * s), 0)
 
             For i = 0 To 菜单.项目列表.Count - 1
                 If i >= 项目区域列表.Count Then Exit For
                 Dim item = 菜单.项目列表(i)
                 If item.IsSeparator Then Continue For
                 Dim rect = 项目区域列表(i)
-                Dim x As Integer = rect.X + ipL + iconCol + iconTextGap
+                Dim x As Integer = rect.X + 菜单.获取项目文本左偏移(item, s)
                 Dim font As Font
                 Dim foreColor As Color
                 If item.IsDescription Then
@@ -1115,7 +1111,7 @@ Public Class ModernContextMenu
                 If font Is Nothing OrElse foreColor.A = 0 Then Continue For
 
                 Dim arrowSpace As Integer = If(Not item.IsDescription AndAlso item.SubMenu IsNot Nothing, CInt(20 * s), 0)
-                Dim textRect As New RectangleF(x, rect.Y + ipT, rect.Width - ipL - iconCol - iconTextGap - ipR - arrowSpace, rect.Height - ipT - ipB)
+                Dim textRect As New RectangleF(x, rect.Y + ipT, rect.Right - x - ipR - arrowSpace, rect.Height - ipT - ipB)
                 If textRect.Width <= 0 OrElse textRect.Height <= 0 Then Continue For
 
                 context.DrawText(If(item.Text, ""), font, foreColor, textRect,
@@ -1225,7 +1221,17 @@ Public Class ModernContextMenu
                 获取根弹窗().关闭后触发项目 = item
                 关闭全部()
             Else
+                Dim wasChecked = item.Checked
                 item.PerformClick()
+                If IsDisposed OrElse Disposing OrElse 正在关闭 Then Return
+                If item.Checked <> wasChecked Then
+                    Dim oldWidth = Width
+                    计算布局()
+                    If Width <> oldWidth Then
+                        应用弹出区域(动画裁剪高度)
+                        更新阴影()
+                    End If
+                End If
                 RequestGpuRender()
             End If
         End Sub

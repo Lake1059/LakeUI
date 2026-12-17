@@ -1,6 +1,6 @@
 <Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()> _
 Partial Class ModernTabListControl
-    Inherits System.Windows.Forms.UserControl
+    Inherits LakeUserControl
 
     '重写释放以清理组件列表。
     <System.Diagnostics.DebuggerNonUserCode()>
@@ -31,8 +31,7 @@ Partial Class ModernTabListControl
         ' 
         ' ModernTabListControl
         ' 
-        AutoScaleDimensions = New SizeF(96F, 96F)
-        AutoScaleMode = AutoScaleMode.Dpi
+        AutoScaleMode = AutoScaleMode.Inherit
         DoubleBuffered = True
         Name = "ModernTabListControl"
         ResumeLayout(False)

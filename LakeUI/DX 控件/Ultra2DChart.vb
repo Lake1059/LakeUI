@@ -6,6 +6,7 @@ Imports D2D = Vortice.Direct2D1
 Imports DW = Vortice.DirectWrite
 
 <DefaultEvent("ChartChanged")>
+<ToolboxItem(True)>
 Public Class Ultra2DChart
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, D3D_IGpuDirtyRegionCoverage, V5_IGpuPresentationSource
 
@@ -1001,12 +1002,12 @@ Public Class Ultra2DChart
     End Sub
 
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
-        If Me.Width <= 0 OrElse Me.Height <= 0 Then Return
+        If Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return
 
         If _backgroundSource IsNot Nothing Then
-            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.Width, Me.Height))
+            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height))
         ElseIf MyBase.BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), MyBase.BackColor)
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), MyBase.BackColor)
         End If
 
         Dim layout = 获取布局()
@@ -1018,12 +1019,12 @@ Public Class Ultra2DChart
         End If
 
         If Not Enabled AndAlso 禁用时遮罩颜色.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), 禁用时遮罩颜色)
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), 禁用时遮罩颜色)
         End If
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Public Function CoversDirtyRegion(dirtyRegion As Rectangle) As Boolean Implements D3D_IGpuDirtyRegionCoverage.CoversDirtyRegion
@@ -1293,8 +1294,8 @@ Public Class Ultra2DChart
         Dim currentDpi As Integer = D3D_DpiContext.FromControl(Me).Dpi
         Dim cached = _layoutCache
         If cached IsNot Nothing AndAlso
-           cached.Width = Me.Width AndAlso
-           cached.Height = Me.Height AndAlso
+           cached.Width = Me.DeviceLayout.Width AndAlso
+           cached.Height = Me.DeviceLayout.Height AndAlso
            cached.Dpi = currentDpi AndAlso
            cached.DataVersion = _dataVersion AndAlso
            cached.StyleVersion = _styleVersion Then
@@ -1303,8 +1304,8 @@ Public Class Ultra2DChart
 
         Dim s As Single = DpiScale()
         Dim layout As New ChartLayoutInfo With {
-            .Width = Me.Width,
-            .Height = Me.Height,
+            .Width = Me.DeviceLayout.Width,
+            .Height = Me.DeviceLayout.Height,
             .Dpi = currentDpi,
             .DataVersion = _dataVersion,
             .StyleVersion = _styleVersion,
@@ -1317,9 +1318,9 @@ Public Class Ultra2DChart
             .Scale = s
         }
 
-        Dim left = Math.Min(Me.Width, Padding.Left)
-        Dim top = Math.Min(Me.Height, Padding.Top)
-        Dim outer As New RectangleF(left, top, Math.Max(0, Me.Width - left - Padding.Right), Math.Max(0, Me.Height - top - Padding.Bottom))
+        Dim left = Math.Min(Me.DeviceLayout.Width, DeviceLayout.Padding.Left)
+        Dim top = Math.Min(Me.DeviceLayout.Height, DeviceLayout.Padding.Top)
+        Dim outer As New RectangleF(left, top, Math.Max(0, Me.DeviceLayout.Width - left - DeviceLayout.Padding.Right), Math.Max(0, Me.DeviceLayout.Height - top - DeviceLayout.Padding.Bottom))
         layout.ChartRect = outer
         If outer.Width <= 0 OrElse outer.Height <= 0 Then
             _layoutCache = layout
@@ -2158,7 +2159,7 @@ Public Class Ultra2DChart
     End Function
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -3559,8 +3560,7 @@ Public Class Ultra2DChart
         NotifyStyleChanged()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         NotifyStyleChanged()
     End Sub
 

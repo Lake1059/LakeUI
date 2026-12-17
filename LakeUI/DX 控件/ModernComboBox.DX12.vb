@@ -85,8 +85,8 @@ Partial Public Class ModernComboBox
         Dim aaw As Integer = ArrowAreaWidth
         Dim bi As Integer = CInt(边框宽度 * s)
         Dim sepX As Single = w - aaw - If(bi > 0, bi / 2.0F, 0)
-        Dim topInset As Integer = Math.Max(Padding.Top, bi)
-        Dim bottomInset As Integer = Math.Max(Padding.Bottom, bi)
+        Dim topInset As Integer = Math.Max(DeviceLayout.Padding.Top, bi)
+        Dim bottomInset As Integer = Math.Max(DeviceLayout.Padding.Bottom, bi)
 
         If 显示分隔线 AndAlso 边框宽度 > 0 Then
             context.DrawLine(New Vector2(sepX, topInset), New Vector2(sepX, h - bottomInset), borderClr, 边框宽度 * s)

@@ -17,12 +17,12 @@ Partial Public Class ModernTabControl
 
     Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
         确保Owner()
-        If Me.Width <= 0 OrElse Me.Height <= 0 Then Return
+        If Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return
 
         If _backgroundSource IsNot Nothing Then
             context.DrawBackgroundSource(_backgroundSource, ClientRectangle)
         ElseIf MyBase.BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), MyBase.BackColor)
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), MyBase.BackColor)
         End If
 
         绘制图形内容_DX12(context)

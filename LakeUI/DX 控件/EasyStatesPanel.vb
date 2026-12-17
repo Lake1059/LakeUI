@@ -7,6 +7,7 @@ Imports Vortice.DirectWrite
 ''' 轻量状态卡片面板：以 Direct2D 独立渲染两行状态小卡片，并提供平滑竖向滚动。
 ''' </summary>
 <DefaultProperty("Items")>
+<ToolboxItem(True)>
 Partial Public Class EasyStatesPanel
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource
 
@@ -219,7 +220,7 @@ Partial Public Class EasyStatesPanel
     End Function
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -279,7 +280,7 @@ Partial Public Class EasyStatesPanel
         Dim key = prefix & "|" & font.FontFamily.Name & "|" & font.SizeInPoints.ToString(Globalization.CultureInfo.InvariantCulture) & "|" & text
         Dim height As Integer
         If Not _textHeightCache.TryGetValue(key, height) Then
-            height = Math.Max(1, TextRenderer.MeasureText(text, font).Height)
+            height = Math.Max(1, D3D_TextInterop.MeasureLineHeight(font, DpiScale()))
             _textHeightCache(key) = height
         End If
         Return height
@@ -666,7 +667,7 @@ Partial Public Class EasyStatesPanel
         _cardsViewportRect = RectangleF.Empty
         _contentHeight = 0
 
-        If Width <= 0 OrElse Height <= 0 Then
+        If DeviceLayout.Width <= 0 OrElse DeviceLayout.Height <= 0 Then
             StopScrollAnimation()
             _scrollOffset = 0.0F
             _scrollTargetOffset = 0.0F
@@ -683,8 +684,8 @@ Partial Public Class EasyStatesPanel
         Dim inner As New RectangleF(
             inset + contentPadding.Left,
             inset + contentPadding.Top,
-            Math.Max(0.0F, Width - inset * 2.0F - contentPadding.Horizontal),
-            Math.Max(0.0F, Height - inset * 2.0F - contentPadding.Vertical))
+            Math.Max(0.0F, DeviceLayout.Width - inset * 2.0F - contentPadding.Horizontal),
+            Math.Max(0.0F, DeviceLayout.Height - inset * 2.0F - contentPadding.Vertical))
 
         _cardsViewportRect = inner
         If _cardsViewportRect.Width <= 0 OrElse _cardsViewportRect.Height <= 0 Then
@@ -762,10 +763,10 @@ Partial Public Class EasyStatesPanel
 
     Private Function CalculateCardHeight(s As Single) As Single
         Dim flags As TextFormatFlags = TextFormatFlags.Left Or TextFormatFlags.Top Or TextFormatFlags.NoPadding Or TextFormatFlags.SingleLine
-        Dim mainH As Single = Math.Max(1, TextRenderer.MeasureText("Ag", Font, New Size(Integer.MaxValue, Integer.MaxValue), flags).Height)
+        Dim mainH As Single = Math.Max(1, D3D_TextInterop.MeasureText("Ag", Font, New Size(Integer.MaxValue, Integer.MaxValue), flags, DpiScale()).Height)
         Dim subH As Single
         Dim subFont = GetSubTextFont()
-        subH = Math.Max(1, TextRenderer.MeasureText("Ag", subFont, New Size(Integer.MaxValue, Integer.MaxValue), flags).Height)
+        subH = Math.Max(1, D3D_TextInterop.MeasureText("Ag", subFont, New Size(Integer.MaxValue, Integer.MaxValue), flags, DpiScale()).Height)
         Dim totalTextH As Single = mainH + subH + _mainSubTextSpacing * s
         Return Math.Max(_cardMinHeight * s, totalTextH + _cardVerticalPadding * s * 2.0F + TextRenderGuard(s))
     End Function
@@ -774,8 +775,8 @@ Partial Public Class EasyStatesPanel
         Dim s As Single = DpiScale()
         Dim scrollW As Integer = CInt(Math.Round(_scrollBarWidth * s))
         Dim padTop As Integer = Math.Max(0, CInt(Math.Round(_cardsViewportRect.Top - inset - D3D_ScrollBarRenderer.Margin)))
-        Dim padBottom As Integer = Math.Max(0, CInt(Math.Round(Height - _cardsViewportRect.Bottom - inset - D3D_ScrollBarRenderer.Margin)))
-        _scrollBar.ComputeLayout(Width, Height, borderPx, radiusPx, padTop, padBottom, scrollW,
+        Dim padBottom As Integer = Math.Max(0, CInt(Math.Round(DeviceLayout.Height - _cardsViewportRect.Bottom - inset - D3D_ScrollBarRenderer.Margin)))
+        _scrollBar.ComputeLayout(DeviceLayout.Width, DeviceLayout.Height, borderPx, radiusPx, padTop, padBottom, scrollW,
                                  Math.Max(1, _contentHeight),
                                  Math.Max(1, CInt(Math.Floor(_cardsViewportRect.Height))),
                                  CInt(Math.Round(_scrollOffset)))
@@ -818,13 +819,13 @@ Partial Public Class EasyStatesPanel
     End Sub
 
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
-        If context Is Nothing OrElse Width <= 0 OrElse Height <= 0 Then Return
+        If context Is Nothing OrElse DeviceLayout.Width <= 0 OrElse DeviceLayout.Height <= 0 Then Return
         EnsureLayout()
 
         If _backgroundSource IsNot Nothing Then
-            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Width, Height))
+            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height))
         ElseIf MyBase.BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Width, Height), MyBase.BackColor)
+            context.FillRectangle(New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height), MyBase.BackColor)
         End If
         DrawBackgroundAndFrame_GPU(context)
         DrawCards_GPU(context)
@@ -834,12 +835,12 @@ Partial Public Class EasyStatesPanel
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Private Sub DrawBackgroundAndFrame_GPU(context As D3D_PaintContext)
         Dim s As Single = DpiScale()
-        Dim rect As New RectangleF(0, 0, Width, Height)
+        Dim rect As New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height)
         If _borderSize > 0 Then
             Dim half As Single = _borderSize * s / 2.0F
             rect.Inflate(-half, -half)
@@ -932,7 +933,7 @@ Partial Public Class EasyStatesPanel
 
     Private Sub DrawDisabledOverlay_GPU(context As D3D_PaintContext)
         Dim s As Single = DpiScale()
-        Dim rect As New RectangleF(0, 0, Width, Height)
+        Dim rect As New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height)
         If _borderSize > 0 Then
             Dim half As Single = _borderSize * s / 2.0F
             rect.Inflate(-half, -half)
@@ -1165,8 +1166,7 @@ Partial Public Class EasyStatesPanel
         请求GPU渲染()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         ReleaseSubTextFont()
         _layoutDirty = True
         请求GPU渲染()

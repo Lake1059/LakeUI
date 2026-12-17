@@ -3,12 +3,12 @@ Imports Vortice.DirectWrite
 Partial Public Class RamMonitor
     Implements ID3D12Renderable
     Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
-        If Me.Width <= 0 OrElse Me.Height <= 0 Then Return
+        If Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return
 
         If _backgroundSource IsNot Nothing Then
             context.DrawBackgroundSource(_backgroundSource, ClientRectangle)
         ElseIf MyBase.BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), MyBase.BackColor)
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), MyBase.BackColor)
         End If
 
         Dim history = 获取历史快照()
@@ -22,10 +22,10 @@ Partial Public Class RamMonitor
 
     Private Sub 绘制图形内容_DX12(context As D3D12_PaintContext, history As HistorySnapshot)
         Dim s As Single = DpiScale()
-        Dim pad As Padding = Me.Padding
+        Dim pad As Padding = Me.DeviceLayout.Padding
         Dim rect As New RectangleF(pad.Left * s, pad.Top * s,
-                                   Math.Max(0, Me.Width - (pad.Left + pad.Right) * s),
-                                   Math.Max(0, Me.Height - (pad.Top + pad.Bottom) * s))
+                                   Math.Max(0, Me.DeviceLayout.Width - (pad.Left + pad.Right) * s),
+                                   Math.Max(0, Me.DeviceLayout.Height - (pad.Top + pad.Bottom) * s))
         If rect.Width <= 0 OrElse rect.Height <= 0 Then Return
 
         绘制背景与边框_DX12(context, rect, s)
@@ -117,20 +117,20 @@ Partial Public Class RamMonitor
 
     Private Sub 绘制禁用遮罩_DX12(context As D3D12_PaintContext)
         Dim s As Single = DpiScale()
-        Dim pad As Padding = Me.Padding
+        Dim pad As Padding = Me.DeviceLayout.Padding
         Dim rect As New RectangleF(pad.Left * s, pad.Top * s,
-                                   Math.Max(0, Me.Width - (pad.Left + pad.Right) * s),
-                                   Math.Max(0, Me.Height - (pad.Top + pad.Bottom) * s))
+                                   Math.Max(0, Me.DeviceLayout.Width - (pad.Left + pad.Right) * s),
+                                   Math.Max(0, Me.DeviceLayout.Height - (pad.Top + pad.Bottom) * s))
         If rect.Width <= 0 OrElse rect.Height <= 0 Then Return
         context.FillRoundedRectangle(rect, 圆角半径值 * s, 禁用时遮罩颜色)
     End Sub
 
     Private Sub 绘制文字内容_DX12(context As D3D12_PaintContext, history As HistorySnapshot)
         Dim s As Single = DpiScale()
-        Dim pad As Padding = Me.Padding
+        Dim pad As Padding = Me.DeviceLayout.Padding
         Dim rect As New RectangleF(pad.Left * s, pad.Top * s,
-                                   Math.Max(0, Me.Width - (pad.Left + pad.Right) * s),
-                                   Math.Max(0, Me.Height - (pad.Top + pad.Bottom) * s))
+                                   Math.Max(0, Me.DeviceLayout.Width - (pad.Left + pad.Right) * s),
+                                   Math.Max(0, Me.DeviceLayout.Height - (pad.Top + pad.Bottom) * s))
         If rect.Width <= 0 OrElse rect.Height <= 0 Then Return
 
         Dim innerPad As Single = 核心内边距值 * s
@@ -198,11 +198,11 @@ Partial Public Class RamMonitor
             (RamMonitorStrings.Available, 格式化字节(hp.FreeBytes + hp.StandbyBytes))
         }
 
-        Dim lineH As Single = Math.Max(1.0F, System.Windows.Forms.TextRenderer.MeasureText("Ag", Me.Font).Height)
+        Dim lineH As Single = Math.Max(1.0F, D3D_TextInterop.MeasureLineHeight(Me.Font, DpiScale()))
         Dim maxLabel As Single = 0, maxValue As Single = 0
         For i As Integer = 0 To lines.Count - 1
-            maxLabel = Math.Max(maxLabel, System.Windows.Forms.TextRenderer.MeasureText(lines(i).label, Me.Font, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.NoPadding Or TextFormatFlags.SingleLine).Width)
-            maxValue = Math.Max(maxValue, System.Windows.Forms.TextRenderer.MeasureText(lines(i).value, Me.Font, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.NoPadding Or TextFormatFlags.SingleLine).Width)
+            maxLabel = Math.Max(maxLabel, D3D_TextInterop.MeasureText(lines(i).label, Me.Font, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.NoPadding Or TextFormatFlags.SingleLine, DpiScale()).Width)
+            maxValue = Math.Max(maxValue, D3D_TextInterop.MeasureText(lines(i).value, Me.Font, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.NoPadding Or TextFormatFlags.SingleLine, DpiScale()).Width)
         Next
 
         Dim panelPad As Single = 6 * s

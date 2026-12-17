@@ -1,6 +1,6 @@
 <Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()> _
 Partial Class ModernTabControl
-    Inherits System.Windows.Forms.UserControl
+    Inherits LakeUserControl
 
     '重写释放以清理组件列表。
     <System.Diagnostics.DebuggerNonUserCode()>
@@ -37,7 +37,7 @@ Partial Class ModernTabControl
     Private Sub InitializeComponent()
         SuspendLayout()
         components = New System.ComponentModel.Container()
-        AutoScaleMode = AutoScaleMode.Dpi
+        AutoScaleMode = AutoScaleMode.Inherit
         DoubleBuffered = True
         Name = "ModernTabControl"
         Size = New Size(300, 300)

@@ -1,6 +1,6 @@
 <Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()>
 Partial Class MemberWall
-    Inherits System.Windows.Forms.UserControl
+    Inherits LakeUserControl
 
     <System.Diagnostics.DebuggerNonUserCode()>
     Protected Overrides Sub Dispose(disposing As Boolean)
@@ -23,8 +23,7 @@ Partial Class MemberWall
         ' 
         ' MemberWall
         ' 
-        AutoScaleDimensions = New SizeF(96.0F, 96.0F)
-        AutoScaleMode = AutoScaleMode.Dpi
+        AutoScaleMode = AutoScaleMode.Inherit
         DoubleBuffered = True
         Name = "MemberWall"
         Size = New Size(420, 260)

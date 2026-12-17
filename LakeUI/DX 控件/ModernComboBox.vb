@@ -3,6 +3,7 @@ Imports System.Numerics
 Imports Vortice.Direct2D1
 
 <DefaultEvent("SelectedIndexChanged")>
+<ToolboxItem(True)>
 Public Class ModernComboBox
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource
 
@@ -1377,11 +1378,11 @@ Public Class ModernComboBox
     End Function
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Friend Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Friend Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -1424,8 +1425,8 @@ Public Class ModernComboBox
         Dim aaw As Integer = ArrowAreaWidth
         Dim bi As Integer = CInt(边框宽度 * s)
         Dim sepX As Single = w - aaw - If(bi > 0, bi / 2.0F, 0)
-        Dim topInset As Integer = Math.Max(Padding.Top, bi)
-        Dim bottomInset As Integer = Math.Max(Padding.Bottom, bi)
+        Dim topInset As Integer = Math.Max(DeviceLayout.Padding.Top, bi)
+        Dim bottomInset As Integer = Math.Max(DeviceLayout.Padding.Bottom, bi)
 
         If 显示分隔线 AndAlso 边框宽度 > 0 Then
             Dim br = context.Compositor.BrushCache.GetSolidBrush(context.DeviceContext, borderClr, context.DeviceGeneration)
@@ -1979,7 +1980,7 @@ Public Class ModernComboBox
 
             _overlayMode = (owner.下拉显示模式 = DropDownDisplayMode.Overlay)
             _hasPrefixRow = _overlayMode AndAlso Not String.IsNullOrEmpty(owner.前置文本)
-            Dim layout As New DropDownLayout(Me, owner.Width)
+            Dim layout As New DropDownLayout(Me, owner.DeviceLayout.Width)
             Dim visCount As Integer = layout.VisCount
             _finalHeight = layout.FirstItemY + visCount * layout.ItemH + layout.Pad.Bottom + layout.Bw
             Dim scr As Screen = Screen.FromControl(owner)
@@ -2004,16 +2005,16 @@ Public Class ModernComboBox
                 End If
 
                 _overlayControlTop = comboScreenPt.Y - _originPt.Y
-                _overlayControlBottom = _overlayControlTop + owner.Height
+                _overlayControlBottom = _overlayControlTop + owner.DeviceLayout.Height
             Else
-                _originPt = owner.PointToScreen(New Point(0, owner.Height + owner.下拉间距))
+                _originPt = owner.PointToScreen(New Point(0, owner.DeviceLayout.Height + CInt(owner.下拉间距 * owner.DpiScale())))
                 If _originPt.Y + _finalHeight > scr.WorkingArea.Bottom Then
-                    _originPt = owner.PointToScreen(New Point(0, -_finalHeight - owner.下拉间距))
+                    _originPt = owner.PointToScreen(New Point(0, -_finalHeight - CInt(owner.下拉间距 * owner.DpiScale())))
                 End If
             End If
 
             Me.Location = _originPt
-            Me.Size = New Size(owner.Width, _finalHeight)
+            Me.Size = New Size(owner.DeviceLayout.Width, _finalHeight)
 
             _scrollBarVisible = owner._items.Count > owner.最大下拉项数
             If Not _overlayMode AndAlso owner._selectedIndex >= 0 Then
@@ -2866,7 +2867,7 @@ Public Class ModernComboBox
                                                                   FloatingToolTipSide.Left,
                                                                   FloatingToolTipSide.Right)
                     _tipForm.ShowTip(tipText, screenPt, _owner.CreateToolTipStyle(),
-                                     Math.Max(0, _owner.Width + gap * 2),
+                                     Math.Max(0, _owner.DeviceLayout.Width + gap * 2),
                                      preferredSide)
                     Return
                 End If
@@ -2922,10 +2923,10 @@ Public Class ModernComboBox
 
     Private Function 获取未偏移文本区域() As RectangleF
         Dim bi As Integer = CInt(边框宽度 * DpiScale())
-        Dim textLeft As Integer = Math.Max(Padding.Left, bi)
-        Dim textTop As Integer = Math.Max(Padding.Top, bi)
-        Dim textRight As Integer = Math.Max(Padding.Right, bi)
-        Dim textBottom As Integer = Math.Max(Padding.Bottom, bi)
+        Dim textLeft As Integer = Math.Max(DeviceLayout.Padding.Left, bi)
+        Dim textTop As Integer = Math.Max(DeviceLayout.Padding.Top, bi)
+        Dim textRight As Integer = Math.Max(DeviceLayout.Padding.Right, bi)
+        Dim textBottom As Integer = Math.Max(DeviceLayout.Padding.Bottom, bi)
         ' 没有分隔线时，文本只需避开箭头图形；编辑模式保留整个箭头点击区域。
         Dim rightEdge As Single = If(启用编辑 OrElse 显示分隔线,
                                      ClientRectangle.Width - ArrowAreaWidth,
@@ -2964,7 +2965,7 @@ Public Class ModernComboBox
 
     Private ReadOnly Property ArrowAreaWidth As Integer
         Get
-            Return Me.Height
+            Return Me.DeviceLayout.Height
         End Get
     End Property
 
@@ -3125,8 +3126,8 @@ Public Class ModernComboBox
         请求GPU渲染()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
+        If _droppedDown Then CloseDropDown()
         EnsureCaretVisible()
         请求GPU渲染()
     End Sub

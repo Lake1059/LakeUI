@@ -13,12 +13,7 @@ Partial Friend Class ExFloatingTipForm
             MessageDialogRendering12.FillRoundedRectangle(context, bounds, 主题.CardBackColor, windowRadius)
         End If
 
-        Dim textRect As New RectangleF(
-            卡片边框宽度 + 卡片内边距,
-            卡片边框宽度 + 卡片内边距,
-            Me.ClientSize.Width - (卡片边框宽度 + 卡片内边距) * 2,
-            Me.ClientSize.Height - (卡片边框宽度 + 卡片内边距) * 2)
-        MessageDialogRendering12.DrawText(context, 消息文本, 消息字体, textRect,
+        MessageDialogRendering12.DrawText(context, 消息文本, 消息字体, 文本区域,
             主题.MessageForeColor, 文本标志, SC)
 
         If 卡片边框宽度 > 0 Then

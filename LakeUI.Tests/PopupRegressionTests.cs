@@ -19,6 +19,7 @@ internal static class PopupRegressionTests
     internal static void Run()
     {
         CheckMenuBorder();
+        CheckMenuItemSpacing();
         CheckDropDownPrefix();
     }
 
@@ -114,6 +115,49 @@ internal static class PopupRegressionTests
             Require(popup.Region?.IsVisible(bottom) == true, "Menu lost the bottom border after the expand animation.");
 
             bool IsWhite(int x, int y) => pixels[(y * width + x) * 4] > 240;
+        }
+    }
+
+    private static void CheckMenuItemSpacing()
+    {
+        using var menu = new ModernContextMenu
+        {
+            BackColor = Color.Black, MenuForeColor = Color.White, CheckMarkColor = Color.Red,
+            BorderSize = 0, MenuPadding = Padding.Empty, IconSize = 0
+        };
+        var longest = new ModernContextMenu.ModernMenuItem("Menu item with a long caption")
+            { ToggleCheckOnClick = true, CloseOnClick = false };
+        var other = new ModernContextMenu.ModernMenuItem("Menu");
+        menu.Items.Add(longest);
+        menu.Items.Add(other);
+        using var popup = new ModernContextMenu.MenuPopupForm(menu, null);
+        _ = popup.Handle;
+        Call(popup, "计算布局");
+        int plainWidth = popup.ClientSize.Width;
+        other.Checked = true;
+        Call(popup, "计算布局");
+        Require(popup.ClientSize.Width == plainWidth, "Checking a short row widened the longer unchecked row.");
+
+        var pixels = ReadPopup(popup);
+        int rowHeight = popup.ClientSize.Height / 2;
+        float scale = D3D_DpiContext.FromControl(popup).Scale;
+        int markSpace = (int)Math.Round(20 * scale) + (int)Math.Round(menu.IconTextSpacing * scale);
+        Require(FirstTextX(1) - FirstTextX(0) == markSpace, "Only the checked row should indent its caption.");
+
+        var click = new MouseEventArgs(MouseButtons.Left, 1, plainWidth / 2, rowHeight / 2, 0);
+        Call(popup, "OnMouseClick", click);
+        Require(longest.Checked && popup.ClientSize.Width == plainWidth + markSpace,
+            "Checking the longest row in place did not make room for its mark.");
+        Call(popup, "OnMouseClick", click);
+        Require(!longest.Checked && popup.ClientSize.Width == plainWidth,
+            "Unchecking a row left space for another row's mark.");
+
+        int FirstTextX(int row)
+        {
+            for (int x = 0; x < plainWidth; x++)
+                for (int y = row * rowHeight; y < (row + 1) * rowHeight; y++)
+                    if (pixels[(y * plainWidth + x) * 4 + 1] > 100) return x;
+            throw new InvalidOperationException($"No caption in menu row {row}.");
         }
     }
 

@@ -26,8 +26,7 @@ Partial Class MarkDownViewer
         ' 
         ' MarkDownViewer
         ' 
-        AutoScaleDimensions = New SizeF(96F, 96F)
-        AutoScaleMode = AutoScaleMode.Dpi
+        AutoScaleMode = AutoScaleMode.Inherit
         DoubleBuffered = True
         Font = New Font("Microsoft YaHei UI", 10F)
         Name = "MarkDownViewer"

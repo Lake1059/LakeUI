@@ -5,8 +5,9 @@ Imports D2D = Vortice.Direct2D1
 
 ''' <summary>使用 GPU 呈现已解码图像，支持像素查询、平滑缩放、滚动、动图播放和像素选区。</summary>
 <DefaultEvent("SelectionChanged")>
+<ToolboxItem(True)>
 Public Class PixelPictureBox
-    Inherits UserControl
+    Inherits LakeUserControl
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource, D3D_IFloatPresentationSource, D3D_IFloatRenderingSource, D3D_IBackgroundOpacitySource
 
     ''' <summary>选区被程序设置、清空或鼠标完成绘制、移动、缩放后触发；交互过程可通过 SelectionRect 查询实时结果。</summary>
@@ -605,7 +606,7 @@ Public Class PixelPictureBox
     ''' <param name="anchor">缩放锚点的客户区坐标；Nothing 表示客户区中心。</param>
     Public Sub SetZoom(value As Double, Optional anchor As Point? = Nothing)
         If _source Is Nothing Then Return
-        ZoomTo(value, If(anchor.HasValue, anchor.Value, New Point(ClientSize.Width \ 2, ClientSize.Height \ 2)))
+        ZoomTo(value, If(anchor.HasValue, anchor.Value, New Point(DeviceLayout.ClientSize.Width \ 2, DeviceLayout.ClientSize.Height \ 2)))
     End Sub
 
     ''' <summary>将图像缩放目标重置为适应视口的最小倍率。</summary>
@@ -623,7 +624,7 @@ Public Class PixelPictureBox
     ''' <summary>在 GPU 绘制上下文中呈现背景、图像、选区和滚动条。</summary>
     ''' <param name="context">当前帧的 GPU 绘制上下文。</param>
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
-        If context Is Nothing OrElse Width <= 0 OrElse Height <= 0 Then Return
+        If context Is Nothing OrElse DeviceLayout.Width <= 0 OrElse DeviceLayout.Height <= 0 Then Return
         Dim originalLinearColors = context.UseLinearColors
         context.UseLinearColors = UseFloatRendering
         Try
@@ -644,7 +645,7 @@ Public Class PixelPictureBox
 
     Private Sub DrawBackground(context As D3D_PaintContext)
         If _backgroundSource IsNot Nothing Then
-            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Width, Height))
+            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height))
         Else
             context.FillRectangle(ClientRectangle, _backColor1)
         End If
@@ -802,7 +803,7 @@ Public Class PixelPictureBox
 
     Private Function FullViewportBounds() As RectangleF
         Dim inset = Math.Max(0, CInt(Math.Round(_borderSize * DpiScale())))
-        Return New RectangleF(inset, inset, Math.Max(0, Width - inset * 2), Math.Max(0, Height - inset * 2))
+        Return New RectangleF(inset, inset, Math.Max(0, DeviceLayout.Width - inset * 2), Math.Max(0, DeviceLayout.Height - inset * 2))
     End Function
 
     Private Function ViewportBounds() As RectangleF
@@ -1181,8 +1182,7 @@ Public Class PixelPictureBox
         RequestRender()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         StopZoomInteraction()
         UpdateZoomRange()
         _zoomMotion.Reset(Math.Log(_zoom))

@@ -5,20 +5,20 @@ Partial Public Class AgentDialogueList
     Implements ID3D12Renderable
 
     Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
-        If Width <= 0 OrElse Height <= 0 Then Return
+        If DeviceLayout.Width <= 0 OrElse DeviceLayout.Height <= 0 Then Return
         EnsureLayout()
         If _backgroundSource IsNot Nothing Then
             If Not context.DrawBackgroundSource(_backgroundSource, ClientRectangle) AndAlso BackColor.A > 0 Then
-                context.FillRectangle(New RectangleF(0, 0, Width, Height), BackColor)
+                context.FillRectangle(New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height), BackColor)
             End If
         ElseIf BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Width, Height), BackColor)
+            context.FillRectangle(New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height), BackColor)
         End If
-        context.FillRectangle(New RectangleF(0, 0, Width, Height), _backColor1)
+        context.FillRectangle(New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height), _backColor1)
 
-        Dim viewport As New RectangleF(Padding.Left, Padding.Top,
-                                       Math.Max(0, Width - Padding.Horizontal),
-                                       Math.Max(0, Height - Padding.Vertical))
+        Dim viewport As New RectangleF(DeviceLayout.Padding.Left, DeviceLayout.Padding.Top,
+                                       Math.Max(0, DeviceLayout.Width - DeviceLayout.Padding.Horizontal),
+                                       Math.Max(0, DeviceLayout.Height - DeviceLayout.Padding.Vertical))
         Using context.PushClip(viewport)
             For Each row In _rows
                 If row.Bounds.Bottom < viewport.Top OrElse row.Bounds.Top > viewport.Bottom Then Continue For
@@ -32,7 +32,7 @@ Partial Public Class AgentDialogueList
         DrawScrollBar(context)
         If _borderWidth > 0 AndAlso _borderColor.A > 0 Then
             Dim borderRect As New RectangleF(_borderWidth / 2.0F, _borderWidth / 2.0F,
-                                             Math.Max(0, Width - _borderWidth), Math.Max(0, Height - _borderWidth))
+                                             Math.Max(0, DeviceLayout.Width - _borderWidth), Math.Max(0, DeviceLayout.Height - _borderWidth))
             context.StrokeRoundedRectangle(borderRect, S(_cornerRadius), _borderColor, S(_borderWidth))
         End If
     End Sub

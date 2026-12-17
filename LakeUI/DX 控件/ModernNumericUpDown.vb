@@ -4,6 +4,7 @@ Imports System.Numerics
 Imports Vortice.Direct2D1
 
 <DefaultEvent("ValueChanged")>
+<ToolboxItem(True)>
 Public Class ModernNumericUpDown
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource
 
@@ -684,7 +685,7 @@ Public Class ModernNumericUpDown
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Private Sub 绘制背景_GPU(context As D3D_PaintContext, hasRadius As Boolean, sourceRect As RectangleF, boundsRect As RectangleF, bgClr As Color, bgClr2 As Color)
@@ -714,8 +715,8 @@ Public Class ModernNumericUpDown
         If aaw <= 0 Then Return
         Dim bi As Integer = CInt(边框宽度 * s)
         Dim sepX As Single = w - aaw - If(bi > 0, bi / 2.0F, 0)
-        Dim topInset As Integer = Math.Max(Padding.Top, bi)
-        Dim bottomInset As Integer = Math.Max(Padding.Bottom, bi)
+        Dim topInset As Integer = Math.Max(DeviceLayout.Padding.Top, bi)
+        Dim bottomInset As Integer = Math.Max(DeviceLayout.Padding.Bottom, bi)
         Dim rightInset As Integer = bi
         Dim buttonLeft As Single = sepX + If(bi > 0, bi / 2.0F, 0)
         Dim buttonWidth As Single = w - buttonLeft - rightInset
@@ -1227,7 +1228,7 @@ Public Class ModernNumericUpDown
     End Function
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -1290,8 +1291,7 @@ Public Class ModernNumericUpDown
         请求GPU渲染()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         请求GPU渲染()
     End Sub
 #End Region

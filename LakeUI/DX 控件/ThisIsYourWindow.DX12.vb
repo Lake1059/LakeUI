@@ -20,7 +20,7 @@ Partial Public Class ThisIsYourWindow
         Friend Function ChromeCacheKey() As Object
             Dim state = _owner.查找状态(_form)
             If state Is Nothing OrElse (_owner.BackdropMode <> BackdropModeEnum.None AndAlso _owner.BackdropMode <> BackdropModeEnum.Image) Then Return Nothing
-            Return (state.Dx12ChromeRevision, _viewportOrigin, _viewportSize, Size, _form.DeviceDpi, _form.WindowState,
+            Return (state.Dx12ChromeRevision, _viewportOrigin, _viewportSize, Size, D3D_DpiContext.FromControl(_form).Scale, _form.WindowState,
                     _form.Text, _form.Icon, _form.ShowIcon, _form.MaximizeBox, _form.MinimizeBox, _form.Font,
                     state.IsFullScreen, _owner.当前使用圆角模式(state), state.Activated, state.HoverHit, state.PressedHit, state.LayoutSignature,
                     GlobalOptions.GlobalTextQuality, D3D_HdrOutput.ImageRevision)

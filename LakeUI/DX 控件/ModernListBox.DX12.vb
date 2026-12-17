@@ -3,7 +3,7 @@ Imports Vortice.DirectWrite
 Partial Public Class ModernListBox
     Implements ID3D12Renderable
     Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
-        If Width < 1 OrElse Height < 1 Then Return
+        If DeviceLayout.Width < 1 OrElse DeviceLayout.Height < 1 Then Return
 
         Dim w As Integer = ClientRectangle.Width
         Dim h As Integer = ClientRectangle.Height
@@ -69,7 +69,7 @@ Partial Public Class ModernListBox
         Dim scaledIconH As Integer = CInt(Math.Round(图标尺寸.Height * s))
 
         Dim inset As Integer = 获取边框内边距()
-        Dim scrollW As Integer = If(Not _scrollBar.TrackRect.IsEmpty, Width - inset - _scrollBar.VisualLeft, 0)
+        Dim scrollW As Integer = If(Not _scrollBar.TrackRect.IsEmpty, DeviceLayout.Width - inset - _scrollBar.VisualLeft, 0)
         Dim availW As Integer = contentRect.Width - scrollW
 
         Dim animatingSingleSelection As Boolean =
@@ -129,7 +129,7 @@ Partial Public Class ModernListBox
         Dim scaledIconW As Integer = CInt(Math.Round(图标尺寸.Width * s))
         Dim scaledIconMR As Integer = CInt(Math.Round(图标右边距 * s))
         Dim inset As Integer = 获取边框内边距()
-        Dim scrollW As Integer = If(Not _scrollBar.TrackRect.IsEmpty, Width - inset - _scrollBar.VisualLeft, 0)
+        Dim scrollW As Integer = If(Not _scrollBar.TrackRect.IsEmpty, DeviceLayout.Width - inset - _scrollBar.VisualLeft, 0)
         Dim availW As Integer = contentRect.Width - scrollW
 
         Dim visCount As Integer = 估算可见行数()

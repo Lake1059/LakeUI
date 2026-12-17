@@ -193,7 +193,8 @@ Friend Class ExFloatingTipForm
 #Region "字段"
 
     Private 主题 As ExFloatingTipTheme
-    Private 锚点控件 As Control
+    Private ReadOnly 锚点控件 As Control
+    Private 锚点区域 As Rectangle
     Private 已关闭 As Boolean = False
     Private ReadOnly 毛玻璃 As MessageDialogBackdropController
 
@@ -201,9 +202,8 @@ Friend Class ExFloatingTipForm
     Private SC As Single = 1.0F
 
     ' 缩放后的尺寸
-    Private 卡片内边距 As Integer
     Private 卡片边框宽度 As Integer
-    Private 卡片最大宽度 As Integer
+    Private 文本区域 As RectangleF
 
     ' 文本
     Private 消息文本 As String
@@ -236,18 +236,11 @@ Friend Class ExFloatingTipForm
         Me.DoubleBuffered = True
         Me.BackColor = 主题.CardBackColor
 
-        SC = ResolveDpiScale(anchor)
-        卡片内边距 = 缩放逻辑尺寸(主题.Padding)
-        卡片边框宽度 = 缩放边框宽度(主题.CardBorderSize)
-        卡片最大宽度 = Math.Max(1, 缩放逻辑尺寸(主题.MaxWidth))
-
         消息字体 = New Font(MessageDialogRendering.ResolveDialogFontName(anchor, Me), 9.5F, FontStyle.Regular)
         消息文本 = prompt
-
-        滑动像素 = 缩放逻辑尺寸(主题.SlideDistance)
-
-        计算布局()
-        定位卡片()
+        If anchor Is Nothing Then 锚点区域 = New Rectangle(Cursor.Position, Size.Empty)
+        Dim scale = D3D_UIScale.RegisterPixelDialog(Me, AddressOf 更新缩放布局, If(anchor, Form.ActiveForm))
+        更新缩放布局(scale)
     End Sub
 
 #End Region
@@ -356,61 +349,41 @@ Friend Class ExFloatingTipForm
         TextFormatFlags.WordBreak Or TextFormatFlags.TextBoxControl Or
         TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter
 
-    Private Sub 计算布局()
-        ' 测量消息（约束宽度为实际可用文本宽度，即卡片最大宽度减去左右内边距）
-        Dim 最大文本宽 As Integer = Math.Max(1, 卡片最大宽度 - 卡片内边距 * 2 - 卡片边框宽度 * 2)
-        Dim 文本尺寸 = TextRenderer.MeasureText(
-            消息文本, 消息字体,
-            New Size(最大文本宽, Integer.MaxValue),
-            文本标志)
+    Private Sub 更新缩放布局(scale As Single)
+        SC = scale
+        卡片边框宽度 = 缩放边框宽度(主题.CardBorderSize)
+        滑动像素 = 缩放逻辑尺寸(主题.SlideDistance)
 
-        ' 卡片宽度 = 左右内边距 + 文本宽度（紧贴文本，无多余空白）
-        Dim 卡片宽度 As Integer = Math.Min(文本尺寸.Width + 卡片内边距 * 2 + 卡片边框宽度 * 2, 卡片最大宽度)
-
-        ' 用实际宽度重新测量
-        Dim 实际文本宽 As Integer = Math.Max(1, 卡片宽度 - 卡片内边距 * 2 - 卡片边框宽度 * 2)
-        文本尺寸 = TextRenderer.MeasureText(
-            消息文本, 消息字体,
-            New Size(实际文本宽, Integer.MaxValue),
-            文本标志)
-
-        ' 高度 = 上下内边距 + 文本高度
-        Dim 卡片高度 As Integer = 卡片内边距 * 2 + 卡片边框宽度 * 2 + 文本尺寸.Height
-
-        Me.ClientSize = New Size(Math.Max(1, 卡片宽度), Math.Max(1, 卡片高度))
-    End Sub
-
-    Private Sub 定位卡片()
-        Dim 屏幕区域 As Rectangle = Screen.FromPoint(Cursor.Position).WorkingArea
-        Dim gap As Integer = 缩放逻辑尺寸(主题.AnchorGap)
-        Dim 锚点中心X As Integer
-        Dim 锚点顶部Y As Integer
-
-        If 锚点控件 IsNot Nothing Then
-            Dim 锚点屏幕位置 As Point = 锚点控件.PointToScreen(Point.Empty)
-            锚点中心X = 锚点屏幕位置.X + 锚点控件.Width \ 2
-            锚点顶部Y = 锚点屏幕位置.Y
-        Else
-            锚点中心X = Cursor.Position.X
-            锚点顶部Y = Cursor.Position.Y
+        ' 无控件时保留触发提示时的鼠标位置，切换倍率不跟随之后的鼠标移动。
+        If 锚点控件 IsNot Nothing AndAlso Not 锚点控件.IsDisposed Then
+            锚点区域 = 锚点控件.RectangleToScreen(锚点控件.ClientRectangle)
         End If
+        Dim 中心X = 锚点区域.Left + 锚点区域.Width \ 2
+        Dim 工作区 = Screen.FromPoint(New Point(中心X, 锚点区域.Top)).WorkingArea
+        Dim 卡片最大宽度 = Math.Clamp(缩放逻辑尺寸(主题.MaxWidth), 1, 工作区.Width)
+        Dim 留白 = 卡片边框宽度 + 缩放逻辑尺寸(主题.Padding)
+        Dim 最大文本宽 = Math.Max(1, 卡片最大宽度 - 留白 * 2)
 
-        Dim x As Integer = 锚点中心X - Me.Width \ 2
-        Dim y As Integer = 锚点顶部Y - Me.Height - gap
-
-        If x < 屏幕区域.Left Then x = 屏幕区域.Left
-        If x + Me.Width > 屏幕区域.Right Then x = 屏幕区域.Right - Me.Width
-
-        If y < 屏幕区域.Top Then
-            If 锚点控件 IsNot Nothing Then
-                y = 锚点顶部Y + 锚点控件.Height + gap
-            Else
-                y = Cursor.Position.Y + gap
-            End If
+        ' 两个后端均用 DirectWrite 绘制，按相同字号和最终折行宽度确定高度。
+        Dim 文本尺寸 = D3D_TextInterop.MeasureText(消息文本, 消息字体, New Size(最大文本宽, Integer.MaxValue), 文本标志, SC)
+        Dim 文本宽 = Math.Clamp(文本尺寸.Width, 1, 最大文本宽)
+        If 文本宽 <> 最大文本宽 Then
+            文本尺寸 = D3D_TextInterop.MeasureText(消息文本, 消息字体, New Size(文本宽, Integer.MaxValue), 文本标志, SC)
         End If
-        If y + Me.Height > 屏幕区域.Bottom Then y = 屏幕区域.Bottom - Me.Height
+        ClientSize = New Size(Math.Min(卡片最大宽度, 文本宽 + 留白 * 2), Math.Min(工作区.Height, Math.Max(1, 文本尺寸.Height + 留白 * 2)))
+        文本区域 = New RectangleF(留白, 留白, Math.Max(0, ClientSize.Width - 留白 * 2), Math.Max(0, ClientSize.Height - 留白 * 2))
 
-        最终位置 = New Point(x, y)
+        Dim gap = 缩放逻辑尺寸(主题.AnchorGap)
+        Dim x = Math.Clamp(中心X - Width \ 2, 工作区.Left, 工作区.Right - Width)
+        Dim y = 锚点区域.Top - Height - gap
+        If y < 工作区.Top Then y = 锚点区域.Bottom + gap
+        最终位置 = New Point(x, Math.Clamp(y, 工作区.Top, 工作区.Bottom - Height))
+        If Not IsHandleCreated Then Return
+        If Not 正在展开动画 Then
+            Location = 最终位置
+            If Visible Then 毛玻璃?.Prepare()
+        End If
+        RequestGpuRender()
     End Sub
 
 #End Region
@@ -447,12 +420,7 @@ Friend Class ExFloatingTipForm
             MessageDialogRendering.FillRoundedRectangle(context, bounds, 主题.CardBackColor, windowRadius)
         End If
 
-        Dim textRect As New RectangleF(
-            卡片边框宽度 + 卡片内边距,
-            卡片边框宽度 + 卡片内边距,
-            Me.ClientSize.Width - (卡片边框宽度 + 卡片内边距) * 2,
-            Me.ClientSize.Height - (卡片边框宽度 + 卡片内边距) * 2)
-        MessageDialogRendering.DrawText(context, 消息文本, 消息字体, textRect,
+        MessageDialogRendering.DrawText(context, 消息文本, 消息字体, 文本区域,
             主题.MessageForeColor, 文本标志, SC)
 
         If 卡片边框宽度 > 0 Then
@@ -473,14 +441,6 @@ Friend Class ExFloatingTipForm
         If IsDisposed Then Return
         D3D_InvalidationRouter.RequestRender(Me, dirtyRect)
     End Sub
-
-    Private Shared Function ResolveDpiScale(anchor As Control) As Single
-        ' Popup 构造时自身句柄通常还没创建；优先继承锚点或活动窗口 DPI。
-        If anchor IsNot Nothing AndAlso Not anchor.IsDisposed Then Return D3D_DpiContext.FromControl(anchor).Scale
-        Dim active = Form.ActiveForm
-        If active IsNot Nothing AndAlso Not active.IsDisposed Then Return D3D_DpiContext.FromControl(active).Scale
-        Return 1.0F
-    End Function
 
     Private Function 缩放逻辑尺寸(value As Integer) As Integer
         Return Math.Max(0, CInt(Math.Round(value * SC, MidpointRounding.AwayFromZero)))

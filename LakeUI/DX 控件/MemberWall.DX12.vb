@@ -14,7 +14,7 @@ Partial Public Class MemberWall
 
     Private Sub DrawBackgroundAndFrame_DX12(context As D3D12_PaintContext)
         Dim s As Single = DpiScale()
-        Dim rect As New RectangleF(0, 0, Width, Height)
+        Dim rect As New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height)
         If _borderSize > 0 Then
             Dim half As Single = _borderSize * s / 2.0F
             rect.Inflate(-half, -half)
@@ -111,7 +111,7 @@ Partial Public Class MemberWall
 
     Private Sub DrawDisabledOverlay_DX12(context As D3D12_PaintContext)
         Dim s As Single = DpiScale()
-        Dim rect As New RectangleF(0, 0, Width, Height)
+        Dim rect As New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height)
         If _borderSize > 0 Then
             Dim half As Single = _borderSize * s / 2.0F
             rect.Inflate(-half, -half)

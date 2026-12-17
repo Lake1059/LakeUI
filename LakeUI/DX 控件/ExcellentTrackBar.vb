@@ -5,6 +5,7 @@ Imports D2D = Vortice.Direct2D1
 Imports DW = Vortice.DirectWrite
 
 <DefaultEvent("ValueChanged")>
+<ToolboxItem(True)>
 Public Class ExcellentTrackBar
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, D3D_IGpuDirtyRegionCoverage, V5_IGpuPresentationSource
 
@@ -266,7 +267,7 @@ Public Class ExcellentTrackBar
     End Function
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -874,13 +875,13 @@ Public Class ExcellentTrackBar
         Dim _滑块宽度 As Single = 滑块宽度 * s
         Dim _滑块高度 As Single = 滑块高度 * s
         Dim _标签连线长度 As Single = 标签连线长度 * s
-        Dim fontH As Integer = TextRenderer.MeasureText("A", 获取标签字体()).Height
-        Dim padL As Single = Padding.Left
-        Dim padR As Single = Padding.Right
-        Dim padT As Single = Padding.Top
-        Dim padB As Single = Padding.Bottom
-        Dim availW As Single = Me.Width - padL - padR
-        Dim availH As Single = Me.Height - padT - padB
+        Dim fontH As Integer = D3D_TextInterop.MeasureText("A", 获取标签字体(), New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.SingleLine, DpiScale()).Height
+        Dim padL As Single = DeviceLayout.Padding.Left
+        Dim padR As Single = DeviceLayout.Padding.Right
+        Dim padT As Single = DeviceLayout.Padding.Top
+        Dim padB As Single = DeviceLayout.Padding.Bottom
+        Dim availW As Single = Me.DeviceLayout.Width - padL - padR
+        Dim availH As Single = Me.DeviceLayout.Height - padT - padB
         ' 单侧标签所需空间：从轨道边缘出发 2px 间隙 + 连线 + 文字
         Dim labelUnit As Single = _轨道粗细 / 2.0F + fontH + _标签连线长度 + 2
         If 方向 = TrackOrientationEnum.Horizontal Then
@@ -902,7 +903,7 @@ Public Class ExcellentTrackBar
             For Each lbl In 标签列表
                 Dim txt = 获取标签显示文字(lbl)
                 If String.IsNullOrEmpty(txt) Then Continue For
-                Dim w = TextRenderer.MeasureText(txt, 获取标签字体()).Width
+                Dim w = D3D_TextInterop.MeasureText(txt, 获取标签字体(), New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.SingleLine, DpiScale()).Width
                 If lbl.Side = LabelSideEnum.TopOrLeft Then
                     If w > maxLeftW Then maxLeftW = w
                 Else
@@ -966,10 +967,10 @@ Public Class ExcellentTrackBar
         Dim coordinate As Single = 计算值对应轨道坐标(marker.Position)
         If 方向 = TrackOrientationEnum.Horizontal Then
             Return New RectangleF(coordinate - width / 2.0F,
-                                  If(marker.Side = LabelSideEnum.TopOrLeft, distance, Me.Height - distance - height),
+                                  If(marker.Side = LabelSideEnum.TopOrLeft, distance, Me.DeviceLayout.Height - distance - height),
                                   width, height)
         End If
-        Return New RectangleF(If(marker.Side = LabelSideEnum.TopOrLeft, distance, Me.Width - distance - width),
+        Return New RectangleF(If(marker.Side = LabelSideEnum.TopOrLeft, distance, Me.DeviceLayout.Width - distance - width),
                               coordinate - height / 2.0F, width, height)
     End Function
 
@@ -1003,11 +1004,11 @@ Public Class ExcellentTrackBar
     End Sub
 
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
-        If context Is Nothing OrElse Me.Width <= 0 OrElse Me.Height <= 0 Then Return
+        If context Is Nothing OrElse Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return
         If _backgroundSource IsNot Nothing Then
-            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.Width, Me.Height))
+            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height))
         ElseIf MyBase.BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), MyBase.BackColor)
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), MyBase.BackColor)
         End If
 
         Dim thumbRect As RectangleF = 计算滑块矩形()
@@ -1019,12 +1020,12 @@ Public Class ExcellentTrackBar
         绘制滑块文字_GPU(context, thumbRect)
 
         If Not Enabled Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), Color.FromArgb(128, BackColor))
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), Color.FromArgb(128, BackColor))
         End If
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Public Function CoversDirtyRegion(dirtyRegion As Rectangle) As Boolean Implements D3D_IGpuDirtyRegionCoverage.CoversDirtyRegion
@@ -1163,7 +1164,7 @@ Public Class ExcellentTrackBar
             If lbl.Position < 最小值 OrElse lbl.Position > 最大值 Then Continue For
             Dim displayText As String = 获取标签显示文字(lbl)
             If String.IsNullOrEmpty(displayText) Then Continue For
-            Dim textSize As Size = TextRenderer.MeasureText(displayText, labelFont)
+            Dim textSize As Size = D3D_TextInterop.MeasureText(displayText, labelFont, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.SingleLine, DpiScale())
             Dim coord As Single = 计算值对应轨道坐标(lbl.Position)
             Dim textRect As RectangleF
             If 方向 = TrackOrientationEnum.Horizontal Then
@@ -1556,8 +1557,7 @@ Public Class ExcellentTrackBar
         请求GPU渲染()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         请求GPU渲染()
     End Sub
 

@@ -470,10 +470,8 @@ Friend Class ExMsgBoxForm
         Dim 默认样式 As Integer = buttons And &HF00
 
         ' DPI 缩放
-        SC = D3D_DpiContext.FromControl(Me).Scale
+        SC = D3D_UIScale.RegisterPixelDialog(Me, AddressOf 更新缩放布局)
         缩放常量()
-        ' 自定义按钮模式：允许更宽窗体以承载多行信息
-        If 自定义按钮列表 IsNot Nothing Then 最大宽度 = CInt(900 * SC)
 
         ' 字体
         Dim fontName = MessageDialogRendering.ResolveDialogFontName(owner, Me)
@@ -493,6 +491,7 @@ Friend Class ExMsgBoxForm
         End If
         配置关闭行为(按钮样式)
         计算布局()
+        MessageDialogRendering.CenterOnOwner(Me, 拥有者)
 
         ' 聚焦默认按钮
         If 默认按钮序号 >= 0 AndAlso 默认按钮序号 < 操作按钮.Count Then
@@ -519,6 +518,13 @@ Friend Class ExMsgBoxForm
 
 #Region "界面构建"
 
+    Private Sub 更新缩放布局(scale As Single)
+        SC = scale
+        缩放常量()
+        计算布局()
+        RequestGpuRender()
+    End Sub
+
     Private Sub 缩放常量()
         标题栏高度 = CInt(L_标题栏高度 * SC)
         按钮区高度 = CInt(L_按钮区高度 * SC)
@@ -529,7 +535,7 @@ Friend Class ExMsgBoxForm
         按钮高度 = CInt(L_按钮高度 * SC)
         按钮间距 = CInt(L_按钮间距 * SC)
         最小宽度 = CInt(L_最小宽度 * SC)
-        最大宽度 = CInt(L_最大宽度 * SC)
+        最大宽度 = CInt(If(自定义按钮列表 Is Nothing, L_最大宽度, 900) * SC)
         关闭按钮宽 = CInt(L_关闭按钮宽 * SC)
         关闭按钮高 = CInt(L_关闭按钮高 * SC)
         最小内容高 = CInt(L_最小内容高 * SC)
@@ -612,7 +618,6 @@ Friend Class ExMsgBoxForm
             Dim 是默认 As Boolean = i = 默认按钮序号
             Dim btn As New ModernButton() With {
                 .Text = d.文本,
-                .Size = New Size(按钮宽度, 按钮高度),
                 .Font = New Font(MessageDialogRendering.ResolveDialogFontName(拥有者, Me), 9.0F),
                 .Tag = d.返回值,
                 .BorderRadius = 主题.ButtonBorderRadius,
@@ -664,10 +669,18 @@ Friend Class ExMsgBoxForm
 
         ' 计算宽度
         Dim 按钮宽合计 As Integer = 0
-        For Each btn In 操作按钮 : 按钮宽合计 += btn.Width : Next
+        For Each btn In 操作按钮
+            Dim w = 按钮宽度
+            If 自定义按钮列表 IsNot Nothing Then
+                Dim ts = D3D_TextInterop.MeasureText(btn.Text, 自定义按钮字体, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.SingleLine, SC)
+                w = Math.Max(w, ts.Width + CInt(24 * SC))
+            End If
+            btn.DeviceLayout.Size = New Size(w, 按钮高度)
+            按钮宽合计 += w
+        Next
         Dim 按钮组总宽 As Integer = 按钮宽合计 + Math.Max(0, 操作按钮.Count - 1) * 按钮间距 + 内边距 * 2
         Dim 内容需要宽 As Integer = 文本尺寸.Width + 图标占宽 + 内边距 * 2
-        Dim 标题需要宽 As Integer = TextRenderer.MeasureText(Me.Text, 标题字体).Width + 标题左边距 + 关闭按钮宽 + 标题左边距
+        Dim 标题需要宽 As Integer = D3D_TextInterop.MeasureWidth(Me.Text, 标题字体, SC) + 标题左边距 + 关闭按钮宽 + 标题左边距
 
         Dim 窗体宽度 As Integer = Math.Max(最小宽度, Math.Max(按钮组总宽, Math.Max(内容需要宽, 标题需要宽)))
         窗体宽度 = Math.Min(窗体宽度, 最大宽度)
@@ -711,11 +724,9 @@ Friend Class ExMsgBoxForm
         Dim btnX As Integer = 窗体宽度 - 内边距 - 按钮组宽度
         Dim btnY As Integer = 按钮区域.Y + (按钮区高度 - 按钮高度) \ 2
         For Each btn In 操作按钮
-            btn.Location = New Point(btnX, btnY)
-            btnX += btn.Width + 按钮间距
+            btn.DeviceLayout.Location = New Point(btnX, btnY)
+            btnX += btn.DeviceLayout.Width + 按钮间距
         Next
-
-        MessageDialogRendering.CenterOnOwner(Me, 拥有者)
     End Sub
 
 #End Region
@@ -921,12 +932,8 @@ Friend Class ExMsgBoxForm
         For i = 0 To 自定义按钮列表.Count - 1
             Dim def = 自定义按钮列表(i)
             Dim 是默认 As Boolean = (i = 默认按钮序号) OrElse def.IsAccent
-            ' 按文本宽度自适应（最小=按钮宽度）
-            Dim ts = TextRenderer.MeasureText(If(def.Text, ""), 按钮字体)
-            Dim w = Math.Max(按钮宽度, ts.Width + CInt(24 * SC))
             Dim btn As New ModernButton() With {
                 .Text = If(def.Text, ""),
-                .Size = New Size(w, 按钮高度),
                 .Font = 按钮字体,
                 .Tag = def,
                 .BorderRadius = 主题.ButtonBorderRadius,

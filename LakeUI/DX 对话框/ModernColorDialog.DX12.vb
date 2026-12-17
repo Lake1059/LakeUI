@@ -208,7 +208,7 @@ Partial Public Class ModernColorDialog
         Dim flagsMain As TextFormatFlags = TextFormatFlags.Left Or TextFormatFlags.Top Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine
         Dim flagsHint As TextFormatFlags = TextFormatFlags.Left Or TextFormatFlags.Bottom Or TextFormatFlags.EndEllipsis Or TextFormatFlags.SingleLine
         MessageDialogRendering12.DrawText(context, 取界面文本("FavoritesTitle", "收藏夹"), Font, l.FavoriteTitleMain, ForeColor, flagsMain, s)
-        Using hintFont As New Font(Font.Name, Math.Max(1.0F, Font.Size - 1.2F), FontStyle.Regular, GraphicsUnit.Point)
+        Using hintFont As New Font(Font.Name, Math.Max(1.0F, D3D_D2DInterop.LogicalPoints(Font) - 1.2F), FontStyle.Regular, GraphicsUnit.Point)
             MessageDialogRendering12.DrawText(context,
                                             取界面文本("FavoritesHint", "左键读取，右键写入，中键清除，仅保留在当前应用程序运行周期内"),
                                             hintFont,

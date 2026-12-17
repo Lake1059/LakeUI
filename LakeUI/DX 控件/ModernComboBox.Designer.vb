@@ -1,6 +1,6 @@
 <Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()> _
 Partial Class ModernComboBox
-    Inherits System.Windows.Forms.UserControl
+    Inherits LakeUserControl
 
     'UserControl 重写释放以清理组件列表。
     <System.Diagnostics.DebuggerNonUserCode()> _
@@ -26,8 +26,7 @@ Partial Class ModernComboBox
         ' 
         ' ModernComboBox
         ' 
-        AutoScaleDimensions = New SizeF(120F, 120F)
-        AutoScaleMode = AutoScaleMode.Dpi
+        AutoScaleMode = AutoScaleMode.Inherit
         DoubleBuffered = True
         Name = "ModernComboBox"
         Size = New Size(200, 40)

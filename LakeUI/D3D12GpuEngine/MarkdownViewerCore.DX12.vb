@@ -369,7 +369,7 @@ Partial Public Class MarkdownViewerCore
         Dim participantWidth As Integer = 0
         Dim stepX As Single = 0
         Dim participantFont = CreateMermaidFont(participants, width, scale, baseFont, participantWidth, stepX)
-        Dim messageFont = New Font(baseFont.FontFamily, baseFont.SizeInPoints, baseFont.Style)
+        Dim messageFont = New Font(baseFont.FontFamily, D3D_D2DInterop.LogicalPoints(baseFont), baseFont.Style)
         Using participantFont
             Using messageFont
                 Dim lineHeight = Math.Max(GetLayoutLineHeight(participantFont), GetLayoutLineHeight(messageFont))

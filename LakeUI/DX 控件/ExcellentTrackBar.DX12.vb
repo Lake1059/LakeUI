@@ -5,11 +5,11 @@ Partial Public Class ExcellentTrackBar
     Implements ID3D12Renderable
 
     Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
-        If context Is Nothing OrElse Me.Width <= 0 OrElse Me.Height <= 0 Then Return
+        If context Is Nothing OrElse Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return
         If _backgroundSource IsNot Nothing Then
             context.DrawBackgroundSource(_backgroundSource, ClientRectangle)
         ElseIf MyBase.BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), MyBase.BackColor)
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), MyBase.BackColor)
         End If
 
         Dim thumbRect As RectangleF = 计算滑块矩形()
@@ -21,7 +21,7 @@ Partial Public Class ExcellentTrackBar
         绘制滑块文字_DX12(context, thumbRect)
 
         If Not Enabled Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), Color.FromArgb(128, BackColor))
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), Color.FromArgb(128, BackColor))
         End If
     End Sub
 
@@ -114,7 +114,7 @@ Partial Public Class ExcellentTrackBar
             If lbl.Position < 最小值 OrElse lbl.Position > 最大值 Then Continue For
             Dim displayText As String = 获取标签显示文字(lbl)
             If String.IsNullOrEmpty(displayText) Then Continue For
-            Dim textSize As Size = TextRenderer.MeasureText(displayText, labelFont)
+            Dim textSize As Size = D3D_TextInterop.MeasureText(displayText, labelFont, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.SingleLine, DpiScale())
             Dim coord As Single = 计算值对应轨道坐标(lbl.Position)
             Dim textRect As RectangleF
             If 方向 = TrackOrientationEnum.Horizontal Then

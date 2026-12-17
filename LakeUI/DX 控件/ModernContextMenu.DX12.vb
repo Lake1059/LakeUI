@@ -70,7 +70,7 @@ Partial Public Class ModernContextMenu
         Private Sub DrawItemGraphics_DX12(context As D3D12_PaintContext, item As ModernMenuItem, rect As Rectangle)
             Dim s As Single = DpiScale()
             Dim ipL As Integer = CInt(菜单.项目内边距.Left * s)
-            Dim iconCol As Integer = CInt(菜单.有效图标列宽度 * s)
+            Dim iconCol As Integer = 菜单.获取项目图标宽度(item, s)
 
             If iconCol > 0 Then
                 Dim iconX As Integer = rect.X + ipL
@@ -89,19 +89,16 @@ Partial Public Class ModernContextMenu
 
         Private Sub DrawAllText_DX12(context As D3D12_PaintContext)
             Dim s As Single = DpiScale()
-            Dim iconCol As Integer = CInt(菜单.有效图标列宽度 * s)
-            Dim ipL As Integer = CInt(菜单.项目内边距.Left * s)
             Dim ipR As Integer = CInt(菜单.项目内边距.Right * s)
             Dim ipT As Integer = CInt(菜单.项目内边距.Top * s)
             Dim ipB As Integer = CInt(菜单.项目内边距.Bottom * s)
-            Dim iconTextGap As Integer = If(iconCol > 0, CInt(菜单.图标文字间距 * s), 0)
 
             For i = 0 To 菜单.项目列表.Count - 1
                 If i >= 项目区域列表.Count Then Exit For
                 Dim item = 菜单.项目列表(i)
                 If item.IsSeparator Then Continue For
                 Dim rect = 项目区域列表(i)
-                Dim x As Integer = rect.X + ipL + iconCol + iconTextGap
+                Dim x As Integer = rect.X + 菜单.获取项目文本左偏移(item, s)
                 Dim font As Font
                 Dim foreColor As Color
                 If item.IsDescription Then
@@ -114,7 +111,7 @@ Partial Public Class ModernContextMenu
                 If font Is Nothing OrElse foreColor.A = 0 Then Continue For
 
                 Dim arrowSpace As Integer = If(Not item.IsDescription AndAlso item.SubMenu IsNot Nothing, CInt(20 * s), 0)
-                Dim textRect As New RectangleF(x, rect.Y + ipT, rect.Width - ipL - iconCol - iconTextGap - ipR - arrowSpace, rect.Height - ipT - ipB)
+                Dim textRect As New RectangleF(x, rect.Y + ipT, rect.Right - x - ipR - arrowSpace, rect.Height - ipT - ipB)
                 If textRect.Width <= 0 OrElse textRect.Height <= 0 Then Continue For
 
                 context.DrawText(If(item.Text, ""), font, foreColor, textRect, s,

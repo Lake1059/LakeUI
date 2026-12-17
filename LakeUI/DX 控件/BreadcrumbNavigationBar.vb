@@ -5,6 +5,7 @@ Imports Vortice.Direct2D1
 ''' Win11 文件资源管理器风格的面包屑导航控件。
 ''' </summary>
 <DefaultEvent("ItemClicked")>
+<ToolboxItem(True)>
 Public Class BreadcrumbNavigationBar
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, D3D_IGpuDirtyRegionCoverage, V5_IGpuPresentationSource
 
@@ -668,7 +669,7 @@ Public Class BreadcrumbNavigationBar
     End Sub
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -686,12 +687,12 @@ Public Class BreadcrumbNavigationBar
         Dim aaw As Integer = CInt(箭头区域宽度 * s)
         Dim iconSize As Integer = CInt(图标大小 * s)
         Dim iconSpacing As Integer = CInt(图标与文本间距 * s)
-        Dim contentLeft As Integer = Me.Padding.Left
-        Dim contentTop As Integer = Me.Padding.Top
-        Dim contentHeight As Integer = Math.Max(0, ClientRectangle.Height - Me.Padding.Vertical)
+        Dim contentLeft As Integer = Me.DeviceLayout.Padding.Left
+        Dim contentTop As Integer = Me.DeviceLayout.Padding.Top
+        Dim contentHeight As Integer = Math.Max(0, ClientRectangle.Height - Me.DeviceLayout.Padding.Vertical)
         Dim itemY As Integer = contentTop + padY
         Dim itemH As Integer = Math.Max(0, contentHeight - padY * 2)
-        Dim availableRight As Integer = ClientRectangle.Width - Me.Padding.Right
+        Dim availableRight As Integer = ClientRectangle.Width - Me.DeviceLayout.Padding.Right
 
         ' 第一遍：先正常排，得到每个节点的宽度。
         Dim widths As New List(Of Integer)(_items.Count)
@@ -850,7 +851,7 @@ Public Class BreadcrumbNavigationBar
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Public Function CoversDirtyRegion(dirtyRegion As Rectangle) As Boolean Implements D3D_IGpuDirtyRegionCoverage.CoversDirtyRegion
@@ -1066,7 +1067,7 @@ Public Class BreadcrumbNavigationBar
     Public Overrides Function GetPreferredSize(proposedSize As Size) As Size
         Dim s As Single = DpiScale()
         Dim padY As Integer = CInt(节点垂直内边距 * s)
-        Dim h As Integer = Font.Height + padY * 2 + Me.Padding.Vertical
+        Dim h As Integer = Font.Height + padY * 2 + Me.DeviceLayout.Padding.Vertical
         Return New Size(If(proposedSize.Width > 0, proposedSize.Width, MyBase.Width), h)
     End Function
 #End Region
@@ -1097,7 +1098,7 @@ Public Class BreadcrumbNavigationBar
         AddHandler _activeDropDownMenu.MenuClosed, AddressOf DropDownMenu_MenuClosed
 
         Dim anchorRect As Rectangle = GetDropDownAnchorRect(arrowIndex)
-        Dim pt As Point = PointToScreen(New Point(anchorRect.Left, Height))
+        Dim pt As Point = PointToScreen(New Point(anchorRect.Left, DeviceLayout.Height))
         _activeDropDownMenu.Show(pt.X, pt.Y)
         请求GPU渲染()
     End Sub
@@ -1118,7 +1119,7 @@ Public Class BreadcrumbNavigationBar
                 Return l.ArrowRect
             End If
         Next
-        Return New Rectangle(0, 0, Width, Height)
+        Return New Rectangle(0, 0, DeviceLayout.Width, DeviceLayout.Height)
     End Function
 
     Friend Sub CloseDropDown()
@@ -1176,8 +1177,7 @@ Public Class BreadcrumbNavigationBar
         请求GPU渲染()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         InvalidateLayoutCache()
         请求GPU渲染()
     End Sub

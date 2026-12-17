@@ -1,6 +1,6 @@
 <Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()> _
 Partial Class RamMonitor
-    Inherits System.Windows.Forms.UserControl
+    Inherits LakeUserControl
 
     'UserControl 重写释放以清理组件列表。
     <System.Diagnostics.DebuggerNonUserCode()> _
@@ -26,8 +26,7 @@ Partial Class RamMonitor
         ' 
         ' RamMonitor
         ' 
-        AutoScaleDimensions = New SizeF(96F, 96F)
-        AutoScaleMode = AutoScaleMode.Dpi
+        AutoScaleMode = AutoScaleMode.Inherit
         Name = "RamMonitor"
         ResumeLayout(False)
     End Sub

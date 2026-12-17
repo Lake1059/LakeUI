@@ -1,6 +1,6 @@
 <Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()>
 Partial Class ModernButton
-    Inherits System.Windows.Forms.UserControl
+    Inherits LakeUserControl
 
     'UserControl1 overrides dispose to clean up the component list.
     <System.Diagnostics.DebuggerNonUserCode()>
@@ -34,8 +34,7 @@ Partial Class ModernButton
         ' 
         ' ModernButton
         ' 
-        AutoScaleDimensions = New SizeF(96F, 96F)
-        AutoScaleMode = AutoScaleMode.Dpi
+        AutoScaleMode = AutoScaleMode.Inherit
         Margin = New Padding(2)
         Name = "ModernButton"
         Size = New Size(120, 35)

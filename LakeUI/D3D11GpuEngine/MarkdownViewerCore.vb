@@ -10,8 +10,9 @@ Imports Vortice.Direct2D1
 ''' 轻量级 Markdown 渲染控件，只读显示，支持流式追加（AI 场景）、文本选中和可扩展的格式解析。
 ''' </summary>
 <DefaultEvent("LinkClicked")>
+<ToolboxItem(True)>
 Public Class MarkdownViewerCore
-    Inherits UserControl
+    Inherits LakeUserControl
     Implements D3D_IRenderCacheOwner, D3D_IGpuRenderable, D3D_IGpuInvalidationSource,
                D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource
 
@@ -924,8 +925,8 @@ Public Class MarkdownViewerCore
             needsLayout = True
         End If
 
-        If Me.Width <> safeWidth Then
-            Me.Width = safeWidth
+        If Me.DeviceLayout.Width <> safeWidth Then
+            Me.DeviceLayout.Width = safeWidth
             needsLayout = True
         End If
 
@@ -3612,11 +3613,11 @@ Public Class MarkdownViewerCore
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Private Sub RequestGpuRender(Optional immediate As Boolean = False)
-        RequestGpuRender(New Rectangle(Point.Empty, Me.Size), immediate)
+        RequestGpuRender(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub RequestGpuRender(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -4428,7 +4429,7 @@ Public Class MarkdownViewerCore
         If Font Is _lastBaseFont AndAlso _fontCache IsNot Nothing Then Return
         DisposeFontCache()
         _lastBaseFont = Font
-        Dim sz As Single = Font.SizeInPoints
+        Dim sz As Single = D3D_D2DInterop.LogicalPoints(Font)
         Dim family As String = Font.FontFamily.Name
         _fontCache = New Dictionary(Of String, Font) From {
             {FontBold, New Font(family, sz, FontStyle.Bold)},
@@ -4467,8 +4468,7 @@ Public Class MarkdownViewerCore
         RequestEmbeddedOrSelfRefresh()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         InvalidateFontCache()
         RebuildLayout()
         ClampScroll()
@@ -4739,7 +4739,7 @@ Public Class MarkdownViewerCore
         Dim participantWidth As Integer = 0
         Dim stepX As Single = 0
         Dim participantFont = CreateMermaidFont(participants, width, scale, baseFont, participantWidth, stepX)
-        Dim messageFont = New Font(baseFont.FontFamily, baseFont.SizeInPoints, baseFont.Style)
+        Dim messageFont = New Font(baseFont.FontFamily, D3D_D2DInterop.LogicalPoints(baseFont), baseFont.Style)
         Using participantFont
             Using messageFont
                 Dim lineHeight = Math.Max(GetLayoutLineHeight(participantFont), GetLayoutLineHeight(messageFont))
@@ -4868,7 +4868,7 @@ Public Class MarkdownViewerCore
         Dim participantCount = Math.Max(1, participants.Count)
         Dim factor As Single = 1.0F
         Do While factor >= 0.2F
-            Dim candidateSize = Math.Max(4.0F, baseFont.SizeInPoints * factor)
+            Dim candidateSize = Math.Max(4.0F, D3D_D2DInterop.LogicalPoints(baseFont) * factor)
             Using candidate As New Font(baseFont.FontFamily, candidateSize, baseFont.Style)
                 Dim maxParticipantText As Integer = 0
                 For Each participant In participants
@@ -4888,7 +4888,7 @@ Public Class MarkdownViewerCore
         Dim fallbackGap = Math.Max(8, CInt(12 * scale))
         participantWidth = Math.Max(12, (width - Math.Max(0, participantCount - 1) * fallbackGap) \ participantCount)
         stepX = If(participantCount = 1, width, CSng(width - participantWidth) / (participantCount - 1))
-        Return New Font(baseFont.FontFamily, Math.Max(4.0F, baseFont.SizeInPoints * 0.2F), baseFont.Style)
+        Return New Font(baseFont.FontFamily, Math.Max(4.0F, D3D_D2DInterop.LogicalPoints(baseFont) * 0.2F), baseFont.Style)
     End Function
 
     Private Sub DrawDashedLine_GPU(context As D3D_PaintContext, fromPoint As Vector2, toPoint As Vector2, color As Color, strokeWidth As Single, dashLength As Integer)
@@ -5018,7 +5018,8 @@ Public Class MarkdownViewerCore
     End Sub
 
     Private Function DpiScale() As Single
-        Return EffectiveDeviceDpi() / 96.0F
+        If _embeddedContentMode AndAlso _embeddedHostDpi > 0 Then Return _embeddedHostDpi / 96.0F
+        Return D3D_DpiContext.FromControl(Me).Scale
     End Function
 
     Private Function EffectiveDeviceDpi() As Integer
@@ -5030,10 +5031,10 @@ Public Class MarkdownViewerCore
         Dim bi As Integer = CInt(Math.Round(边框宽度 * DpiScale()))
         Dim s As Single = DpiScale()
         Return New ContentInsets With {
-            .Left = Math.Max(CInt(Math.Round(Padding.Left * s)), bi),
-            .Top = Math.Max(CInt(Math.Round(Padding.Top * s)), bi),
-            .Right = Math.Max(CInt(Math.Round(Padding.Right * s)), bi),
-            .Bottom = Math.Max(CInt(Math.Round(Padding.Bottom * s)), bi)
+            .Left = Math.Max(DeviceLayout.Padding.Left, bi),
+            .Top = Math.Max(DeviceLayout.Padding.Top, bi),
+            .Right = Math.Max(DeviceLayout.Padding.Right, bi),
+            .Bottom = Math.Max(DeviceLayout.Padding.Bottom, bi)
         }
     End Function
 

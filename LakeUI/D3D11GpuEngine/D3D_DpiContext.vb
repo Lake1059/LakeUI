@@ -1,41 +1,21 @@
-Imports System.Runtime.InteropServices
-
 ''' <summary>
 ''' D3D_DpiContext 是新主版本控件迁移使用的非渲染 DPI 上下文。
 ''' 它不持有 GPU 对象，不创建 D3D/D2D 资源，也不替代任何 D3D_ 缓存类。
 ''' </summary>
 Friend Structure D3D_DpiContext
-    <DllImport("user32.dll")>
-    Private Shared Function GetDpiForWindow(hwnd As IntPtr) As UInteger
-    End Function
-
     Public Sub New(dpi As Integer)
-        Me.Dpi = Math.Max(1, dpi)
-        Me.Scale = CSng(Me.Dpi) / 96.0F
+        Me.DeviceDpi = Math.Max(1, dpi)
+        Dim zoom = GlobalOptions.UIScale
+        Me.Scale = Me.DeviceDpi / 96.0F * zoom
+        Me.Dpi = Math.Max(1, CInt(Me.DeviceDpi * zoom))
     End Sub
 
+    Public ReadOnly Property DeviceDpi As Integer
+    ' 兼容使用整数 DPI 的缓存键，布局和绘制使用未取整的 Scale。
     Public ReadOnly Property Dpi As Integer
     Public ReadOnly Property Scale As Single
 
-    ''' <summary>
-    ''' 从控件所属窗口解析 DPI。该方法只读取 Win32/WinForms 状态，不触碰 GPU 资源。
-    ''' </summary>
     Public Shared Function FromControl(control As Control) As D3D_DpiContext
-        If control IsNot Nothing AndAlso Not control.IsDisposed Then
-            Try
-                If control.IsHandleCreated Then
-                    Dim dpi = CInt(GetDpiForWindow(control.Handle))
-                    If dpi > 0 Then Return New D3D_DpiContext(dpi)
-                End If
-            Catch
-            End Try
-
-            Try
-                If control.DeviceDpi > 0 Then Return New D3D_DpiContext(control.DeviceDpi)
-            Catch
-            End Try
-        End If
-
-        Return New D3D_DpiContext(96)
+        Return New D3D_DpiContext(D3D_D2DInterop.GetCurrentDpi(control))
     End Function
 End Structure

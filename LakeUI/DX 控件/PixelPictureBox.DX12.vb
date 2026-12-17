@@ -7,7 +7,7 @@ Partial Public Class PixelPictureBox
     Implements ID3D12Renderable
 
     Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
-        If Width <= 0 OrElse Height <= 0 Then Return
+        If DeviceLayout.Width <= 0 OrElse DeviceLayout.Height <= 0 Then Return
         UpdateScrollRegion()
         If _backgroundSource IsNot Nothing Then
             context.DrawBackgroundSource(_backgroundSource, ClientRectangle)

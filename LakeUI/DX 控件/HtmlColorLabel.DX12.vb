@@ -5,20 +5,20 @@ Partial Public Class HtmlColorLabel
     Implements ID3D12Renderable
 
     Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
-        If context Is Nothing OrElse Me.Width <= 0 OrElse Me.Height <= 0 Then Return
+        If context Is Nothing OrElse Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return
 
         Dim 是否有圆角 As Boolean = 边框圆角半径 > 0
-        Dim sourceRect As New RectangleF(0, 0, Me.Width, Me.Height)
-        Dim 极限矩形区域 As New RectangleF(0, 0, Me.Width, Me.Height)
+        Dim sourceRect As New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
+        Dim 极限矩形区域 As New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
         If 边框宽度 > 0 Then
             Dim half As Single = 边框宽度 * DpiScale() / 2.0F
             极限矩形区域.Inflate(-half, -half)
         End If
         Dim 内容矩形区域 As New RectangleF(
-            极限矩形区域.X + Me.Padding.Left,
-            极限矩形区域.Y + Me.Padding.Top,
-            极限矩形区域.Width - Me.Padding.Horizontal,
-            极限矩形区域.Height - Me.Padding.Vertical)
+            极限矩形区域.X + Me.DeviceLayout.Padding.Left,
+            极限矩形区域.Y + Me.DeviceLayout.Padding.Top,
+            极限矩形区域.Width - Me.DeviceLayout.Padding.Horizontal,
+            极限矩形区域.Height - Me.DeviceLayout.Padding.Vertical)
 
         绘制图形内容_DX12(context, 是否有圆角, sourceRect, 极限矩形区域)
         绘制文本内容_DX12(context, 内容矩形区域)

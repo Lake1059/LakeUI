@@ -8,6 +8,7 @@ Imports System.Numerics
 Imports Vortice.Direct2D1
 
 <DefaultEvent("SelectedIndexChanged")>
+<ToolboxItem(True)>
 Public Class UltraDetailListView
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource
 
@@ -2541,7 +2542,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 拖选区域宽度 As Integer = 30
-    <Category("选择"), Description("同时启用多选和拖动排序时，控件右侧强制框选区域的宽度（96 DPI 逻辑像素；DragSelectZoneRatio 为 0 时生效）"), DefaultValue(GetType(Integer), "30"), Browsable(True)>
+    <Category("选择"), Description("启用拖动排序时，右侧非排序区域的宽度；多选模式下用于框选，单选模式下只允许点击选择（96 DPI 逻辑像素；DragSelectZoneRatio 为 0 时生效）"), DefaultValue(GetType(Integer), "30"), Browsable(True)>
     Public Property DragSelectZoneWidth As Integer
         Get
             Return 拖选区域宽度
@@ -2552,7 +2553,7 @@ Public Class UltraDetailListView
     End Property
 
     Private 拖选区域比例 As Single = 0.0F
-    <Category("选择"), Description("右侧强制框选区域占可见内容宽度的比例（0 到 1）；0 使用 DragSelectZoneWidth，0.5 表示左右各半，自动适应尺寸和 DPI"), DefaultValue(0.0F), Browsable(True)>
+    <Category("选择"), Description("右侧非排序区域占可见内容宽度的比例（0 到 1）；多选模式下用于框选，单选模式下只允许点击选择；0 使用 DragSelectZoneWidth，0.5 表示左右各半，自动适应尺寸和 DPI"), DefaultValue(0.0F), Browsable(True)>
     Public Property DragSelectZoneRatio As Single
         Get
             Return 拖选区域比例
@@ -2947,21 +2948,21 @@ Public Class UltraDetailListView
 
     Private Function 获取列标题区域() As Rectangle
         Dim inset As Integer = 获取边框内边距()
-        Dim x As Integer = inset + Me.Padding.Left
-        Dim y As Integer = inset + Me.Padding.Top
-        Dim w As Integer = Me.Width - inset * 2 - Me.Padding.Horizontal
+        Dim x As Integer = inset + Me.DeviceLayout.Padding.Left
+        Dim y As Integer = inset + Me.DeviceLayout.Padding.Top
+        Dim w As Integer = Me.DeviceLayout.Width - inset * 2 - Me.DeviceLayout.Padding.Horizontal
         Return New Rectangle(x, y, Math.Max(0, w), Dpi(列标题高度))
     End Function
 
     Private Function 获取内容区域() As Rectangle
         Dim inset As Integer = 获取边框内边距()
-        Dim x As Integer = inset + Me.Padding.Left
-        Dim y As Integer = inset + Me.Padding.Top
+        Dim x As Integer = inset + Me.DeviceLayout.Padding.Left
+        Dim y As Integer = inset + Me.DeviceLayout.Padding.Top
         If 列标题可见 AndAlso _columns.Count > 0 Then
             y += Dpi(列标题高度)
         End If
-        Dim w As Integer = Me.Width - inset * 2 - Me.Padding.Horizontal
-        Dim h As Integer = Me.Height - inset - Me.Padding.Bottom - y
+        Dim w As Integer = Me.DeviceLayout.Width - inset * 2 - Me.DeviceLayout.Padding.Horizontal
+        Dim h As Integer = Me.DeviceLayout.Height - inset - Me.DeviceLayout.Padding.Bottom - y
         If 需要横向滚动条() Then
             h -= (Dpi(滚动条宽度) + D3D_ScrollBarRenderer.Margin * 2)
         End If
@@ -3006,7 +3007,7 @@ Public Class UltraDetailListView
     Private Function 需要横向滚动条() As Boolean
         If _columns.Count = 0 Then Return False
         Dim inset As Integer = 获取边框内边距()
-        Dim availW As Integer = Me.Width - inset * 2 - Me.Padding.Horizontal
+        Dim availW As Integer = Me.DeviceLayout.Width - inset * 2 - Me.DeviceLayout.Padding.Horizontal
         Return 获取总列宽() > availW
     End Function
 
@@ -3018,7 +3019,7 @@ Public Class UltraDetailListView
     Private Function 获取垂直滚动条占位宽度() As Integer
         If _scrollBar.TrackRect.IsEmpty Then Return 0
         Dim inset As Integer = 获取边框内边距()
-        Return Math.Max(0, Me.Width - inset - _scrollBar.VisualLeft)
+        Return Math.Max(0, Me.DeviceLayout.Width - inset - _scrollBar.VisualLeft)
     End Function
 
     Private Function 获取行绘制宽度(contentRect As Rectangle) As Integer
@@ -3047,7 +3048,7 @@ Public Class UltraDetailListView
         End If
         Dim totalW As Integer = 获取总列宽()
         Dim inset As Integer = 获取边框内边距()
-        Dim availW As Integer = Me.Width - inset * 2 - Me.Padding.Horizontal
+        Dim availW As Integer = Me.DeviceLayout.Width - inset * 2 - Me.DeviceLayout.Padding.Horizontal
         Dim maxOff As Integer = Math.Max(0, totalW - availW)
         _hScrollOffset = Math.Max(0, Math.Min(_hScrollOffset, maxOff))
     End Sub
@@ -3066,7 +3067,7 @@ Public Class UltraDetailListView
     End Sub
 
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
-        If Me.Width < 1 OrElse Me.Height < 1 Then Return
+        If Me.DeviceLayout.Width < 1 OrElse Me.DeviceLayout.Height < 1 Then Return
 
         预计算滚动条布局()
         预计算横向滚动条布局()
@@ -3074,7 +3075,7 @@ Public Class UltraDetailListView
         绘制背景与边框_GPU(context)
 
         Dim inset As Integer = 获取边框内边距()
-        Dim clipRect As New RectangleF(inset, inset, Math.Max(0, Me.Width - inset * 2), Math.Max(0, Me.Height - inset * 2))
+        Dim clipRect As New RectangleF(inset, inset, Math.Max(0, Me.DeviceLayout.Width - inset * 2), Math.Max(0, Me.DeviceLayout.Height - inset * 2))
         If clipRect.Width > 0 AndAlso clipRect.Height > 0 Then
             Using context.PushClip(clipRect)
                 If 列标题可见 AndAlso _columns.Count > 0 Then 绘制列标题形状_GPU(context)
@@ -3103,11 +3104,11 @@ Public Class UltraDetailListView
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -3227,14 +3228,14 @@ Public Class UltraDetailListView
 
     Private Sub 绘制背景与边框_GPU(context As D3D_PaintContext)
         Dim s As Single = DpiScale()
-        Dim boundsRect As New RectangleF(0, 0, Me.Width, Me.Height)
+        Dim boundsRect As New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
         If 边框宽度 > 0 Then
             Dim half As Single = 边框宽度 * s / 2.0F
             boundsRect.Inflate(-half, -half)
         End If
         Dim radius As Single = If(边框圆角半径 > 0, 边框圆角半径 * s, 0.0F)
         If _backgroundSource IsNot Nothing Then
-            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.Width, Me.Height))
+            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height))
         End If
         填充圆角矩形_GPU(context, boundsRect, radius, 背景颜色)
         If 边框颜色.A > 0 AndAlso 边框宽度 > 0 Then
@@ -3589,7 +3590,7 @@ Public Class UltraDetailListView
         If _displayRows.Count = 0 Then
             _scrollBar.ThumbRect = Rectangle.Empty
             _scrollBar.TrackRect = Rectangle.Empty
-            _scrollBar.VisualLeft = Me.Width
+            _scrollBar.VisualLeft = Me.DeviceLayout.Width
             Return
         End If
         Dim visCount As Integer = 获取滚动条可见行数()
@@ -3598,15 +3599,15 @@ Public Class UltraDetailListView
             Dim inset As Integer = 获取边框内边距()
             Dim extraTop As Integer = contentRect.Y - inset
             Dim hsbSpace As Integer = If(需要横向滚动条(), Dpi(滚动条宽度) + D3D_ScrollBarRenderer.Margin * 2, 0)
-            Dim extraBottom As Integer = Me.Padding.Bottom + hsbSpace
+            Dim extraBottom As Integer = Me.DeviceLayout.Padding.Bottom + hsbSpace
             Dim s As Single = DpiScale()
-            _scrollBar.ComputeLayout(Me.Width, Me.Height, CInt(边框宽度 * s), CInt(边框圆角半径 * s),
+            _scrollBar.ComputeLayout(Me.DeviceLayout.Width, Me.DeviceLayout.Height, CInt(边框宽度 * s), CInt(边框圆角半径 * s),
                 extraTop, extraBottom, Dpi(滚动条宽度),
                 _displayRows.Count, visCount, 当前视觉行偏移())
         Else
             _scrollBar.ThumbRect = Rectangle.Empty
             _scrollBar.TrackRect = Rectangle.Empty
-            _scrollBar.VisualLeft = Me.Width
+            _scrollBar.VisualLeft = Me.DeviceLayout.Width
         End If
     End Sub
 
@@ -3614,7 +3615,7 @@ Public Class UltraDetailListView
         If Not 需要横向滚动条() Then
             _hScrollBar.ThumbRect = Rectangle.Empty
             _hScrollBar.TrackRect = Rectangle.Empty
-            _hScrollBar.VisualTop = Me.Height
+            _hScrollBar.VisualTop = Me.DeviceLayout.Height
             Return
         End If
         Dim totalW As Integer = 获取总列宽()
@@ -3623,9 +3624,9 @@ Public Class UltraDetailListView
         Dim vsbReserved As Integer = 获取垂直滚动条占位宽度()
         Dim visibleW As Integer = Math.Max(1, contentRect.Width - vsbReserved)
         Dim paddingLeft As Integer = contentRect.X - inset
-        Dim paddingRight As Integer = Me.Padding.Right + vsbReserved
+        Dim paddingRight As Integer = Me.DeviceLayout.Padding.Right + vsbReserved
         Dim s As Single = DpiScale()
-        _hScrollBar.ComputeHorizontalLayout(Me.Width, Me.Height, CInt(边框宽度 * s), CInt(边框圆角半径 * s),
+        _hScrollBar.ComputeHorizontalLayout(Me.DeviceLayout.Width, Me.DeviceLayout.Height, CInt(边框宽度 * s), CInt(边框圆角半径 * s),
             paddingLeft, paddingRight, Dpi(滚动条宽度),
             totalW, visibleW, _hScrollOffset)
     End Sub
@@ -3914,7 +3915,7 @@ Public Class UltraDetailListView
                     取消标签编辑等待()
                     If 应该拖选() Then
                         开始框选()
-                    ElseIf 允许拖动排序 AndAlso _dragReorderSourceIndex >= 0 AndAlso
+                    ElseIf 允许拖动排序 AndAlso Not _mouseDownInDragSelectZone AndAlso _dragReorderSourceIndex >= 0 AndAlso
                            _dragReorderSourceIndex < _displayRows.Count AndAlso
                            _displayRows(_dragReorderSourceIndex).Type = DisplayRowType.Item Then
                         _isDragReordering = True
@@ -4488,7 +4489,7 @@ Public Class UltraDetailListView
 #Region "拖动排序"
 
     Private Function 是否在拖选区域(mouseX As Integer) As Boolean
-        If Not 允许多选 Then Return False
+        ' 单选模式也保留右侧非排序区域；是否允许框选由 应该拖选 单独判断。
         If Not 允许拖动排序 Then Return True
         Dim contentRect = 获取内容区域()
         Dim visibleWidth = Math.Max(0, contentRect.Width - 获取垂直滚动条占位宽度())
@@ -4700,10 +4701,10 @@ Public Class UltraDetailListView
             .BorderColorFocus = CheckBoxCheckedBackColor,
             .BorderRadius = 0,
             .MultiLine = False,
-            .TextAlign = ModernTextBox.TextAlignMode.Left,
-            .Padding = editPadding,
-            .Bounds = editBounds
+            .TextAlign = ModernTextBox.TextAlignMode.Left
         }
+        _editTextBox.DeviceLayout.Padding = editPadding
+        _editTextBox.DeviceLayout.Bounds = editBounds
 
         ' 让 list view 的背景/文本缓存失效，避免编辑框采样时拍到旧文字。
         请求GPU渲染(editBounds)
@@ -4786,8 +4787,8 @@ Public Class UltraDetailListView
         End If
 
         _editRowIndex = editRow
-        _editTextBox.Bounds = editBounds
-        _editTextBox.Padding = editPadding
+        _editTextBox.DeviceLayout.Bounds = editBounds
+        _editTextBox.DeviceLayout.Padding = editPadding
         _editTextBox.Font = If(_editSubItem.Font, Me.Font)
         _editTextBox.ForeColor = If(_editSubItem.ForeColor <> Color.Empty, _editSubItem.ForeColor, 项文本颜色)
         _editTextBox.BringToFront()
@@ -5565,8 +5566,7 @@ Public Class UltraDetailListView
         请求GPU渲染()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         全部项高度缓存失效()
         _moreSymbolFont?.Dispose()
         _moreSymbolFont = Nothing

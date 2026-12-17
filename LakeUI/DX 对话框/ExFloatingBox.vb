@@ -465,7 +465,7 @@ Friend Class ExFloatingBoxForm
         Me.DoubleBuffered = True
         Me.BackColor = 主题.CardBackColor
 
-        SC = D3D_DpiContext.FromControl(Me).Scale
+        SC = D3D_UIScale.RegisterPixelDialog(Me, AddressOf 更新缩放布局)
         缩放常量()
 
         Dim fontName = MessageDialogRendering.ResolveDialogFontName(anchor, Me)
@@ -475,8 +475,6 @@ Friend Class ExFloatingBoxForm
         有标题 = Not String.IsNullOrEmpty(title)
         If 有标题 Then 构建标题标签(title)
         构建消息标签(prompt)
-
-        滑动像素 = CInt(主题.SlideDistance * SC)
     End Sub
 
     Private Sub 完成初始化()
@@ -578,7 +576,17 @@ Friend Class ExFloatingBoxForm
 
 #Region "界面构建"
 
+    Private Sub 更新缩放布局(scale As Single)
+        SC = scale
+        缩放常量()
+        计算布局()
+        定位卡片()
+        If Modal AndAlso Not 正在展开动画 Then Me.Location = 最终位置
+        RequestGpuRender()
+    End Sub
+
     Private Sub 缩放常量()
+        滑动像素 = CInt(主题.SlideDistance * SC)
         卡片内边距 = CInt(L_卡片内边距 * SC)
         标题下间距 = CInt(L_标题下间距 * SC)
         图标尺寸 = CInt(L_图标尺寸 * SC)
@@ -697,7 +705,6 @@ Friend Class ExFloatingBoxForm
     Private Sub 添加按钮(text As String, tag As Object, index As Integer, isDefault As Boolean)
         Dim btn As New ModernButton() With {
             .Text = text,
-            .Size = New Size(按钮宽度, 按钮高度),
             .Font = New Font(MessageDialogRendering.ResolveDialogFontName(锚点控件, Me), 9.0F),
             .Tag = tag,
             .BorderRadius = 主题.ButtonBorderRadius,
@@ -727,19 +734,19 @@ Friend Class ExFloatingBoxForm
         Dim 标题高度 As Integer = 0
         Dim 标题宽度 As Integer = 0
         If 有标题 Then
-            Dim 标题尺寸 = TextRenderer.MeasureText(
+            Dim 标题尺寸 = D3D_TextInterop.MeasureText(
                 标题标签.Text, 标题字体,
                 New Size(最大文本宽, Integer.MaxValue),
-                TextFormatFlags.WordBreak Or TextFormatFlags.TextBoxControl)
+                TextFormatFlags.WordBreak Or TextFormatFlags.TextBoxControl, SC)
             标题高度 = 标题尺寸.Height
             标题宽度 = 标题尺寸.Width
         End If
 
         ' 测量消息
-        Dim 文本尺寸 = TextRenderer.MeasureText(
+        Dim 文本尺寸 = D3D_TextInterop.MeasureText(
             消息标签.Text, 消息字体,
             New Size(最大文本宽, Integer.MaxValue),
-            TextFormatFlags.WordBreak Or TextFormatFlags.TextBoxControl)
+            TextFormatFlags.WordBreak Or TextFormatFlags.TextBoxControl, SC)
 
         ' 计算卡片宽度
         Dim 按钮组总宽 As Integer = If(有按钮, 操作按钮.Count * 按钮宽度 + (操作按钮.Count - 1) * 按钮间距 + 卡片内边距 * 2, 0)
@@ -749,10 +756,10 @@ Friend Class ExFloatingBoxForm
 
         ' 用实际宽度重新测量
         Dim 实际文本宽 As Integer = 卡片宽度 - 卡片内边距 * 2 - 图标占宽
-        文本尺寸 = TextRenderer.MeasureText(
+        文本尺寸 = D3D_TextInterop.MeasureText(
             消息标签.Text, 消息字体,
             New Size(实际文本宽, Integer.MaxValue),
-            TextFormatFlags.WordBreak Or TextFormatFlags.TextBoxControl)
+            TextFormatFlags.WordBreak Or TextFormatFlags.TextBoxControl, SC)
 
         ' 内容高度
         Dim 消息高度 As Integer = Math.Max(最小内容高, Math.Max(文本尺寸.Height, If(有图标, 图标尺寸, 0)))
@@ -799,7 +806,7 @@ Friend Class ExFloatingBoxForm
             Dim 按钮组宽度 As Integer = 操作按钮.Count * 按钮宽度 + (操作按钮.Count - 1) * 按钮间距
             Dim btnX As Integer = 卡片宽度 - 卡片内边距 - 按钮组宽度
             For Each btn In 操作按钮
-                btn.Location = New Point(btnX, btnY)
+                btn.DeviceLayout.SetBounds(btnX, btnY, 按钮宽度, 按钮高度)
                 btnX += 按钮宽度 + 按钮间距
             Next
         End If

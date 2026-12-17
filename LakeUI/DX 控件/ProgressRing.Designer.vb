@@ -1,6 +1,6 @@
 <Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()> _
 Partial Class ProgressRing
-    Inherits System.Windows.Forms.UserControl
+    Inherits LakeUserControl
 
     'UserControl 重写释放以清理组件列表。
     <System.Diagnostics.DebuggerNonUserCode()> _
@@ -31,8 +31,7 @@ Partial Class ProgressRing
         ' 
         ' ProgressRing
         ' 
-        AutoScaleDimensions = New SizeF(96.0F, 96.0F)
-        AutoScaleMode = AutoScaleMode.Dpi
+        AutoScaleMode = AutoScaleMode.Inherit
         DoubleBuffered = True
         Name = "ProgressRing"
         Size = New Size(40, 40)

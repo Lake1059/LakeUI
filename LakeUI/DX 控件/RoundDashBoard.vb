@@ -4,6 +4,7 @@ Imports Vortice.Direct2D1
 Imports Vortice.DirectWrite
 
 <DefaultEvent("ValueChanged")>
+<ToolboxItem(True)>
 Public Class RoundDashBoard
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, D3D_IGpuDirtyRegionCoverage, V5_IGpuPresentationSource
 
@@ -50,12 +51,12 @@ Public Class RoundDashBoard
     End Sub
 
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
-        If context Is Nothing OrElse Me.Width < 1 OrElse Me.Height < 1 Then Return
+        If context Is Nothing OrElse Me.DeviceLayout.Width < 1 OrElse Me.DeviceLayout.Height < 1 Then Return
 
         If _backgroundSource IsNot Nothing Then
-            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.Width, Me.Height))
+            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height))
         ElseIf MyBase.BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), MyBase.BackColor)
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), MyBase.BackColor)
         End If
 
         Dim 中心X As Single = 0
@@ -66,15 +67,15 @@ Public Class RoundDashBoard
 
         If Not Enabled AndAlso 禁用时遮罩颜色.A > 0 Then
             Dim brush = context.Compositor.BrushCache.GetSolidBrush(context.DeviceContext, 禁用时遮罩颜色, context.DeviceGeneration)
-            context.DeviceContext.FillEllipse(New Ellipse(New Vector2(Me.Width / 2.0F, Me.Height / 2.0F),
-                                                          Math.Max(0, (Me.Width - 1) / 2.0F),
-                                                          Math.Max(0, (Me.Height - 1) / 2.0F)),
+            context.DeviceContext.FillEllipse(New Ellipse(New Vector2(Me.DeviceLayout.Width / 2.0F, Me.DeviceLayout.Height / 2.0F),
+                                                          Math.Max(0, (Me.DeviceLayout.Width - 1) / 2.0F),
+                                                          Math.Max(0, (Me.DeviceLayout.Height - 1) / 2.0F)),
                                              brush)
         End If
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Public Function CoversDirtyRegion(dirtyRegion As Rectangle) As Boolean Implements D3D_IGpuDirtyRegionCoverage.CoversDirtyRegion
@@ -84,11 +85,11 @@ Public Class RoundDashBoard
     Private Function 绘制图形内容_GPU(context As D3D_PaintContext, ByRef 中心X As Single, ByRef 中心Y As Single, ByRef progress As Single) As Boolean
         Dim s As Single = DpiScale()
 
-        Dim 内容宽 As Single = Me.Width - Padding.Left - Padding.Right
-        Dim 内容高 As Single = Me.Height - Padding.Top - Padding.Bottom
+        Dim 内容宽 As Single = Me.DeviceLayout.Width - DeviceLayout.Padding.Left - DeviceLayout.Padding.Right
+        Dim 内容高 As Single = Me.DeviceLayout.Height - DeviceLayout.Padding.Top - DeviceLayout.Padding.Bottom
         Dim 正方形边长 As Single = Math.Min(内容宽, 内容高)
-        中心X = Padding.Left + 内容宽 / 2.0F
-        中心Y = Padding.Top + 内容高 / 2.0F
+        中心X = DeviceLayout.Padding.Left + 内容宽 / 2.0F
+        中心Y = DeviceLayout.Padding.Top + 内容高 / 2.0F
         Dim 外径 As Single = 外圈半径
         Dim 厚度值 As Single = 圆弧厚度 * s
 
@@ -156,7 +157,7 @@ Public Class RoundDashBoard
         Dim 文字内容 As String = 获取中心文字内容(progress)
         If String.IsNullOrEmpty(文字内容) Then Return
 
-        Dim textRect As New RectangleF(中心X - Me.Width / 2.0F, 中心Y - Me.Height / 2.0F, Me.Width, Me.Height)
+        Dim textRect As New RectangleF(中心X - Me.DeviceLayout.Width / 2.0F, 中心Y - Me.DeviceLayout.Height / 2.0F, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
         context.DrawText(文字内容, Me.Font, Me.ForeColor, textRect, TextAlignment.Center, ParagraphAlignment.Center)
     End Sub
 
@@ -288,8 +289,7 @@ Public Class RoundDashBoard
         请求GPU渲染()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         请求GPU渲染()
     End Sub
 
@@ -298,7 +298,7 @@ Public Class RoundDashBoard
     End Function
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)

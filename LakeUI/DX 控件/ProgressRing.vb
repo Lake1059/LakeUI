@@ -2,6 +2,7 @@
 Imports System.Numerics
 Imports Vortice.Direct2D1
 
+<ToolboxItem(True)>
 Public Class ProgressRing
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, D3D_IGpuDirtyRegionCoverage, V5_IGpuPresentationSource
 
@@ -47,27 +48,27 @@ Public Class ProgressRing
     End Sub
 
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
-        If context Is Nothing OrElse Me.Width < 1 OrElse Me.Height < 1 Then Return
+        If context Is Nothing OrElse Me.DeviceLayout.Width < 1 OrElse Me.DeviceLayout.Height < 1 Then Return
 
         If _backgroundSource IsNot Nothing Then
-            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.Width, Me.Height))
+            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height))
         ElseIf MyBase.BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), MyBase.BackColor)
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), MyBase.BackColor)
         End If
 
         ProgressRingRenderer.DrawFrame(context, GetRingFrame(), 圆弧颜色)
 
         If Not Enabled AndAlso 禁用时遮罩颜色.A > 0 Then
             Dim brush = context.Compositor.BrushCache.GetSolidBrush(context.DeviceContext, 禁用时遮罩颜色, context.DeviceGeneration)
-            context.DeviceContext.FillEllipse(New Ellipse(New Vector2(Me.Width / 2.0F, Me.Height / 2.0F),
-                                                          Math.Max(0, (Me.Width - 1) / 2.0F),
-                                                          Math.Max(0, (Me.Height - 1) / 2.0F)),
+            context.DeviceContext.FillEllipse(New Ellipse(New Vector2(Me.DeviceLayout.Width / 2.0F, Me.DeviceLayout.Height / 2.0F),
+                                                          Math.Max(0, (Me.DeviceLayout.Width - 1) / 2.0F),
+                                                          Math.Max(0, (Me.DeviceLayout.Height - 1) / 2.0F)),
                                              brush)
         End If
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Public Function CoversDirtyRegion(dirtyRegion As Rectangle) As Boolean Implements D3D_IGpuDirtyRegionCoverage.CoversDirtyRegion
@@ -88,10 +89,10 @@ Public Class ProgressRing
 
     Private Function 获取内容绘制区域() As RectangleF
         Return New RectangleF(
-            Padding.Left,
-            Padding.Top,
-            Math.Max(0.0F, CSng(Me.Width - Padding.Horizontal)),
-            Math.Max(0.0F, CSng(Me.Height - Padding.Vertical)))
+            DeviceLayout.Padding.Left,
+            DeviceLayout.Padding.Top,
+            Math.Max(0.0F, CSng(Me.DeviceLayout.Width - DeviceLayout.Padding.Horizontal)),
+            Math.Max(0.0F, CSng(Me.DeviceLayout.Height - DeviceLayout.Padding.Vertical)))
     End Function
 
 #End Region
@@ -116,7 +117,7 @@ Public Class ProgressRing
     End Function
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -237,8 +238,7 @@ Public Class ProgressRing
         请求GPU渲染()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         ResetAnimationFrame()
     End Sub
 

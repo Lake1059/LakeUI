@@ -11,6 +11,10 @@ dotnet run --project LakeUI.Tests -c Release --no-build
 
 | 参数 | 覆盖 |
 | --- | --- |
+| `--list-drag DX11` 或 `--list-drag DX12` | 单选、多选下的左右拖拽区域、百分比与固定宽度、四种界面缩放、同组排序和选中状态保持 |
+| `--dialog-layout DX11` 或 `--dialog-layout DX12` | 对话框在高 DPI 和运行时倍率切换下的按钮位置、命中与返回值 |
+| `--dpi-layout DX11` 或 `--dpi-layout DX12` | PerMonitorV2 下对比原生布局、停靠、锚定、边距、尺寸约束、预设倍率、动态挂载及延迟创建页面的面板尺寸和 Padding |
+| `--ui-scale DX11` 或 `--ui-scale DX12` | 全控件逻辑尺寸往返、模拟 WM_DPICHANGED、隐藏页、动态挂载、锚定与标题栏、四种文字质量的 GPU 字节对照 |
 | `--designer-preview default\|DX11\|DX12\|runtime` | 设计器后端选择和首帧 |
 | `--first-display DX11\|DX12\|DX12-layer\|native\|fallback` | 首帧解除隐藏、后端切换与回退 |
 | `--tab-backdrop DX11\|DX12` | 标签页缓存、跨窗背景和脏区 |

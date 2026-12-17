@@ -11,6 +11,7 @@ Imports Vortice.DirectWrite
 ''' Agent 对话管理列表。控件只管理文件夹、对话的顺序和呈现，不承载对话内容控件。
 ''' </summary>
 <DefaultEvent("DialogueSelected")>
+<ToolboxItem(True)>
 Public Class AgentDialogueList
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource,
                D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource
@@ -1225,7 +1226,7 @@ Public Class AgentDialogueList
 
     Private Sub RequestRender(Optional dirty As Rectangle = Nothing)
         If IsDisposed Then Return
-        Dim r = If(dirty.IsEmpty, New Rectangle(Point.Empty, Size), dirty)
+        Dim r = If(dirty.IsEmpty, New Rectangle(Point.Empty, DeviceLayout.Size), dirty)
         D3D_InvalidationRouter.RequestRender(Me, r)
     End Sub
 
@@ -1278,16 +1279,16 @@ Public Class AgentDialogueList
     End Function
 
     Private Sub EnsureLayout()
-        If _layoutPadding <> Padding Then _layoutDirty = True
+        If _layoutPadding <> DeviceLayout.Padding Then _layoutDirty = True
         If Not _layoutDirty Then Return
         _layoutDirty = False
-        _layoutPadding = Padding
+        _layoutPadding = DeviceLayout.Padding
         Dim scale = DpiScale()
-        Dim pad = Padding
+        Dim pad = DeviceLayout.Padding
         Dim x = CSng(pad.Left)
         Dim scrollReserve = If(_scrollBarWidth > 0, _scrollBarWidth + D3D_ScrollBarRenderer.Margin * 2 + 2, 0)
-        Dim availableWidth = Math.Max(0.0F, Width - pad.Horizontal)
-        Dim viewportHeight = Math.Max(0.0F, Height - pad.Vertical)
+        Dim availableWidth = Math.Max(0.0F, DeviceLayout.Width - pad.Horizontal)
+        Dim viewportHeight = Math.Max(0.0F, DeviceLayout.Height - pad.Vertical)
         Dim yContent As Single
         BuildVisibleRows(x, availableWidth, scale, yContent)
         Dim totalHeight = Math.Max(0.0F, yContent - pad.Top)
@@ -1299,7 +1300,7 @@ Public Class AgentDialogueList
             ' 只有实际出现滚动条时才为它预留宽度。
             availableWidth = Math.Max(0.0F, availableWidth - S(scrollReserve))
             BuildVisibleRows(x, availableWidth, scale, yContent)
-            _scrollBar.ComputeLayout(Width, Height, 0, 0, pad.Top, pad.Bottom,
+            _scrollBar.ComputeLayout(DeviceLayout.Width, DeviceLayout.Height, 0, 0, pad.Top, pad.Bottom,
                                      CInt(S(_scrollBarWidth)), totalPixels, viewportPixels, _scrollOffset)
         Else
             _scrollBar.ThumbRect = Rectangle.Empty
@@ -1318,7 +1319,7 @@ Public Class AgentDialogueList
     Private Sub BuildVisibleRows(x As Single, availableWidth As Single, scale As Single,
                                  ByRef yContent As Single)
         _rows.Clear()
-        yContent = Padding.Top
+        yContent = DeviceLayout.Padding.Top
         AddFolderRows(_unassignedFolder, x, availableWidth, yContent, scale)
         For Each folder In _folders
             If folder Is Nothing OrElse Not folder.Visible Then Continue For
@@ -1438,20 +1439,20 @@ Public Class AgentDialogueList
     End Sub
 
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
-        If Width <= 0 OrElse Height <= 0 Then Return
+        If DeviceLayout.Width <= 0 OrElse DeviceLayout.Height <= 0 Then Return
         EnsureLayout()
         If _backgroundSource IsNot Nothing Then
-            If Not context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Width, Height)) AndAlso BackColor.A > 0 Then
-                context.FillRectangle(New RectangleF(0, 0, Width, Height), BackColor)
+            If Not context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height)) AndAlso BackColor.A > 0 Then
+                context.FillRectangle(New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height), BackColor)
             End If
         ElseIf BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Width, Height), BackColor)
+            context.FillRectangle(New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height), BackColor)
         End If
-        context.FillRectangle(New RectangleF(0, 0, Width, Height), _backColor1)
+        context.FillRectangle(New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height), _backColor1)
 
-        Dim viewport As New RectangleF(Padding.Left, Padding.Top,
-                                       Math.Max(0, Width - Padding.Horizontal),
-                                       Math.Max(0, Height - Padding.Vertical))
+        Dim viewport As New RectangleF(DeviceLayout.Padding.Left, DeviceLayout.Padding.Top,
+                                       Math.Max(0, DeviceLayout.Width - DeviceLayout.Padding.Horizontal),
+                                       Math.Max(0, DeviceLayout.Height - DeviceLayout.Padding.Vertical))
         Using context.PushClip(viewport)
             For Each row In _rows
                 If row.Bounds.Bottom < viewport.Top OrElse row.Bounds.Top > viewport.Bottom Then Continue For
@@ -1465,13 +1466,13 @@ Public Class AgentDialogueList
         DrawScrollBar(context)
         If _borderWidth > 0 AndAlso _borderColor.A > 0 Then
             Dim borderRect As New RectangleF(_borderWidth / 2.0F, _borderWidth / 2.0F,
-                                             Math.Max(0, Width - _borderWidth), Math.Max(0, Height - _borderWidth))
+                                             Math.Max(0, DeviceLayout.Width - _borderWidth), Math.Max(0, DeviceLayout.Height - _borderWidth))
             context.DrawRoundedRectangle(borderRect, S(_cornerRadius), _borderColor, S(_borderWidth))
         End If
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Size)
+        Return New Rectangle(Point.Empty, DeviceLayout.Size)
     End Function
 
     Private Sub DrawRow(context As D3D_PaintContext, row As LayoutRow)
@@ -1918,11 +1919,11 @@ Public Class AgentDialogueList
         EnsureLayout()
         If _rows.Count = 0 Then Return 0
         Dim last = _rows(_rows.Count - 1)
-        Return CInt(Math.Ceiling(last.Bounds.Bottom + _scrollOffset - Padding.Top))
+        Return CInt(Math.Ceiling(last.Bounds.Bottom + _scrollOffset - DeviceLayout.Padding.Top))
     End Function
 
     Private Function GetViewportHeightPixels() As Integer
-        Return Math.Max(0, Height - Padding.Vertical)
+        Return Math.Max(0, DeviceLayout.Height - DeviceLayout.Padding.Vertical)
     End Function
 #End Region
 
@@ -2457,8 +2458,7 @@ Public Class AgentDialogueList
         RequestRender()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         InvalidateFontResources()
         LayoutChanged()
     End Sub

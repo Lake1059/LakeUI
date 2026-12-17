@@ -11,6 +11,7 @@ Imports Vortice.DirectWrite
 ''' 运行时自动切换其可见性。
 ''' </summary>
 <DefaultEvent("SelectedIndexChanged")>
+<ToolboxItem(True)>
 Public Class ModernTabControl
     Implements IOuterToInnerRefreshFilter, D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource, D3D_IGpuDirtyRegionCoverage
 
@@ -987,12 +988,12 @@ Public Class ModernTabControl
 
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
         确保Owner()
-        If Me.Width <= 0 OrElse Me.Height <= 0 Then Return
+        If Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return
 
         If _backgroundSource IsNot Nothing Then
-            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.Width, Me.Height))
+            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height))
         ElseIf MyBase.BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), MyBase.BackColor)
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), MyBase.BackColor)
         End If
 
         绘制图形内容_GPU(context)
@@ -1000,11 +1001,11 @@ Public Class ModernTabControl
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Friend Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Friend Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -1258,9 +1259,9 @@ Public Class ModernTabControl
         Dim s As Single = DpiScale()
         Dim h As Integer = CInt(标签栏高度 * s)
         If 标签页位置 = TabPositionEnum.Top Then
-            Return New Rectangle(0, 0, Me.Width, h)
+            Return New Rectangle(0, 0, Me.DeviceLayout.Width, h)
         Else
-            Return New Rectangle(0, Me.Height - h, Me.Width, h)
+            Return New Rectangle(0, Me.DeviceLayout.Height - h, Me.DeviceLayout.Width, h)
         End If
     End Function
 
@@ -1271,11 +1272,11 @@ Public Class ModernTabControl
             ' 折叠时控件本体只占标签栏，无内部内容区
             Return Rectangle.Empty
         End If
-        Dim contentH As Integer = Math.Max(0, Me.Height - h)
+        Dim contentH As Integer = Math.Max(0, Me.DeviceLayout.Height - h)
         If 标签页位置 = TabPositionEnum.Top Then
-            Return New Rectangle(0, h, Me.Width, contentH)
+            Return New Rectangle(0, h, Me.DeviceLayout.Width, contentH)
         Else
-            Return New Rectangle(0, Me.Height - h - contentH, Me.Width, contentH)
+            Return New Rectangle(0, Me.DeviceLayout.Height - h - contentH, Me.DeviceLayout.Width, contentH)
         End If
     End Function
 
@@ -1319,11 +1320,11 @@ Public Class ModernTabControl
                     alignOffset = availableWidth - totalWidth
                 Case TabAlignmentEnum.TopCenter
                     alignOffset = (availableWidth - totalWidth) / 2.0F
-                    Dim compactH As Single = Math.Min(fullH, Math.Max(Me.Font.Height + 6 * s, fullH * 0.7F))
+                    Dim compactH As Single = Math.Min(fullH, Math.Max(D3D_TextMeasureHelper.GetLineHeightPx(Me.Font, s) + 6 * s, fullH * 0.7F))
                     h = compactH
                 Case TabAlignmentEnum.BottomCenter
                     alignOffset = (availableWidth - totalWidth) / 2.0F
-                    Dim compactH As Single = Math.Min(fullH, Math.Max(Me.Font.Height + 6 * s, fullH * 0.7F))
+                    Dim compactH As Single = Math.Min(fullH, Math.Max(D3D_TextMeasureHelper.GetLineHeightPx(Me.Font, s) + 6 * s, fullH * 0.7F))
                     h = compactH
                     y = y + fullH - compactH
             End Select
@@ -1375,7 +1376,7 @@ Public Class ModernTabControl
                     widths(i) = _分割线宽度值
                 Else
                     Dim font = If(item.TabFont, Me.Font)
-                    Dim textW = TextRenderer.MeasureText(item.Text, font, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.NoPadding).Width
+                    Dim textW = D3D_TextInterop.MeasureText(item.Text, font, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.NoPadding, DpiScale()).Width
                     Dim iconW As Single = If(item.TabIcon IsNot Nothing, _图标尺寸 + _图标与文本间距, 0)
                     widths(i) = Math.Max(_标签页最小宽度, textW + iconW + _标签页文本内边距 * 2)
                 End If
@@ -1419,7 +1420,7 @@ Public Class ModernTabControl
 
             If 已折叠值 Then
                 ' 折叠：控件本体只占标签栏；内容面板浮层化于 Parent 上
-                If Me.Height <> 标签栏H Then Me.Height = 标签栏H
+                If Me.DeviceLayout.Height <> 标签栏H Then Me.DeviceLayout.Height = 标签栏H
                 Dim hostParent As Control = Me.Parent
                 If hostParent Is Nothing Then
                     _内容面板.Visible = False
@@ -1432,9 +1433,9 @@ Public Class ModernTabControl
                     If _内容面板.Parent IsNot Nothing Then _内容面板.Parent.Controls.Remove(_内容面板)
                     hostParent.Controls.Add(_内容面板)
                 End If
-                Dim x As Integer = Me.Left
-                Dim w As Integer = Me.Width
-                Dim y As Integer = If(标签页位置 = TabPositionEnum.Top, Me.Bottom, Me.Top - 内容H)
+                Dim x As Integer = Me.DeviceLayout.Left
+                Dim w As Integer = Me.DeviceLayout.Width
+                Dim y As Integer = If(标签页位置 = TabPositionEnum.Top, Me.DeviceLayout.Bottom, Me.DeviceLayout.Top - 内容H)
                 _内容面板.Bounds = New Rectangle(x, y, w, 内容H)
                 _内容面板.Visible = _浮层显示
                 If _浮层显示 Then _内容面板.BringToFront()
@@ -1445,9 +1446,9 @@ Public Class ModernTabControl
                     Me.Controls.Add(_内容面板)
                 End If
                 Dim 期望H As Integer = 标签栏H + 内容H
-                If Me.Height <> 期望H Then Me.Height = 期望H
+                If Me.DeviceLayout.Height <> 期望H Then Me.DeviceLayout.Height = 期望H
                 Dim y As Integer = If(标签页位置 = TabPositionEnum.Top, 标签栏H, 0)
-                _内容面板.Bounds = New Rectangle(0, y, Me.Width, 内容H)
+                _内容面板.Bounds = New Rectangle(0, y, Me.DeviceLayout.Width, 内容H)
                 _内容面板.Visible = True
             End If
             _内容面板.BackColor = 获取内容面板有效背景色()
@@ -1523,7 +1524,7 @@ Public Class ModernTabControl
 
     Private Sub 限制滚动范围()
         Dim totalWidth = CInt(获取标签页总宽度())
-        Dim maxScroll = Math.Max(0, totalWidth - Me.Width)
+        Dim maxScroll = Math.Max(0, totalWidth - Me.DeviceLayout.Width)
         _滚动偏移 = Math.Clamp(_滚动偏移, 0, maxScroll)
     End Sub
 
@@ -1545,15 +1546,15 @@ Public Class ModernTabControl
 
         If absX < _滚动偏移 Then
             _滚动偏移 = CInt(absX)
-        ElseIf absX + itemW > _滚动偏移 + Me.Width Then
-            _滚动偏移 = CInt(absX + itemW - Me.Width)
+        ElseIf absX + itemW > _滚动偏移 + Me.DeviceLayout.Width Then
+            _滚动偏移 = CInt(absX + itemW - Me.DeviceLayout.Width)
         End If
         限制滚动范围()
     End Sub
 
     Private Sub 更新滚动条布局()
         Dim totalW As Integer = CInt(获取标签页总宽度())
-        Dim visibleW As Integer = Me.Width
+        Dim visibleW As Integer = Me.DeviceLayout.Width
         If totalW <= visibleW OrElse 项目列表.Count = 0 Then
             _滚动条ThumbRect = Rectangle.Empty
             _滚动条TrackRect = Rectangle.Empty
@@ -1571,7 +1572,7 @@ Public Class ModernTabControl
             sbY = stripRect.Y + margin
         End If
         Dim sbX As Integer = CInt(标签栏内边距.Left * s) + margin
-        Dim sbW As Integer = Me.Width - CInt(标签栏内边距.Left * s) - CInt(标签栏内边距.Right * s) - margin * 2
+        Dim sbW As Integer = Me.DeviceLayout.Width - CInt(标签栏内边距.Left * s) - CInt(标签栏内边距.Right * s) - margin * 2
         If sbW <= 0 Then
             _滚动条ThumbRect = Rectangle.Empty
             _滚动条TrackRect = Rectangle.Empty
@@ -1674,7 +1675,7 @@ Public Class ModernTabControl
         Dim font = If(折叠按钮字体值, Me.Font)
         Dim textW As Single = 0
         If Not String.IsNullOrEmpty(caption) Then
-            textW = TextRenderer.MeasureText(caption, font, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.NoPadding).Width
+            textW = D3D_TextInterop.MeasureText(caption, font, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.NoPadding, DpiScale()).Width
         End If
         Dim iconW As Single = If(折叠按钮图标值 IsNot Nothing, _图标尺寸 + If(textW > 0, _图标与文本间距, 0.0F), 0)
         Dim w As Single = textW + iconW + _标签页文本内边距 * 2
@@ -1812,7 +1813,7 @@ Public Class ModernTabControl
 
         If _滚动条IsDragging Then
             Dim totalW = CInt(获取标签页总宽度())
-            _滚动偏移 = 滚动条DragMove(e.X, totalW, Me.Width)
+            _滚动偏移 = 滚动条DragMove(e.X, totalW, Me.DeviceLayout.Width)
             限制滚动范围()
             请求GPU渲染()
             Return
@@ -1894,11 +1895,11 @@ Public Class ModernTabControl
             End If
             If Not _滚动条TrackRect.IsEmpty AndAlso _滚动条TrackRect.Contains(e.Location) Then
                 Dim totalW = CInt(获取标签页总宽度())
-                Dim maxOff = Math.Max(0, totalW - Me.Width)
+                Dim maxOff = Math.Max(0, totalW - Me.DeviceLayout.Width)
                 If e.X < _滚动条ThumbRect.X Then
-                    _滚动偏移 = Math.Max(0, _滚动偏移 - Me.Width)
+                    _滚动偏移 = Math.Max(0, _滚动偏移 - Me.DeviceLayout.Width)
                 Else
-                    _滚动偏移 = Math.Min(maxOff, _滚动偏移 + Me.Width)
+                    _滚动偏移 = Math.Min(maxOff, _滚动偏移 + Me.DeviceLayout.Width)
                 End If
                 限制滚动范围()
                 请求GPU渲染()
@@ -1944,7 +1945,7 @@ Public Class ModernTabControl
         Dim stripRect = 获取标签栏矩形()
         If Not stripRect.Contains(e.Location) Then Return
         Dim totalWidth = CInt(获取标签页总宽度())
-        If totalWidth <= Me.Width Then Return
+        If totalWidth <= Me.DeviceLayout.Width Then Return
         Dim scrollAmount As Integer = Math.Max(1, SystemInformation.MouseWheelScrollLines * 30)
         _滚动偏移 -= Math.Sign(e.Delta) * scrollAmount
         限制滚动范围()
@@ -2069,9 +2070,9 @@ Public Class ModernTabControl
         请求GPU渲染()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         InvalidateLayoutCache()
+        同步内容面板布局()
         请求GPU渲染()
     End Sub
 

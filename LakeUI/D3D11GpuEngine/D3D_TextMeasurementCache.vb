@@ -78,7 +78,7 @@ Friend Module D3D_TextMeasurementCache
     End Structure
 
     Friend Function CreateKey(text As String, font As Font, bounds As Size, flags As TextFormatFlags, dpi As Single) As Key
-        Return New Key With {.Text = text, .Family = font.Name, .Size = font.Size,
+        Return New Key With {.Text = text, .Family = font.Name, .Size = D3D_D2DInterop.LogicalPoints(font),
             .Style = font.Style, .Unit = font.Unit, .Charset = font.GdiCharSet,
             .Vertical = font.GdiVerticalFont, .Bounds = bounds, .Flags = flags, .Dpi = dpi}
     End Function

@@ -3,12 +3,12 @@ Imports Vortice.DirectWrite
 Partial Public Class RoundDashBoard
     Implements ID3D12Renderable
     Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
-        If context Is Nothing OrElse Me.Width < 1 OrElse Me.Height < 1 Then Return
+        If context Is Nothing OrElse Me.DeviceLayout.Width < 1 OrElse Me.DeviceLayout.Height < 1 Then Return
 
         If _backgroundSource IsNot Nothing Then
             context.DrawBackgroundSource(_backgroundSource, ClientRectangle)
         ElseIf MyBase.BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), MyBase.BackColor)
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), MyBase.BackColor)
         End If
 
         Dim 中心X As Single = 0
@@ -18,18 +18,18 @@ Partial Public Class RoundDashBoard
         If hasContent Then 绘制中心文字_DX12(context, 中心X, 中心Y, progress)
 
         If Not Enabled AndAlso 禁用时遮罩颜色.A > 0 Then
-            context.FillEllipse(New RectangleF(0.5F, 0.5F, Width - 1, Height - 1), 禁用时遮罩颜色)
+            context.FillEllipse(New RectangleF(0.5F, 0.5F, DeviceLayout.Width - 1, DeviceLayout.Height - 1), 禁用时遮罩颜色)
         End If
     End Sub
 
     Private Function 绘制图形内容_DX12(context As D3D12_PaintContext, ByRef 中心X As Single, ByRef 中心Y As Single, ByRef progress As Single) As Boolean
         Dim s As Single = DpiScale()
 
-        Dim 内容宽 As Single = Me.Width - Padding.Left - Padding.Right
-        Dim 内容高 As Single = Me.Height - Padding.Top - Padding.Bottom
+        Dim 内容宽 As Single = Me.DeviceLayout.Width - DeviceLayout.Padding.Left - DeviceLayout.Padding.Right
+        Dim 内容高 As Single = Me.DeviceLayout.Height - DeviceLayout.Padding.Top - DeviceLayout.Padding.Bottom
         Dim 正方形边长 As Single = Math.Min(内容宽, 内容高)
-        中心X = Padding.Left + 内容宽 / 2.0F
-        中心Y = Padding.Top + 内容高 / 2.0F
+        中心X = DeviceLayout.Padding.Left + 内容宽 / 2.0F
+        中心Y = DeviceLayout.Padding.Top + 内容高 / 2.0F
         Dim 外径 As Single = 外圈半径
         Dim 厚度值 As Single = 圆弧厚度 * s
 
@@ -86,7 +86,7 @@ Partial Public Class RoundDashBoard
         Dim 文字内容 As String = 获取中心文字内容(progress)
         If String.IsNullOrEmpty(文字内容) Then Return
 
-        Dim textRect As New RectangleF(中心X - Me.Width / 2.0F, 中心Y - Me.Height / 2.0F, Me.Width, Me.Height)
+        Dim textRect As New RectangleF(中心X - Me.DeviceLayout.Width / 2.0F, 中心Y - Me.DeviceLayout.Height / 2.0F, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
         context.DrawText(文字内容, Me.Font, Me.ForeColor, textRect, DpiScale(), TextAlignment.Center, ParagraphAlignment.Center)
     End Sub
 

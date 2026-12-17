@@ -66,8 +66,8 @@ Partial Public Class ModernNumericUpDown
         If aaw <= 0 Then Return
         Dim bi As Integer = CInt(边框宽度 * s)
         Dim sepX As Single = w - aaw - If(bi > 0, bi / 2.0F, 0)
-        Dim topInset As Integer = Math.Max(Padding.Top, bi)
-        Dim bottomInset As Integer = Math.Max(Padding.Bottom, bi)
+        Dim topInset As Integer = Math.Max(DeviceLayout.Padding.Top, bi)
+        Dim bottomInset As Integer = Math.Max(DeviceLayout.Padding.Bottom, bi)
         Dim rightInset As Integer = bi
         Dim buttonLeft As Single = sepX + If(bi > 0, bi / 2.0F, 0)
         Dim buttonWidth As Single = w - buttonLeft - rightInset

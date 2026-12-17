@@ -10,6 +10,7 @@ Imports Vortice.Direct2D1
 ''' 颜色支持：HTML 命名颜色、#rgb / #rrggbb / #rrggbbaa、rgb()、rgba()、hsl()。
 ''' 性能说明：当 Text 不包含 '&lt;' 与 '&amp;' 字符时自动走纯文本快速渲染路径，与原生 Label 等同；含标记时再走完整 HTML 解析与排版流程。解析、布局、字体均带缓存，仅在依赖项变化时失效。
 ''' </summary>
+<ToolboxItem(True)>
 Public Class HtmlColorLabel
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource
 
@@ -275,7 +276,7 @@ Public Class HtmlColorLabel
             Case "pt", ""
                 Return 数值
             Case "em"
-                Return Me.Font.SizeInPoints * 数值
+                Return D3D_D2DInterop.LogicalPoints(Me.Font) * 数值
             Case Else
                 Return 0
         End Select
@@ -388,20 +389,20 @@ Public Class HtmlColorLabel
     End Sub
 
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
-        If context Is Nothing OrElse Me.Width <= 0 OrElse Me.Height <= 0 Then Return
+        If context Is Nothing OrElse Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return
 
         Dim 是否有圆角 As Boolean = 边框圆角半径 > 0
-        Dim sourceRect As New RectangleF(0, 0, Me.Width, Me.Height)
-        Dim 极限矩形区域 As New RectangleF(0, 0, Me.Width, Me.Height)
+        Dim sourceRect As New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
+        Dim 极限矩形区域 As New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
         If 边框宽度 > 0 Then
             Dim half As Single = 边框宽度 * DpiScale() / 2.0F
             极限矩形区域.Inflate(-half, -half)
         End If
         Dim 内容矩形区域 As New RectangleF(
-            极限矩形区域.X + Me.Padding.Left,
-            极限矩形区域.Y + Me.Padding.Top,
-            极限矩形区域.Width - Me.Padding.Horizontal,
-            极限矩形区域.Height - Me.Padding.Vertical)
+            极限矩形区域.X + Me.DeviceLayout.Padding.Left,
+            极限矩形区域.Y + Me.DeviceLayout.Padding.Top,
+            极限矩形区域.Width - Me.DeviceLayout.Padding.Horizontal,
+            极限矩形区域.Height - Me.DeviceLayout.Padding.Vertical)
 
         绘制图形内容_GPU(context, 是否有圆角, sourceRect, 极限矩形区域)
         绘制文本内容_GPU(context, 内容矩形区域)
@@ -412,7 +413,7 @@ Public Class HtmlColorLabel
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Private Sub 绘制图形内容_GPU(context As D3D_PaintContext, 是否有圆角 As Boolean, sourceRect As RectangleF, 极限矩形区域 As RectangleF)
@@ -634,7 +635,7 @@ Public Class HtmlColorLabel
     Private Function 获取缓存字体(字号 As Single, 字体名称 As String, 字体样式 As FontStyle) As Font
         If 字号 <= 0 AndAlso String.IsNullOrEmpty(字体名称) AndAlso 字体样式 = Me.Font.Style Then Return Me.Font
         If 缓存字体 Is Nothing Then 缓存字体 = New Dictionary(Of String, Font)(StringComparer.Ordinal)
-        Dim 实际字号 = If(字号 > 0, 字号, Me.Font.SizeInPoints)
+        Dim 实际字号 = If(字号 > 0, 字号, D3D_D2DInterop.LogicalPoints(Me.Font))
         Dim 实际字体 = If(String.IsNullOrEmpty(字体名称), Me.Font.FontFamily.Name, 字体名称)
         Dim 缓存键 = 实际字体 & "|" & 实际字号.ToString(Globalization.CultureInfo.InvariantCulture) & "|" & CInt(字体样式).ToString()
         Dim value As Font = Nothing
@@ -939,7 +940,7 @@ Public Class HtmlColorLabel
     End Function
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -1011,7 +1012,7 @@ Public Class HtmlColorLabel
                     更新自动尺寸()
                 Else
                     If 自动尺寸前的大小 <> Size.Empty Then
-                        Me.Size = 自动尺寸前的大小
+                        Me.DeviceLayout.Size = 自动尺寸前的大小
                     End If
                 End If
                 请求GPU渲染()
@@ -1021,7 +1022,7 @@ Public Class HtmlColorLabel
 
     ''' <summary>依据文本、内边距与边框计算控件的最佳尺寸；仅在 <see cref="AutoSize"/> 开启时计算文本占用。</summary>
     Public Overrides Function GetPreferredSize(proposedSize As Size) As Size
-        If Not 启用自动尺寸 Then Return Me.Size
+        If Not 启用自动尺寸 Then Return Me.DeviceLayout.Size
         Return 计算首选尺寸(MyBase.Text, proposedSize, True)
     End Function
 
@@ -1038,12 +1039,12 @@ Public Class HtmlColorLabel
                                     CInt(Math.Ceiling(边框宽度 * DpiScale())),
                                     0)
         Dim 最大约束宽度 As Integer
-        If Me.MaximumSize.Width > 0 Then
-            最大约束宽度 = Me.MaximumSize.Width - Me.Padding.Horizontal - 边框额外
+        If Me.DeviceLayout.MaximumSize.Width > 0 Then
+            最大约束宽度 = Me.DeviceLayout.MaximumSize.Width - Me.DeviceLayout.Padding.Horizontal - 边框额外
         ElseIf proposedSize.Width > 0 Then
-            最大约束宽度 = proposedSize.Width - Me.Padding.Horizontal - 边框额外
+            最大约束宽度 = proposedSize.Width - Me.DeviceLayout.Padding.Horizontal - 边框额外
         ElseIf Dock = DockStyle.Top OrElse Dock = DockStyle.Bottom OrElse Dock = DockStyle.Fill Then
-            最大约束宽度 = Me.Width - Me.Padding.Horizontal - 边框额外
+            最大约束宽度 = Me.DeviceLayout.Width - Me.DeviceLayout.Padding.Horizontal - 边框额外
         Else
             最大约束宽度 = Integer.MaxValue
         End If
@@ -1057,12 +1058,12 @@ Public Class HtmlColorLabel
         Next
         If 行列表.Count > 1 Then 总高度 += 行距 * (行列表.Count - 1)
         If 总高度 = 0 Then 总高度 = CInt(Math.Ceiling(测量文本尺寸("A", Me.Font).Height))
-        Dim 新宽度 = CInt(Math.Ceiling(内容最大宽度)) + Me.Padding.Horizontal + 边框额外
-        Dim 新高度 = 总高度 + Me.Padding.Vertical + 边框额外
-        If Me.MaximumSize.Width > 0 Then 新宽度 = Math.Min(新宽度, Me.MaximumSize.Width)
-        If Me.MaximumSize.Height > 0 Then 新高度 = Math.Min(新高度, Me.MaximumSize.Height)
-        If Me.MinimumSize.Width > 0 Then 新宽度 = Math.Max(新宽度, Me.MinimumSize.Width)
-        If Me.MinimumSize.Height > 0 Then 新高度 = Math.Max(新高度, Me.MinimumSize.Height)
+        Dim 新宽度 = CInt(Math.Ceiling(内容最大宽度)) + Me.DeviceLayout.Padding.Horizontal + 边框额外
+        Dim 新高度 = 总高度 + Me.DeviceLayout.Padding.Vertical + 边框额外
+        If Me.DeviceLayout.MaximumSize.Width > 0 Then 新宽度 = Math.Min(新宽度, Me.DeviceLayout.MaximumSize.Width)
+        If Me.DeviceLayout.MaximumSize.Height > 0 Then 新高度 = Math.Min(新高度, Me.DeviceLayout.MaximumSize.Height)
+        If Me.DeviceLayout.MinimumSize.Width > 0 Then 新宽度 = Math.Max(新宽度, Me.DeviceLayout.MinimumSize.Width)
+        If Me.DeviceLayout.MinimumSize.Height > 0 Then 新高度 = Math.Max(新高度, Me.DeviceLayout.MinimumSize.Height)
         Return New Size(新宽度, 新高度)
     End Function
 
@@ -1071,7 +1072,7 @@ Public Class HtmlColorLabel
         If 启用自动尺寸 Then
             更新自动尺寸()
         Else
-            自动尺寸前的大小 = Me.Size
+            自动尺寸前的大小 = Me.DeviceLayout.Size
         End If
     End Sub
 
@@ -1096,8 +1097,7 @@ Public Class HtmlColorLabel
         请求GPU渲染()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         使缓存失效(False)
         更新自动尺寸()
         关闭信息图标提示()
@@ -1137,17 +1137,17 @@ Public Class HtmlColorLabel
         Try
             ' Dock=None 时 AutoSize 应按内容的自然尺寸增长；传入当前宽度会把控件的旧宽度
             ' 误当成换行上限，导致宽文本被压成多行并留下非 Padding 产生的空白。
-            Dim 建议约束 As Size = If(Dock = DockStyle.None, Size.Empty, New Size(Me.Width, Me.Height))
+            Dim 建议约束 As Size = If(Dock = DockStyle.None, Size.Empty, New Size(Me.DeviceLayout.Width, Me.DeviceLayout.Height))
             Dim preferred = GetPreferredSize(建议约束)
             Select Case Dock
                 Case DockStyle.Top, DockStyle.Bottom
-                    If Me.Height <> preferred.Height Then Me.Height = preferred.Height
+                    If Me.DeviceLayout.Height <> preferred.Height Then Me.DeviceLayout.Height = preferred.Height
                 Case DockStyle.Left, DockStyle.Right
-                    If Me.Width <> preferred.Width Then Me.Width = preferred.Width
+                    If Me.DeviceLayout.Width <> preferred.Width Then Me.DeviceLayout.Width = preferred.Width
                 Case DockStyle.Fill
                     ' Dock=Fill 时尺寸完全由父容器决定
                 Case Else
-                    Me.Size = preferred
+                    Me.DeviceLayout.Size = preferred
             End Select
         Finally
             正在更新尺寸 = False

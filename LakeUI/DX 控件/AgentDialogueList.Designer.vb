@@ -1,6 +1,6 @@
 <Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()>
 Partial Class AgentDialogueList
-    Inherits System.Windows.Forms.UserControl
+    Inherits LakeUserControl
 
     <System.Diagnostics.DebuggerNonUserCode()>
     Protected Overrides Sub Dispose(ByVal disposing As Boolean)
@@ -26,8 +26,7 @@ Partial Class AgentDialogueList
     <System.Diagnostics.DebuggerStepThrough()>
     Private Sub InitializeComponent()
         SuspendLayout()
-        AutoScaleDimensions = New SizeF(96.0!, 96.0!)
-        AutoScaleMode = AutoScaleMode.Dpi
+        AutoScaleMode = AutoScaleMode.Inherit
         Name = "AgentDialogueList"
         ResumeLayout(False)
     End Sub

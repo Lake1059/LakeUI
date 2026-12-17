@@ -338,6 +338,14 @@ Friend Module ExOverlayMsgBoxTextMetrics
         Return MeasureTextSafe(owner, text, font, proposedSize, 对话框文本标志, dpiScale)
     End Function
 
+    ' 仅在创建或缩放时测量，跟随宿主移动时复用按钮尺寸。
+    Friend Sub SizeButtons(owner As Control, buttons As List(Of ModernButton), minimumWidth As Integer, height As Integer, scale As Single)
+        For Each button In buttons
+            Dim width = MeasureButtonWidth(owner, button.Text, button.Font, minimumWidth, scale)
+            button.DeviceLayout.Size = New Size(width, height)
+        Next
+    End Sub
+
     Friend Function MeasureButtonWidth(owner As Control, text As String, font As Font, minimumWidth As Integer, dpiScale As Single) As Integer
         Dim displayText = GetModernButtonDisplayText(If(text, ""))
         Dim textSize = MeasureTextSafe(owner, displayText, font, New Size(Integer.MaxValue, Integer.MaxValue), 按钮文本标志, dpiScale)
@@ -885,7 +893,7 @@ Friend Class ExOverlayMsgBoxHostForm
         目标不透明度 = Math.Max(0, Math.Min(255, 主题.OverlayOpacity)) / 255.0
         Opacity = 0
 
-        SC = D3D_DpiContext.FromControl(Me).Scale
+        SC = D3D_UIScale.RegisterPixelDialog(Me, AddressOf 更新缩放布局)
         缩放常量()
         Dim fontName = MessageDialogRendering.ResolveDialogFontName(owner, Me)
         标题字体 = New Font(fontName, 13.0F, FontStyle.Bold)
@@ -898,6 +906,7 @@ Friend Class ExOverlayMsgBoxHostForm
     End Sub
 
     Private Sub 完成初始化()
+        ExOverlayMsgBoxTextMetrics.SizeButtons(Me, 操作按钮, 按钮宽度, 按钮高度, SC)
         更新遮罩范围()
         计算布局()
         If 默认按钮序号 >= 0 AndAlso 默认按钮序号 < 操作按钮.Count Then ActiveControl = 操作按钮(默认按钮序号)
@@ -906,6 +915,15 @@ Friend Class ExOverlayMsgBoxHostForm
 #End Region
 
 #Region "初始化"
+
+    Private Sub 更新缩放布局(scale As Single)
+        SC = scale
+        缩放常量()
+        ExOverlayMsgBoxTextMetrics.SizeButtons(Me, 操作按钮, 按钮宽度, 按钮高度, SC)
+        更新遮罩范围()
+        计算布局()
+        RequestGpuRender()
+    End Sub
 
     Private Sub 缩放常量()
         卡片内边距 = CInt(L_卡片内边距 * SC)
@@ -1005,10 +1023,8 @@ Friend Class ExOverlayMsgBoxHostForm
 
     Private Sub 添加按钮(text As String, tag As Object, index As Integer, isDefault As Boolean)
         Dim buttonFont As New Font(MessageDialogRendering.ResolveDialogFontName(拥有者, Me), 9.0F)
-        Dim actualButtonWidth = ExOverlayMsgBoxTextMetrics.MeasureButtonWidth(Me, text, buttonFont, 按钮宽度, SC)
         Dim btn As New ModernButton() With {
             .Text = If(text, ""),
-            .Size = New Size(actualButtonWidth, 按钮高度),
             .Font = buttonFont,
             .Tag = tag,
             .BorderRadius = 主题.ButtonBorderRadius,
@@ -1035,7 +1051,7 @@ Friend Class ExOverlayMsgBoxHostForm
         Dim titleSize = ExOverlayMsgBoxTextMetrics.MeasureDialogText(Me, 标题文本, 标题字体, New Size(maxTextWidth, Integer.MaxValue), SC)
         Dim messageSize = ExOverlayMsgBoxTextMetrics.MeasureDialogText(Me, 消息文本, 消息字体, New Size(maxTextWidth, Integer.MaxValue), SC)
 
-        Dim buttonWidthSum = 操作按钮.Sum(Function(btn) btn.Width)
+        Dim buttonWidthSum = 操作按钮.Sum(Function(btn) btn.DeviceLayout.Width)
         Dim buttonGroupWidth = buttonWidthSum + Math.Max(0, 操作按钮.Count - 1) * 按钮间距 + 卡片内边距 * 2
         Dim contentWidth = Math.Max(titleSize.Width, messageSize.Width + iconSpan) + 卡片内边距 * 2
         Dim availableCardWidth = Math.Max(卡片最小宽度, ClientSize.Width - 卡片内边距 * 2)
@@ -1063,9 +1079,8 @@ Friend Class ExOverlayMsgBoxHostForm
         Dim btnX = 卡片区域.Right - 卡片内边距 - groupWidth
         Dim btnY = 按钮区域.Y + (按钮区高度 - 按钮高度) \ 2
         For Each btn In 操作按钮
-            btn.Location = New Point(btnX, btnY)
-            btn.Size = New Size(btn.Width, 按钮高度)
-            btnX += btn.Width + 按钮间距
+            btn.DeviceLayout.Location = New Point(btnX, btnY)
+            btnX += btn.DeviceLayout.Width + 按钮间距
         Next
     End Sub
 
@@ -1502,7 +1517,7 @@ Friend Class ExOverlayMsgBoxForm
             居中区域 = Screen.PrimaryScreen.WorkingArea
         End If
 
-        SC = D3D_DpiContext.FromControl(Me).Scale
+        SC = D3D_UIScale.RegisterPixelDialog(Me, AddressOf 更新缩放布局)
         缩放常量()
 
         Dim fontName = MessageDialogRendering.ResolveDialogFontName(ownerCtrl, Me)
@@ -1514,6 +1529,7 @@ Friend Class ExOverlayMsgBoxForm
     End Sub
 
     Private Sub 完成初始化()
+        ExOverlayMsgBoxTextMetrics.SizeButtons(Me, 操作按钮, 按钮宽度, 按钮高度, SC)
         居中区域 = 获取安全居中区域(ExOverlayMsgBoxTextMetrics.MeasureLineHeight(标题字体, SC))
         计算布局()
         If 默认按钮序号 >= 0 AndAlso 默认按钮序号 < 操作按钮.Count Then
@@ -1536,6 +1552,14 @@ Friend Class ExOverlayMsgBoxForm
 #End Region
 
 #Region "界面构建"
+
+    Private Sub 更新缩放布局(scale As Single)
+        SC = scale
+        缩放常量()
+        ExOverlayMsgBoxTextMetrics.SizeButtons(Me, 操作按钮, 按钮宽度, 按钮高度, SC)
+        计算布局()
+        RequestGpuRender()
+    End Sub
 
     Private Sub 缩放常量()
         卡片内边距 = CInt(L_卡片内边距 * SC)
@@ -1664,10 +1688,8 @@ Friend Class ExOverlayMsgBoxForm
 
     Private Sub 添加按钮(text As String, tag As Object, index As Integer, isDefault As Boolean)
         Dim 按钮字体 As New Font(MessageDialogRendering.ResolveDialogFontName(拥有者控件, Me), 9.0F)
-        Dim 实际按钮宽度 = ExOverlayMsgBoxTextMetrics.MeasureButtonWidth(Me, text, 按钮字体, 按钮宽度, SC)
         Dim btn As New ModernButton() With {
             .Text = text,
-            .Size = New Size(实际按钮宽度, 按钮高度),
             .Font = 按钮字体,
             .Tag = tag,
             .BorderRadius = 主题.ButtonBorderRadius,
@@ -1705,7 +1727,7 @@ Friend Class ExOverlayMsgBoxForm
             New Size(最大文本宽, Integer.MaxValue), SC)
 
         ' 计算卡片宽度
-        Dim 按钮宽合计 As Integer = 操作按钮.Sum(Function(btn) btn.Width)
+        Dim 按钮宽合计 As Integer = 操作按钮.Sum(Function(btn) btn.DeviceLayout.Width)
         Dim 按钮组总宽 As Integer = 按钮宽合计 + Math.Max(0, 操作按钮.Count - 1) * 按钮间距 + 卡片内边距 * 2
         Dim 内容需要宽 As Integer = Math.Max(标题尺寸.Width, 文本尺寸.Width + 图标占宽) + 卡片内边距 * 2
         Dim 卡片宽度 As Integer = Math.Max(卡片最小宽度, Math.Max(按钮组总宽, 内容需要宽))
@@ -1769,9 +1791,8 @@ Friend Class ExOverlayMsgBoxForm
         Dim btnX As Integer = 卡片宽度 - 卡片内边距 - 按钮组宽度
         Dim btnY As Integer = 按钮区域.Y + (按钮区高度 - 按钮高度) \ 2
         For Each btn In 操作按钮
-            btn.Location = New Point(btnX, btnY)
-            btn.Size = New Size(btn.Width, 按钮高度)
-            btnX += btn.Width + 按钮间距
+            btn.DeviceLayout.Location = New Point(btnX, btnY)
+            btnX += btn.DeviceLayout.Width + 按钮间距
         Next
     End Sub
 

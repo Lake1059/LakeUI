@@ -2,11 +2,11 @@ Partial Public Class ModernPanel
     Implements ID3D12Renderable
 
     Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
-        If UseNativeTransparentPresentation OrElse Width < 1 OrElse Height < 1 Then Return
+        If UseNativeTransparentPresentation OrElse DeviceLayout.Width < 1 OrElse DeviceLayout.Height < 1 Then Return
         更新滚动区域()
-        Dim scale = DeviceDpi / 96.0F
+        Dim scale = D3D_DpiContext.FromControl(Me).Scale
         Dim stroke = 边框宽度 * scale
-        Dim area As New RectangleF(0, 0, Width, Height)
+        Dim area As New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height)
         area.Inflate(-stroke / 2, -stroke / 2)
         If area.Width <= 0 OrElse area.Height <= 0 Then Return
         Dim radius = Math.Clamp(边框圆角半径 * scale, 0, Math.Min(area.Width, area.Height) / 2)
@@ -36,7 +36,7 @@ Partial Public Class ModernPanel
     End Sub
     Private Sub 绘制垂直滚动条_DX12(context As D3D12_PaintContext)
         If _vScrollBar.TrackRect.IsEmpty Then Return
-        Dim scale As Single = Math.Max(0.01F, DeviceDpi / 96.0F)
+        Dim scale As Single = Math.Max(0.01F, D3D_DpiContext.FromControl(Me).Scale)
         Dim scrollBarWidth As Single = Math.Max(1.0F, 滚动条宽度 * scale)
         Dim trackArea As New RectangleF(_vScrollBar.VisualLeft, _vScrollBar.TrackRect.Y, scrollBarWidth, _vScrollBar.TrackRect.Height)
         Dim thumbArea As New RectangleF(_vScrollBar.VisualLeft, _vScrollBar.ThumbRect.Y, scrollBarWidth, _vScrollBar.ThumbRect.Height)
@@ -51,7 +51,7 @@ Partial Public Class ModernPanel
 
     Private Sub 绘制水平滚动条_DX12(context As D3D12_PaintContext)
         If _hScrollBar.TrackRect.IsEmpty Then Return
-        Dim scale As Single = Math.Max(0.01F, DeviceDpi / 96.0F)
+        Dim scale As Single = Math.Max(0.01F, D3D_DpiContext.FromControl(Me).Scale)
         Dim scrollBarHeight As Single = Math.Max(1.0F, 滚动条宽度 * scale)
         Dim trackArea As New RectangleF(_hScrollBar.TrackRect.X, _hScrollBar.VisualTop, _hScrollBar.TrackRect.Width, scrollBarHeight)
         Dim thumbArea As New RectangleF(_hScrollBar.ThumbRect.X, _hScrollBar.VisualTop, _hScrollBar.ThumbRect.Width, scrollBarHeight)

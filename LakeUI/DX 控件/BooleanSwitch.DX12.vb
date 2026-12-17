@@ -5,9 +5,9 @@ Partial Public Class BooleanSwitch
     Implements ID3D12Renderable
 
     Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
-        If context Is Nothing OrElse Me.Width <= 0 OrElse Me.Height <= 0 Then Return
+        If context Is Nothing OrElse Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return
 
-        Dim bounds As New RectangleF(0, 0, Me.Width, Me.Height)
+        Dim bounds As New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
         Dim scale As Single = DpiScale()
         If 边框宽度 > 0 Then
             Dim half As Single = 边框宽度 * scale / 2.0F
@@ -15,7 +15,7 @@ Partial Public Class BooleanSwitch
         End If
         If bounds.Width <= 0 OrElse bounds.Height <= 0 Then Return
 
-        Dim sourceRect As New RectangleF(0, 0, Me.Width, Me.Height)
+        Dim sourceRect As New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
         If _backgroundSource IsNot Nothing Then
             context.DrawBackgroundSource(_backgroundSource, Rectangle.Round(sourceRect))
         ElseIf MyBase.BackColor.A > 0 Then

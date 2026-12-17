@@ -1,6 +1,6 @@
 <Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()>
 Partial Class Ultra2DChart
-    Inherits System.Windows.Forms.UserControl
+    Inherits LakeUserControl
 
     'UserControl overrides dispose to clean up the component list.
     <System.Diagnostics.DebuggerNonUserCode()>
@@ -29,8 +29,7 @@ Partial Class Ultra2DChart
         ' 
         ' Ultra2DChart
         ' 
-        AutoScaleDimensions = New SizeF(96.0F, 96.0F)
-        AutoScaleMode = AutoScaleMode.Dpi
+        AutoScaleMode = AutoScaleMode.Inherit
         DoubleBuffered = True
         Name = "Ultra2DChart"
         Size = New Size(600, 360)

@@ -2,12 +2,12 @@ Partial Public Class ModernCheckBox
     Implements ID3D12Renderable
 
     Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
-        If context Is Nothing OrElse Me.Width <= 0 OrElse Me.Height <= 0 Then Return
+        If context Is Nothing OrElse Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return
 
         If _backgroundSource IsNot Nothing Then
             context.DrawBackgroundSource(_backgroundSource, ClientRectangle)
         ElseIf MyBase.BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), MyBase.BackColor)
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), MyBase.BackColor)
         End If
 
         绘制图形内容_DX12(context)
@@ -81,8 +81,8 @@ Partial Public Class ModernCheckBox
         Dim 框尺寸 As Single = 操作框尺寸 * s
         Dim 间距 As Single = 框文本间距 * s
         Dim 边框偏移 As Single = 框边框宽度 * s / 2.0F
-        Dim 文本X As Single = Me.Padding.Left + 边框偏移 + 框尺寸 + 间距
-        Dim 文本可用宽度 As Single = Me.Width - 文本X - Me.Padding.Right
+        Dim 文本X As Single = Me.DeviceLayout.Padding.Left + 边框偏移 + 框尺寸 + 间距
+        Dim 文本可用宽度 As Single = Me.DeviceLayout.Width - 文本X - Me.DeviceLayout.Padding.Right
         If 文本可用宽度 <= 0 Then Return
 
         Dim mainText As String = If(MyBase.Text, "")

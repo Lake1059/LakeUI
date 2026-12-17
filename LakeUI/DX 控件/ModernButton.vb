@@ -4,6 +4,7 @@ Imports Vortice.Direct2D1
 Imports Vortice.DirectWrite
 
 <DefaultEvent("Click")>
+<ToolboxItem(True)>
 Public Class ModernButton
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource
 
@@ -38,7 +39,7 @@ Public Class ModernButton
         Dim actualText = If(String.IsNullOrEmpty(text), "A", text)
         Dim key = font.FontFamily.Name & "|" & font.SizeInPoints.ToString(Globalization.CultureInfo.InvariantCulture) & "|" & CInt(font.Style) & "|" & actualText
         If cacheKey <> key Then
-            cacheHeight = Math.Max(1, TextRenderer.MeasureText(actualText, font).Height)
+            cacheHeight = Math.Max(1, D3D_TextInterop.MeasureLineHeight(font, DpiScale()))
             cacheKey = key
         End If
         Return cacheHeight
@@ -63,21 +64,21 @@ Public Class ModernButton
     End Sub
 
     Public Sub RenderGpu(context As D3D_PaintContext) Implements D3D_IGpuRenderable.RenderGpu
-        If context Is Nothing OrElse Me.Width <= 0 OrElse Me.Height <= 0 Then Return
+        If context Is Nothing OrElse Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return
 
         Dim 是否有圆角 As Boolean = 边框圆角半径 > 0
         Dim s As Single = DpiScale()
-        Dim sourceRect As New RectangleF(0, 0, Me.Width, Me.Height)
-        Dim 极限矩形区域 As New RectangleF(0, 0, Me.Width, Me.Height)
+        Dim sourceRect As New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
+        Dim 极限矩形区域 As New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
         If 边框宽度 > 0 Then
             Dim half As Single = 边框宽度 * s / 2.0F
             极限矩形区域.Inflate(-half, -half)
         End If
         Dim 内容矩形区域 As New RectangleF(
-            极限矩形区域.X + Me.Padding.Left,
-            极限矩形区域.Y + Me.Padding.Top,
-            Math.Max(0.0F, 极限矩形区域.Width - Me.Padding.Horizontal),
-            Math.Max(0.0F, 极限矩形区域.Height - Me.Padding.Vertical))
+            极限矩形区域.X + Me.DeviceLayout.Padding.Left,
+            极限矩形区域.Y + Me.DeviceLayout.Padding.Top,
+            Math.Max(0.0F, 极限矩形区域.Width - Me.DeviceLayout.Padding.Horizontal),
+            Math.Max(0.0F, 极限矩形区域.Height - Me.DeviceLayout.Padding.Vertical))
         Dim 图标宽度 As Single = 计算图标占用的水平宽度(内容矩形区域, s)
 
         If _backgroundSource IsNot Nothing Then
@@ -96,7 +97,7 @@ Public Class ModernButton
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Private Sub 绘制图形内容_GPU(context As D3D_PaintContext, 是否有圆角 As Boolean, 极限矩形区域 As RectangleF, 内容矩形区域 As RectangleF, 图标宽度 As Single, s As Single)
@@ -665,7 +666,7 @@ Public Class ModernButton
         助记键触发计时器?.Dispose()
 
         切换鼠标颜色状态(MouseStateEnum.Pressed)
-        开始点击涟漪(New PointF(ClientSize.Width / 2.0F, ClientSize.Height / 2.0F))
+        开始点击涟漪(New PointF(DeviceLayout.ClientSize.Width / 2.0F, DeviceLayout.ClientSize.Height / 2.0F))
 
         助记键触发计时器 = New Timer() With {.Interval = Math.Max(1, 动画助手.Duration)}
         AddHandler 助记键触发计时器.Tick,
@@ -678,8 +679,9 @@ Public Class ModernButton
             End Sub
         助记键触发计时器.Start()
     End Sub
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
+        _mainTextHeightCacheKey = Nothing
+        _subTextHeightCacheKey = Nothing
         请求GPU渲染()
     End Sub
 
@@ -726,7 +728,7 @@ Public Class ModernButton
     End Function
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)

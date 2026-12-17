@@ -702,7 +702,7 @@ Public Class ThisIsYourWindow
     End Sub
 
     Private Sub 标题栏绑定控件_SizeChanged(sender As Object, e As EventArgs)
-        If _正在同步标题栏控件 OrElse Not ReferenceEquals(sender, _标题栏绑定控件) Then Return
+        If D3D_UIScale.IsUpdating OrElse _正在同步标题栏控件 OrElse Not ReferenceEquals(sender, _标题栏绑定控件) Then Return
         Dim scaleSource As Control = If(_标题栏控件宿主窗体, _标题栏绑定控件)
         _标题栏控件逻辑宽度 = _标题栏绑定控件.Width / Math.Max(0.01F, 取Dpi缩放(scaleSource))
         使布局失效()
@@ -4204,6 +4204,7 @@ Public Class ThisIsYourWindow
     ''' </summary>
     Public Sub Attach(targetForm As Form)
         ArgumentNullException.ThrowIfNull(targetForm)
+        D3D_UIScale.Register(targetForm)
         If _首个附加窗体 Is Nothing Then _首个附加窗体 = targetForm
         If Not targetForm.IsHandleCreated Then
             安排句柄创建后附加(targetForm)
@@ -4216,7 +4217,18 @@ Public Class ThisIsYourWindow
         End If
         If _forms.ContainsKey(targetForm.Handle) Then Return
 
+        Dim layout = D3D_UIScale.Layout(targetForm)
+        If layout.Zoom <> GlobalOptions.UIScale Then D3D_UIScale.ApplyTree(targetForm, layout.Dpi, False)
         Dim s As New PerFormState(targetForm) With {.OriginalPadding = targetForm.Padding, .Initializing = True}
+        Dim paddingScale = layout.Scale
+        Dim paddingBase = s.OriginalPadding
+        layout.FullScreenBounds = Function() If(s.IsFullScreen, s.FullScreenOriginalBounds, Rectangle.Empty)
+        layout.Chrome = Sub(previous, current)
+                            Dim ratio = current / paddingScale
+                            s.OriginalPadding = New Padding(CInt(paddingBase.Left * ratio), CInt(paddingBase.Top * ratio),
+                                                            CInt(paddingBase.Right * ratio), CInt(paddingBase.Bottom * ratio))
+                            处理DpiChanged(s)
+                        End Sub
         targetForm.SuspendLayout()
         Try
 
@@ -4345,6 +4357,9 @@ Public Class ThisIsYourWindow
             Return
         End If
 
+        Dim layout = D3D_UIScale.Layout(targetForm)
+        layout.Chrome = Nothing
+        layout.FullScreenBounds = Nothing
         Dim wasCaptionControlHost As Boolean = ReferenceEquals(_标题栏控件宿主窗体, targetForm)
         If wasCaptionControlHost Then 恢复标题栏控件原始布局()
         _forms.Remove(key)
@@ -4936,7 +4951,7 @@ Public Class ThisIsYourWindow
                         D3D_D2DInterop.SetWindowDpi(_state.HostForm.Handle, newDpi)
                     End If
                     MyBase.WndProc(m)
-                    _owner.处理DpiChanged(_state)
+                    If Not D3D_UIScale.Layout(_state.HostForm).PendingDpi Then _owner.处理DpiChanged(_state)
                     Return
 
                 Case WM_SYSCOMMAND

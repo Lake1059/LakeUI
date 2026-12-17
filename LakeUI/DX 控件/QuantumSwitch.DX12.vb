@@ -5,15 +5,15 @@ Partial Public Class QuantumSwitch
     Implements ID3D12Renderable
 
     Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
-        If context Is Nothing OrElse Me.Width <= 0 OrElse Me.Height <= 0 Then Return
+        If context Is Nothing OrElse Me.DeviceLayout.Width <= 0 OrElse Me.DeviceLayout.Height <= 0 Then Return
 
         If _backgroundSource IsNot Nothing Then
             context.DrawBackgroundSource(_backgroundSource, ClientRectangle)
         ElseIf MyBase.BackColor.A > 0 Then
-            context.FillRectangle(New RectangleF(0, 0, Me.Width, Me.Height), MyBase.BackColor)
+            context.FillRectangle(New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height), MyBase.BackColor)
         End If
 
-        Dim 极限矩形区域 As New RectangleF(0, 0, Me.Width, Me.Height)
+        Dim 极限矩形区域 As New RectangleF(0, 0, Me.DeviceLayout.Width, Me.DeviceLayout.Height)
         Dim s As Single = DpiScale()
         If 边框宽度 > 0 Then
             Dim half As Single = 边框宽度 * s / 2.0F

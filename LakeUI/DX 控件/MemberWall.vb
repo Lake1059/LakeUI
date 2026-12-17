@@ -8,6 +8,7 @@ Imports Vortice.DirectWrite
 ''' </summary>
 <DefaultEvent("ItemClick")>
 <DefaultProperty("Items")>
+<ToolboxItem(True)>
 Partial Public Class MemberWall
     Implements D3D_IGpuRenderable, D3D_IGpuInvalidationSource, D3D_ISuperSamplingSource, D3D_IBackgroundSourceProvider, V5_IGpuPresentationSource
 
@@ -280,7 +281,7 @@ Partial Public Class MemberWall
     End Function
 
     Private Sub 请求GPU渲染(Optional immediate As Boolean = False)
-        请求GPU渲染(New Rectangle(Point.Empty, Me.Size), immediate)
+        请求GPU渲染(New Rectangle(Point.Empty, Me.DeviceLayout.Size), immediate)
     End Sub
 
     Private Sub 请求GPU渲染(dirtyRect As Rectangle, Optional immediate As Boolean = False)
@@ -705,7 +706,7 @@ Partial Public Class MemberWall
         _cardsViewportRect = RectangleF.Empty
         _contentHeight = 0
 
-        If Width <= 0 OrElse Height <= 0 Then
+        If DeviceLayout.Width <= 0 OrElse DeviceLayout.Height <= 0 Then
             _layoutDirty = False
             Return
         End If
@@ -719,8 +720,8 @@ Partial Public Class MemberWall
         Dim inner As New RectangleF(
             inset + contentPadding.Left,
             inset + contentPadding.Top,
-            Math.Max(0.0F, Width - inset * 2.0F - contentPadding.Horizontal),
-            Math.Max(0.0F, Height - inset * 2.0F - contentPadding.Vertical))
+            Math.Max(0.0F, DeviceLayout.Width - inset * 2.0F - contentPadding.Horizontal),
+            Math.Max(0.0F, DeviceLayout.Height - inset * 2.0F - contentPadding.Vertical))
 
         _cardsViewportRect = inner
         If _cardsViewportRect.Width <= 0 OrElse _cardsViewportRect.Height <= 0 Then
@@ -765,8 +766,8 @@ Partial Public Class MemberWall
         Dim inset As Single = Math.Max(borderPx, If(_borderRadius > 0, radiusPx / 2.0F, 0.0F))
         Dim scrollW As Integer = CInt(Math.Round(_scrollBarWidth * s))
         Dim padTop As Integer = Math.Max(0, CInt(Math.Round(_cardsViewportRect.Top - inset - D3D_ScrollBarRenderer.Margin)))
-        Dim padBottom As Integer = Math.Max(0, CInt(Math.Round(Height - _cardsViewportRect.Bottom - inset - D3D_ScrollBarRenderer.Margin)))
-        _scrollBar.ComputeLayout(Width, Height, borderPx, radiusPx, padTop, padBottom, scrollW,
+        Dim padBottom As Integer = Math.Max(0, CInt(Math.Round(DeviceLayout.Height - _cardsViewportRect.Bottom - inset - D3D_ScrollBarRenderer.Margin)))
+        _scrollBar.ComputeLayout(DeviceLayout.Width, DeviceLayout.Height, borderPx, radiusPx, padTop, padBottom, scrollW,
                                  Math.Max(1, _contentHeight),
                                  Math.Max(1, CInt(Math.Floor(_cardsViewportRect.Height))),
                                  _scrollOffset)
@@ -881,12 +882,12 @@ Partial Public Class MemberWall
     End Sub
 
     Public Function GetRenderBounds() As Rectangle Implements D3D_IGpuInvalidationSource.GetRenderBounds
-        Return New Rectangle(Point.Empty, Me.Size)
+        Return New Rectangle(Point.Empty, Me.DeviceLayout.Size)
     End Function
 
     Private Sub DrawBackgroundAndFrame_GPU(context As D3D_PaintContext)
         Dim s As Single = DpiScale()
-        Dim rect As New RectangleF(0, 0, Width, Height)
+        Dim rect As New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height)
         If _borderSize > 0 Then
             Dim half As Single = _borderSize * s / 2.0F
             rect.Inflate(-half, -half)
@@ -895,7 +896,7 @@ Partial Public Class MemberWall
         Dim backColorMask As Color = MyBase.BackColor
 
         If _backgroundSource IsNot Nothing Then
-            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, Width, Height))
+            context.DrawBackgroundSource(Me, _backgroundSource, New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height))
         End If
         If _backgroundSource Is Nothing AndAlso backColorMask.A > 0 AndAlso backColorMask.A < 255 Then
             FillRoundedRect_GPU(context, rect, radius, backColorMask)
@@ -983,7 +984,7 @@ Partial Public Class MemberWall
 
     Private Sub DrawDisabledOverlay_GPU(context As D3D_PaintContext)
         Dim s As Single = DpiScale()
-        Dim rect As New RectangleF(0, 0, Width, Height)
+        Dim rect As New RectangleF(0, 0, DeviceLayout.Width, DeviceLayout.Height)
         If _borderSize > 0 Then
             Dim half As Single = _borderSize * s / 2.0F
             rect.Inflate(-half, -half)
@@ -1132,8 +1133,7 @@ Partial Public Class MemberWall
         请求GPU渲染()
     End Sub
 
-    Protected Overrides Sub OnDpiChangedAfterParent(e As EventArgs)
-        MyBase.OnDpiChangedAfterParent(e)
+    Protected Overrides Sub OnUIScaleChanged()
         _layoutDirty = True
         请求GPU渲染()
     End Sub

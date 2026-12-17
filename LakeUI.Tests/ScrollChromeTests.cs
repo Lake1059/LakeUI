@@ -519,7 +519,11 @@ internal static class ScrollChromeTests
         {
             var before = Revision();
             box.ScrollToLine(row);
+            var motion = typeof(ModernTextBox).GetField("_scrollAnimationRunning", fields)!;
+            motion.SetValue(box, true);
+            D3D_V5Presentation.RequestRender(box);
             Pump(() => Revision() > before && HasCurrentFrame(), $"warm glyphs near row {row}");
+            motion.SetValue(box, false);
         }
         var setScroll = typeof(ModernTextBox).GetMethod("SetScrollPixelOffset", fields)!;
         var prepare = typeof(ModernTextBox).GetMethod("PrepareUpcomingScrollRows", fields)!;
@@ -727,12 +731,12 @@ internal static class ScrollChromeTests
         setScroll.Invoke(box, [target, true, false]);
         var before = (float)offset.GetValue(box)!;
         // Run one delayed callback without pumping input so elapsed time exceeds a full 15 FPS interval.
-        const float coefficient = 4200f / 300f;
+        var velocity = (double)type.GetField("_scrollVelocity", instance)!.GetValue(box)!;
         var scriptedGap = Stopwatch.Frequency;
         lastSample.SetValue(box, Stopwatch.GetTimestamp() - scriptedGap);
         var step = clock.ScrollStepTicks(scriptedGap, box.AnimationFPS) / (float)Stopwatch.Frequency;
-        var settled = false;
-        var expected = ModernTextBox.IntegrateScrollOffset(before, target, coefficient, step, ref settled);
+        double expected = before;
+        D3D_SmoothScrollAnimator.IntegrateSpringPosition(ref expected, ref velocity, target, step, box.AnimationDuration);
         sample.Invoke(box, [null, EventArgs.Empty]);
         Require(step > 0.05f && Math.Abs((float)offset.GetValue(box)! - expected) < 0.01f,
             "The textbox callback clipped the clock's bounded 15 FPS step to 50 ms.");
@@ -994,6 +998,8 @@ internal static class ScrollChromeTests
             }
 
             offset.SetValue(box, position);
+            // Exercise the moving mask path for both samples. Static text now uses DrawText.
+            type.GetField("_scrollAnimationRunning", fields)!.SetValue(box, true);
             var presenter = D3D12StartupDispatch.FindPresenter(box);
             var revision = presenter?.RenderCount ?? 0;
             D3D_V5Presentation.RequestRender(box);
@@ -1024,6 +1030,7 @@ internal static class ScrollChromeTests
         host.Controls.Add(box);
         host.Show();
         Pump(() => Published(box, backend), "dirty-row textbox startup");
+        typeof(ModernTextBox).GetField("_scrollAnimationRunning", fields)!.SetValue(box, true);
         typeof(ModernTextBox).GetField("_scrollPixelOffset", fields)!.SetValue(box, 10.375f);
         var rows = (System.Collections.IDictionary)typeof(ModernTextBox).GetField("_richRows", fields)!.GetValue(box)!;
         var rowOrder = typeof(ModernTextBox).GetMethod("ClearRichRows", fields)!;
@@ -1693,6 +1700,11 @@ internal static class ScrollChromeTests
             Require(useWorkers ? box.PreparedRichWidthHits > 0 && box.PreparedColorRowHits > 0 :
                 box.PreparedRichWidthHits == 0 && box.PreparedColorRowHits == 0,
                 "Rich scrolling did not exercise the expected width and color preparation path.");
+            // The sampling interval can end mid-animation. Compare the two settled frames.
+            Pump(() => !box.HasSmoothScrollMotion, "rich scroll landing");
+            OuterToInnerRefreshScheduler.FlushPendingRequests();
+            D3D_V5Presentation.FlushPendingFrame();
+            Pump(() => Published(box, backend), "rich scroll final publication");
             return Read(box, box.ClientRectangle, backend);
         }
         finally
