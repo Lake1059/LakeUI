@@ -23,7 +23,10 @@ internal static partial class Program
                 case ["--scroll-fractional-selection"]: ScrollChromeTests.RunFractionalSelection(); break;
                 case ["--dialog-layout", "DX11" or "DX12"]: DialogLayoutTests.Run(args[1]); break;
                 case ["--dpi-layout", "DX11" or "DX12"]: UIScaleTests.RunDpiLayout(args[1]); break;
-                case ["--ui-scale", "DX11" or "DX12"]: UIScaleTests.Run(args[1]); break;
+                case ["--ui-scale", "DX11" or "DX12"]:
+                    UIScaleTests.Run(args[1]);
+                    MarkdownWorkerTests.RunControls();
+                    break;
                 case ["--help"]: PrintUsage(); return 0;
                 default: PrintUsage(); return 2;
             }

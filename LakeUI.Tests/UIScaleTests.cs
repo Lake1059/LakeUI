@@ -17,6 +17,7 @@ internal static class UIScaleTests
             CheckAnchors();
             CheckDpi();
             CheckHost(backend);
+            CheckListLabelEdit();
             CheckNewWindow();
             CheckTabPages();
             CheckTextQuality(backend == "DX11" ? RenderBackend.Direct3D11 : RenderBackend.Direct3D12);
@@ -118,6 +119,58 @@ internal static class UIScaleTests
         Console.WriteLine($"{backend}: HWND, chrome, dock, text metrics and logical setters passed");
     }
 
+    private static void CheckListLabelEdit()
+    {
+        using var host = Host();
+        host.AutoScaleDimensions = new SizeF(96, 96);
+        host.AutoScaleMode = AutoScaleMode.Dpi;
+        using var list = new UltraDetailListView
+        {
+            Dock = DockStyle.Fill, BorderSize = 0, HeaderVisible = false, ContentPadding = Padding.Empty,
+            ItemPadding = new Padding(7, 4, 9, 4), WordWrap = false
+        };
+        list.Columns.Add(new() { Width = 101 });
+        list.Columns.Add(new() { Width = 117, AllowLabelEdit = true });
+        list.Items.Add(new UltraDetailListView.ListItem(new UltraDetailListView.ListSubItem("first")));
+        list.Items.Add(new UltraDetailListView.ListItem(
+            new UltraDetailListView.ListSubItem("second"), new UltraDetailListView.ListSubItem("edit")));
+        host.Controls.Add(list);
+        host.Show();
+        GlobalOptions.UIScale = 1.5f;
+        list.开始标签编辑(1, 1);
+        var editor = list.Controls.OfType<ModernTextBox>().Single();
+        editor.Text = "draft";
+
+        void CheckPlacement()
+        {
+            Application.DoEvents();
+            var scale = D3D_D2DInterop.GetCurrentDpi(list) / 96f * GlobalOptions.UIScale;
+            var cell = new Rectangle(list.Columns[0].Width, list.Items[0].CachedHeight, list.Columns[1].Width, list.Items[1].CachedHeight);
+            var padding = new Padding((int)Math.Round(list.ItemPadding.Left * scale), 0, (int)Math.Round(list.ItemPadding.Right * scale), 0);
+            Require(editor.Parent == list && editor.Visible && editor.Text == "draft", $"Lost active list edit at {scale}");
+            Require(editor.DeviceLayout.Bounds == cell && editor.DeviceLayout.Padding == padding,
+                $"List edit at {scale}: expected {cell} / {padding}, got {editor.DeviceLayout.Bounds} / {editor.DeviceLayout.Padding}");
+        }
+
+        CheckPlacement();
+        list.Columns[0].Width += 5;
+        CheckPlacement();
+        var initialDpi = D3D_D2DInterop.GetCurrentDpi(host);
+        foreach (var dpi in new[] { initialDpi == 144 ? 192 : 144, initialDpi })
+        {
+            var scale = dpi / 96f * GlobalOptions.UIScale;
+            SendMessage(host.Handle, 0x2E0, dpi * 65537,
+                [host.Left, host.Top, host.Left + Px(320, scale), host.Top + Px(220, scale)]);
+            CheckPlacement();
+            Require(D3D_D2DInterop.GetCurrentDpi(editor) == dpi, $"List edit did not switch to {dpi} DPI");
+        }
+        foreach (var zoom in new[] { 1.25f, .75f, 1f })
+        {
+            GlobalOptions.UIScale = zoom;
+            CheckPlacement();
+        }
+    }
+
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern nint SendMessage(nint hwnd, int message, nint wParam, int[] rect);
 
@@ -204,6 +257,7 @@ internal static class UIScaleTests
         Require(second.ClientSize.Width == Px(320, monitorScale) && btn.DeviceLayout.Width == Px(120, monitorScale),
             "Resetting user zoom changed the native DPI baseline");
         CheckLazyPageLayout();
+        CheckListLabelEdit();
         Console.WriteLine($"{backend}: WinForms DPI layout preserved, startup DPI={initialDpi}.");
     }
 

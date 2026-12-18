@@ -7,6 +7,110 @@ using LakeUI;
 
 internal static class MarkdownWorkerTests
 {
+    private sealed class WheelRoom : AgentRoom
+    {
+        public void Wheel(int delta) => OnMouseWheel(new MouseEventArgs(MouseButtons.None, 0, 10, 10, delta));
+
+        public void ClickMarkdown(int x, int y)
+        {
+            var mouse = new MouseEventArgs(MouseButtons.Left, 1, x, y, 0);
+            OnMouseDown(mouse);
+            Require(_mouseSelectingMarkdown, "Scaled Markdown selection missed the right side of the text.");
+            OnMouseUp(mouse);
+        }
+    }
+
+    internal static void RunControls()
+    {
+        using var host = RenderingRegression.Host();
+        using var viewer = new MarkDownViewer { Size = new Size(300, 100), Padding = Padding.Empty };
+        using var room = new WheelRoom
+        {
+            Bounds = new Rectangle(0, 100, 300, 120), Font = viewer.Font, Padding = Padding.Empty,
+            AllowSmoothScroll = true, AnimationDuration = 80
+        };
+        host.Controls.AddRange([viewer, room]);
+        host.Show();
+        CheckWheelFollow(room);
+        room.Clear();
+        var originalScale = GlobalOptions.UIScale;
+        try { CheckScaledLayout(room, viewer); }
+        finally { GlobalOptions.UIScale = originalScale; }
+        Console.WriteLine("Markdown layout scaled in both controls and smooth wheel scrolling resumed stream following.");
+    }
+
+    private static void CheckWheelFollow(WheelRoom room)
+    {
+        var item = room.AddAssistantMessage(string.Join("\n\n", Enumerable.Repeat("line", 15)));
+        room.ScrollToBottom();
+        var bottom = room._滚动偏移;
+        Require(bottom > 0, "Expected a scrollable chat.");
+        room.Wheel(120);
+        Require(!room.IsPinnedToBottom, "Scrolling up did not suspend following.");
+        var reading = bottom - (int)Math.Round(room.WheelStep * D3D_DpiContext.FromControl(room).Scale);
+        Pump(() => room._滚动偏移 == reading, "scroll up");
+        room.AppendToItem(item, "\n\nwhile reading");
+        Pump(() => item.MarkdownRendererAppliedTextVersion == item.TextVersion, "apply text while reading");
+        Require(!room.IsPinnedToBottom && room._滚动偏移 == reading, "An append interrupted reading.");
+        room.Wheel(-120);
+        Require(!room.IsPinnedToBottom, "A partial wheel return resumed following too early.");
+        room.WheelStep = 1000;
+        room.Wheel(-120);
+        Require(room.IsPinnedToBottom, "A smooth wheel target at the bottom did not resume following.");
+        foreach (var text in new[] { "during the animation", "after reaching the bottom" })
+        {
+            var before = room._contentHeight;
+            room.AppendToItem(item, "\n\n" + text);
+            Pump(() => room.IsPinnedToBottom && room._contentHeight > before &&
+                       room._滚动偏移 == room._contentHeight - room.DeviceLayout.Height, "follow text " + text);
+        }
+    }
+
+    private static void CheckScaledLayout(WheelRoom room, MarkDownViewer viewer)
+    {
+        const string markdown = "one<br>two\n\nthree";
+        var item = room.AddAssistantMessage(markdown);
+        viewer.SetMarkdownImmediate(markdown);
+        room.BlockSpacing = viewer.BlockSpacing = 17;
+        room.InlineLineSpacing = viewer.InlineLineSpacing = 9;
+        // The two nearby zooms round to the same integer DPI at 96 DPI but need different paragraph gaps.
+        foreach (var zoom in new[] { 1f, 1.5f, .75f, 1.735f, 1.736f, 1f })
+        {
+            GlobalOptions.UIScale = zoom;
+            room.ScrollToBottom();
+            var scale = D3D_DpiContext.FromControl(room).Scale;
+            var line = (int)Math.Ceiling(D3D_D2DInterop.GetDWriteLineHeightPx(viewer.Font, scale));
+            var expected = 3 * line + (int)Math.Round(17 * scale) + (int)Math.Round(9 * scale);
+            Require(viewer.ContentHeight == expected && item.MarkdownRenderer.ContentHeight == expected,
+                $"Markdown at {scale}: viewer={viewer.ContentHeight}, embedded={item.MarkdownRenderer.ContentHeight}, expected={expected}.");
+        }
+
+        GlobalOptions.UIScale = 2f;
+        room.Clear();
+        const string blocks = "- a\n- b\n\n| col | value |\n| --- | --- |\n| a | b |\n\n```\na\nb";
+        item = room.AddAssistantMessage(blocks);
+        room.ScrollToBottom();
+        viewer.SetMarkdownImmediate(blocks);
+        var spaced = viewer.ContentHeight;
+        viewer.InlineLineSpacing = 0;
+        var gap = (int)Math.Round(room.InlineLineSpacing * D3D_DpiContext.FromControl(room).Scale);
+        Require(spaced - viewer.ContentHeight == 4 * gap,
+            $"Expected four {gap}px gaps in lists, tables and code, got {spaced - viewer.ContentHeight}px ({spaced} vs {viewer.ContentHeight}).");
+        viewer.InlineLineSpacing = room.InlineLineSpacing;
+        room.AppendToItem(item, "\nc");
+        Pump(() => item.MarkdownRendererAppliedTextVersion == item.TextVersion, "append a scaled code line");
+        viewer.SetMarkdownImmediate(blocks + "\nc");
+        Require(viewer.ContentHeight == item.MarkdownRenderer.ContentHeight, "Streaming and full code layouts diverged.");
+
+        room.Clear();
+        item = room.AddAssistantMessage($"[{new string('W', 30)}](test-link)");
+        room.ScrollToBottom();
+        string? clicked = null;
+        room.LinkClicked += (_, e) => clicked = e.Url;
+        room.ClickMarkdown(room.DeviceLayout.Width * 3 / 4, item.TextOriginY + 5);
+        Require(clicked == "test-link", "Scaled Markdown link missed the right side of the text.");
+    }
+
     internal static void RunImages()
     {
         var budget = GlobalOptions.RenderWorkerThreadBudget;
@@ -66,6 +170,12 @@ internal static class MarkdownWorkerTests
                 Pump(() => remote.CacheBytes == local.CacheBytes, "decode and apply the loopback image");
                 Require(DecodeCount() == 2, "Expected exactly one decode for each current image.");
                 serverTask.GetAwaiter().GetResult();
+                local.PrepareEmbeddedContent(160, 144, host);
+                Require(local.ContentHeight == 144, "Natural image dimensions did not follow the host DPI.");
+                local.SetMarkdownImmediate($"<img src='{Path.GetFileName(path)}' width='12'>");
+                Require(local.ContentHeight == 72, "Scaled image width did not preserve the aspect ratio.");
+                local.SetMarkdownImmediate($"<img src='{Path.GetFileName(path)}' width='60' height='40'>");
+                Require(local.ContentHeight == 60, "Explicit image dimensions did not follow the host DPI.");
             }
             finally { releaseWorker.Set(); blocker.GetAwaiter().GetResult(); }
             Console.WriteLine("Markdown images: stalled HTTP used no render worker; only current local and remote images decoded and updated layout.");

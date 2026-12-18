@@ -130,9 +130,9 @@ Public Class MarkdownViewerCore
         Public Property Kind As InlineKind
         Public Property Text As String
         Public Property Url As String
-        ''' <summary>HTML img 指定的宽度（像素），0 表示自动。</summary>
+        ''' <summary>HTML img 指定的宽度（逻辑像素），0 表示自动。</summary>
         Public Property ImageWidth As Integer
-        ''' <summary>HTML img 指定的高度（像素），0 表示自动。</summary>
+        ''' <summary>HTML img 指定的高度（逻辑像素），0 表示自动。</summary>
         Public Property ImageHeight As Integer
         Public Sub New(kind As InlineKind, text As String, Optional url As String = Nothing)
             Me.Kind = kind
@@ -200,7 +200,7 @@ Public Class MarkdownViewerCore
         Private Shared ReadOnly 表格分隔匹配 As New Regex("^\|?(\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?\s*$", RegexOptions.Compiled)
         Private Shared ReadOnly 提示块匹配 As New Regex("^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$", RegexOptions.Compiled Or RegexOptions.IgnoreCase)
 
-        Private Shared ReadOnly 图片src匹配
+        Private Shared ReadOnly 图片src匹配 As New Regex("\ssrc\s*=\s*[""']([^""']+)[""']", RegexOptions.Compiled Or RegexOptions.IgnoreCase)
         Private Shared ReadOnly 图片width匹配 As New Regex("width\s*=\s*[""']?(\d+)[""']?", RegexOptions.Compiled Or RegexOptions.IgnoreCase)
         Private Shared ReadOnly 图片height匹配 As New Regex("height\s*=\s*[""']?(\d+)[""']?", RegexOptions.Compiled Or RegexOptions.IgnoreCase)
         Private Shared ReadOnly 图片alt匹配 As New Regex("alt\s*=\s*[""']([^""']*)[""']", RegexOptions.Compiled Or RegexOptions.IgnoreCase)
@@ -763,7 +763,7 @@ Public Class MarkdownViewerCore
     Private _fontCache As Dictionary(Of String, Font) = Nothing
     Private _lastBaseFont As Font = Nothing
     Private _measureVersion As Integer
-    Private _layoutDpi As Integer = 0
+    Private _layoutScale As Single
     Private _layoutAreaWidth As Integer = 0
     Private ReadOnly _blockLayoutTops As New List(Of Integer)
     Private ReadOnly _blockLayoutBottoms As New List(Of Integer)
@@ -906,7 +906,8 @@ Public Class MarkdownViewerCore
     End Property
 
     ''' <summary>
-    ''' 嵌入宿主绘制前同步尺寸和 DPI。不会创建窗口句柄，也不会把控件加入宿主 Controls。
+    ''' contentWidth 为设备像素，hostDpi 为宿主原始 DPI，布局时再合并全局缩放。
+    ''' 不会创建窗口句柄，也不会把控件加入宿主 Controls。
     ''' </summary>
     Friend Sub PrepareEmbeddedContent(contentWidth As Integer, hostDpi As Integer, Optional invalidationTarget As Control = Nothing)
         If Not _embeddedContentMode Then _embeddedContentMode = True
@@ -2690,9 +2691,10 @@ Public Class MarkdownViewerCore
         _visualLines.RemoveAt(lastVisualIndex)
         Dim codeLines = tailText.Split(ControlChars.Lf)
         Dim padBottom = CInt(代码块内边距.Bottom * scale)
+        Dim lineSpacing = CInt(行内行距 * scale)
         For lineIndex As Integer = 0 To codeLines.Length - 1
             Dim codeText = codeLines(lineIndex)
-            Dim lineHeight = If(lineIndex < codeLines.Length - 1, fontHeight + 行内行距, fontHeight)
+            Dim lineHeight = If(lineIndex < codeLines.Length - 1, fontHeight + lineSpacing, fontHeight)
             Dim fragment As New VisualFragment With {
                 .InlineIndex = 0,
                 .CharStart = tailOffset,
@@ -2809,7 +2811,7 @@ Public Class MarkdownViewerCore
                                           firstChangedBlock As Integer) As Boolean
         If oldDoc Is Nothing OrElse newDoc Is Nothing Then Return False
         If firstChangedBlock < 0 Then Return True
-        If _layoutDpi <= 0 OrElse _layoutDpi <> EffectiveDeviceDpi() Then Return False
+        If _layoutScale <> DpiScale() Then Return False
         If _layoutAreaWidth <= 0 OrElse _layoutAreaWidth <> TextAreaWidth() Then Return False
         If _blockLayoutTops.Count <> oldDoc.Blocks.Count OrElse
            _blockLayoutBottoms.Count <> oldDoc.Blocks.Count OrElse
@@ -2904,9 +2906,9 @@ Public Class MarkdownViewerCore
 
     Private Sub RebuildLayout(Optional previousContentHeight As Integer = -1, Optional reuseTextMeasurements As Boolean = False)
         Dim oldContentHeight As Integer = If(previousContentHeight >= 0, previousContentHeight, _totalContentHeight)
-        Dim dpi = EffectiveDeviceDpi()
-        If Not reuseTextMeasurements OrElse _layoutDpi <> dpi Then InvalidateMeasureCache()
-        _layoutDpi = dpi
+        Dim s = DpiScale()
+        If Not reuseTextMeasurements OrElse _layoutScale <> s Then InvalidateMeasureCache()
+        _layoutScale = s
         _visualLines.Clear()
         _tableColumnWidths.Clear()
         _blockLayoutTops.Clear()
@@ -2927,7 +2929,6 @@ Public Class MarkdownViewerCore
             RaiseContentHeightChangedIfNeeded(oldContentHeight)
             Return
         End If
-        Dim s As Single = DpiScale()
         Dim y As Integer = 0
 
         Dim lastContentKind As BlockKind? = Nothing
@@ -2977,11 +2978,11 @@ Public Class MarkdownViewerCore
             Dim isHeading = (block.Kind >= BlockKind.Heading1 AndAlso block.Kind <= BlockKind.Heading6)
             Dim prevIsHeading = (lastContentKind.Value >= BlockKind.Heading1 AndAlso lastContentKind.Value <= BlockKind.Heading6)
             If Not hadBlankLine AndAlso Not isHeading AndAlso IsSameGroup(lastContentKind.Value, block.Kind) Then
-                y += 行内行距
+                y += CInt(行内行距 * s)
             ElseIf prevIsHeading AndAlso Not isHeading Then
-                y += Math.Max(行内行距, 段落行距 \ 2)
+                y += Math.Max(CInt(行内行距 * s), CInt(段落行距 * s) \ 2)
             Else
-                y += 段落行距
+                y += CInt(段落行距 * s)
             End If
         End If
         hadBlankLine = False
@@ -3026,8 +3027,7 @@ Public Class MarkdownViewerCore
     End Sub
 
     Private Sub EnsureLayoutDpiCurrent()
-        Dim currentDpi As Integer = EffectiveDeviceDpi()
-        If currentDpi <= 0 OrElse currentDpi = _layoutDpi Then Return
+        If DpiScale() = _layoutScale Then Return
         RebuildLayout()
         ClampScroll()
     End Sub
@@ -3051,6 +3051,7 @@ Public Class MarkdownViewerCore
         Dim padL As Integer = CInt(代码块内边距.Left * s)
         Dim padR As Integer = CInt(代码块内边距.Right * s)
         Dim fontH As Integer = GetLayoutLineHeight(cFont)
+        Dim lineSpacing = CInt(行内行距 * s)
         y += padT
         Dim highlighter = If(_codeSyntaxHighlighter, CodeSyntaxHighlighterRegistry.GetHighlighter(block.Language))
         Dim syntaxEnabled As Boolean = _textBoxSyntaxHighlighter IsNot Nothing OrElse highlighter IsNot Nothing
@@ -3109,7 +3110,7 @@ Public Class MarkdownViewerCore
                         fragments(fragmentIndex) = fragment
                     Next
                 End If
-                Dim lineH = fontH + If(endCol < displayText.Length OrElse cli < codeLines.Length - 1, 行内行距, 0)
+                Dim lineH = fontH + If(endCol < displayText.Length OrElse cli < codeLines.Length - 1, lineSpacing, 0)
                 _visualLines.Add(New VisualLine With {.BlockIndex = bi, .Y = y, .Height = lineH, .Fragments = fragments, .TableRowIndex = -1})
                 y += lineH
                 startCol = endCol
@@ -3231,10 +3232,12 @@ Public Class MarkdownViewerCore
             colWidths(colCount - 1) += Math.Max(0, areaW - colWidths.Sum())
         Else
             Dim minColW As Integer = cellPadding * 2 + MeasureTextWidthCached("W", Font, lineH)
-            For Each row In block.TableRows
+            For ri As Integer = 0 To block.TableRows.Count - 1
+                Dim row = block.TableRows(ri)
+                Dim cellFont As Font = If(ri = 0 AndAlso block.HasHeader, GetBoldFont(), Font)
                 For ci As Integer = 0 To Math.Min(row.Count, colCount) - 1
                     Dim cellText = GetCellPlainText(row(ci))
-                    Dim tw = MeasureTextWidthCached(cellText, Font, lineH) + cellPadding * 2
+                    Dim tw = MeasureTextWidthCached(cellText, cellFont, lineH) + cellPadding * 2
                     If tw > colWidths(ci) Then colWidths(ci) = tw
                 Next
             Next
@@ -3260,6 +3263,7 @@ Public Class MarkdownViewerCore
                                      s As Single) As Integer
         Dim cellPadding As Integer = CInt(表格单元格内边距 * s)
         Dim lineH As Integer = GetLayoutLineHeight(Font)
+        Dim rowLineHeight = lineH + CInt(行内行距 * s)
         Dim colCount = colWidths.Length
         For ri As Integer = Math.Max(0, startRow) To block.TableRows.Count - 1
             Dim row = block.TableRows(ri)
@@ -3298,10 +3302,10 @@ Public Class MarkdownViewerCore
                     x += colWidths(ci)
                 Next
                 _visualLines.Add(New VisualLine With {
-                    .BlockIndex = bi, .Y = y, .Height = lineH + 行内行距,
+                    .BlockIndex = bi, .Y = y, .Height = rowLineHeight,
                     .Fragments = fragments, .TableRowIndex = ri, .TableSubLine = sl
                 })
-                y += lineH + 行内行距
+                y += rowLineHeight
             Next
             ' 行间留出 cellPadding 的上下空白（均匀分布在子行上下）
             y += bottomPad
@@ -3349,6 +3353,7 @@ Public Class MarkdownViewerCore
         End If
         Dim indent As Integer = GetBlockIndent(block, s)
         Dim textLineH As Integer = GetLayoutLineHeight(blockFont)
+        Dim lineSpacing = CInt(行内行距 * s)
         Dim fragments As New List(Of VisualFragment)
         Dim x As Integer = indent
         Dim firstLine As Boolean = True
@@ -3363,7 +3368,7 @@ Public Class MarkdownViewerCore
                     .BlockIndex = bi, .Y = y, .Height = currentLineH,
                     .Fragments = fragments
                 })
-                y += currentLineH + 行内行距
+                y += currentLineH + lineSpacing
                 fragments = New List(Of VisualFragment)
                 x = indent
                 currentLineH = textLineH
@@ -3376,31 +3381,21 @@ Public Class MarkdownViewerCore
                 Dim resolvedUrl = ResolveImageUrl(inl.Url)
                 Dim img = TryGetOrLoadImage(resolvedUrl)
                 Dim maxW As Integer = areaW - indent
-                Dim renderW As Integer = 0
-                Dim renderH As Integer = 0
-
+                ' 先按逻辑尺寸补全宽高，再缩放一次。占位高度由已缩放的行高决定。
+                Dim logicalW As Double = inl.ImageWidth
+                Dim logicalH As Double = inl.ImageHeight
                 If img IsNot Nothing Then
-                    renderW = img.Width
-                    renderH = img.Height
-                Else
-                    renderW = Math.Min(CInt(图片占位宽度 * s), maxW)
-                    renderH = GetLayoutLineHeight(blockFont) * 图片占位高度行数
-                End If
-
-                If inl.ImageWidth > 0 AndAlso inl.ImageHeight > 0 Then
-                    renderW = inl.ImageWidth
-                    renderH = inl.ImageHeight
-                ElseIf inl.ImageWidth > 0 Then
-                    If img IsNot Nothing AndAlso img.Width > 0 Then
-                        renderH = CInt(img.Height * (inl.ImageWidth / CSng(img.Width)))
+                    If logicalW <= 0 AndAlso logicalH <= 0 Then
+                        logicalW = img.Width
+                        logicalH = img.Height
+                    ElseIf logicalW <= 0 Then
+                        logicalW = logicalH * img.Width / img.Height
+                    ElseIf logicalH <= 0 Then
+                        logicalH = logicalW * img.Height / img.Width
                     End If
-                    renderW = inl.ImageWidth
-                ElseIf inl.ImageHeight > 0 Then
-                    If img IsNot Nothing AndAlso img.Height > 0 Then
-                        renderW = CInt(img.Width * (inl.ImageHeight / CSng(img.Height)))
-                    End If
-                    renderH = inl.ImageHeight
                 End If
+                Dim renderW = If(logicalW > 0, CInt(logicalW * s), Math.Min(CInt(图片占位宽度 * s), maxW))
+                Dim renderH = If(logicalH > 0, CInt(logicalH * s), textLineH * 图片占位高度行数)
 
                 ' 限制最大宽度为当前行剩余宽度（若放不下则不超过整行宽度）
                 Dim availW As Integer = areaW - x
@@ -3410,7 +3405,7 @@ Public Class MarkdownViewerCore
                         .BlockIndex = bi, .Y = y, .Height = currentLineH,
                         .Fragments = fragments
                     })
-                    y += currentLineH + 行内行距
+                    y += currentLineH + lineSpacing
                     fragments = New List(Of VisualFragment)
                     x = indent
                     currentLineH = textLineH
@@ -3462,7 +3457,7 @@ Public Class MarkdownViewerCore
                         .BlockIndex = bi, .Y = y, .Height = currentLineH,
                         .Fragments = fragments
                     })
-                    y += currentLineH + 行内行距
+                    y += currentLineH + lineSpacing
                     fragments = New List(Of VisualFragment)
                     x = indent
                     If isInlineCode Then x += codePadL
@@ -4094,7 +4089,7 @@ Public Class MarkdownViewerCore
             Return
         End If
         If D3D_FrameTimeline.Log.IsEnabled() AndAlso IsHandleCreated Then D3D_FrameTimeline.Log.ScrollRangeSample(Handle.ToInt64(), MaxScrollY(), Stopwatch.GetTimestamp())
-        ScrollBy(-CInt(e.Delta / 120.0 * 60))
+        ScrollBy(-CInt(e.Delta / 120.0 * 60 * DpiScale()))
     End Sub
 
     Private Sub AutoScrollTick(sender As Object, e As EventArgs)
@@ -4105,9 +4100,9 @@ Public Class MarkdownViewerCore
         Dim ci = GetContentInsets()
         Dim scrollDelta As Integer
         If _lastMousePos.Y < ci.Top Then
-            scrollDelta = -20
+            scrollDelta = -CInt(20 * DpiScale())
         ElseIf _lastMousePos.Y > ClientRectangle.Height - ci.Bottom Then
-            scrollDelta = 20
+            scrollDelta = CInt(20 * DpiScale())
         Else
             _autoScrollTimer.Stop()
             Return
@@ -4131,8 +4126,8 @@ Public Class MarkdownViewerCore
             End Select
         End If
         Select Case e.KeyCode
-            Case Keys.Up : ScrollBy(-40) : e.Handled = True
-            Case Keys.Down : ScrollBy(40) : e.Handled = True
+            Case Keys.Up : ScrollBy(-CInt(40 * DpiScale())) : e.Handled = True
+            Case Keys.Down : ScrollBy(CInt(40 * DpiScale())) : e.Handled = True
             Case Keys.PageUp : ScrollBy(-ViewportHeight()) : e.Handled = True
             Case Keys.PageDown : ScrollBy(ViewportHeight()) : e.Handled = True
             Case Keys.Home : If e.Control Then ScrollToTop() : e.Handled = True
@@ -5018,18 +5013,12 @@ Public Class MarkdownViewerCore
     End Sub
 
     Private Function DpiScale() As Single
-        If _embeddedContentMode AndAlso _embeddedHostDpi > 0 Then Return _embeddedHostDpi / 96.0F
+        If _embeddedContentMode AndAlso _embeddedHostDpi > 0 Then Return New D3D_DpiContext(_embeddedHostDpi).Scale
         Return D3D_DpiContext.FromControl(Me).Scale
-    End Function
-
-    Private Function EffectiveDeviceDpi() As Integer
-        If _embeddedContentMode AndAlso _embeddedHostDpi > 0 Then Return _embeddedHostDpi
-        Return D3D_DpiContext.FromControl(Me).Dpi
     End Function
 
     Private Function GetContentInsets() As ContentInsets
         Dim bi As Integer = CInt(Math.Round(边框宽度 * DpiScale()))
-        Dim s As Single = DpiScale()
         Return New ContentInsets With {
             .Left = Math.Max(DeviceLayout.Padding.Left, bi),
             .Top = Math.Max(DeviceLayout.Padding.Top, bi),

@@ -4691,6 +4691,7 @@ Public Class UltraDetailListView
         _editItem = item
         _editSubItem = sub_
         _editTextBox = New LabelEditTextBox With {
+            .Visible = False,
             .Text = sub_.Text,
             .Font = If(sub_.Font, Me.Font),
             .ForeColor = If(sub_.ForeColor <> Color.Empty, sub_.ForeColor, 项文本颜色),
@@ -4703,14 +4704,16 @@ Public Class UltraDetailListView
             .MultiLine = False,
             .TextAlign = ModernTextBox.TextAlignMode.Left
         }
-        _editTextBox.DeviceLayout.Padding = editPadding
-        _editTextBox.DeviceLayout.Bounds = editBounds
 
         ' 让 list view 的背景/文本缓存失效，避免编辑框采样时拍到旧文字。
         请求GPU渲染(editBounds)
 
+        ' 挂载时会继承宿主的 DPI 和界面倍率，之后再写入单元格的设备像素，避免重复缩放。
         Me.Controls.Add(_editTextBox)
+        _editTextBox.DeviceLayout.Bounds = editBounds
+        _editTextBox.DeviceLayout.Padding = editPadding
         _editTextBox.BringToFront()
+        _editTextBox.Visible = True
         AddHandler _editTextBox.PreviewKeyDown, AddressOf 编辑框预览按键
         AddHandler _editTextBox.LostFocus, AddressOf 编辑框失焦
         AddHandler _editTextBox.KeyDown, AddressOf 编辑框按键
@@ -4753,12 +4756,7 @@ Public Class UltraDetailListView
         Dim textLeft As Integer = rawBounds.Left + scaledPadding.Left
         If columnIndex = 0 AndAlso Not 显示复选框 Then textLeft += 获取图标区域宽度(item)
         Dim textRight As Integer = rawBounds.Right - scaledPadding.Right
-        Dim scale As Single = Math.Max(0.01F, DpiScale())
-        textPadding = New Padding(
-            Math.Max(0, CInt(Math.Round((textLeft - bounds.Left) / scale))),
-            0,
-            Math.Max(0, CInt(Math.Round((bounds.Right - textRight) / scale))),
-            0)
+        textPadding = New Padding(Math.Max(0, textLeft - bounds.Left), 0, Math.Max(0, bounds.Right - textRight), 0)
         Return True
     End Function
 
@@ -5517,7 +5515,10 @@ Public Class UltraDetailListView
         MyBase.OnSizeChanged(e)
         隐藏截断提示()
         取消标签编辑等待()
-        If _editTextBox IsNot Nothing Then 结束标签编辑(True)
+        ' 缩放完成后 OnUIScaleChanged 会按新行高重新定位编辑框，保留未提交的文本。
+        If _editTextBox IsNot Nothing AndAlso Not D3D_UIScale.IsUpdating AndAlso Not D3D_UIScale.Layout(Me).PendingDpi Then
+            结束标签编辑(True)
+        End If
         If _columns.Count = 0 Then
             全部项高度缓存失效()
             重建显示列表()

@@ -422,7 +422,7 @@ Public Class AgentRoom
     Friend _contentHeightDirty As Boolean = True
     Friend _scrollBarVisible As Boolean = False
     Friend _pinnedToBottom As Boolean = True
-    Private _layoutDpi As Integer = 0
+    Private _layoutScale As Single
     Private _layoutAreaWidth As Integer = -1
     Private _layoutDirtyFromIndex As Integer = 0
     Private ReadOnly _itemLayoutTops As New List(Of Integer)()
@@ -2526,7 +2526,7 @@ Public Class AgentRoom
 
         If createdRenderer Then ConfigureMarkdownRenderer(it.MarkdownRenderer, it)
         Dim safeWidth As Integer = Math.Max(1, contentWidth)
-        it.MarkdownRenderer.PrepareEmbeddedContent(safeWidth, D3D_DpiContext.FromControl(Me).Dpi, Me)
+        it.MarkdownRenderer.PrepareEmbeddedContent(safeWidth, D3D_D2DInterop.GetCurrentDpi(Me), Me)
         If it.MarkdownRendererSubmittedTextVersion <> it.TextVersion OrElse it.MarkdownRendererWidth <> safeWidth Then
             If it.MarkdownRendererWidth = safeWidth AndAlso it.MarkdownRendererSubmittedTextVersion >= 0 Then
                 If Not it.HasMarkdownRendererAppend Then
@@ -2643,7 +2643,8 @@ Public Class AgentRoom
         Dim maxOff = GetMaxScrollOffset()
         Dim clamped = Math.Max(0, Math.Min(maxOff, value))
         If animate AndAlso _allowSmoothScroll AndAlso IsHandleCreated Then
-            If clamped < maxOff Then _pinnedToBottom = False
+            ' 按目标位置决定是否跟随，动画途中追加内容也能及时更新终点。
+            _pinnedToBottom = (clamped = maxOff)
             If D3D_FrameTimeline.Log.IsEnabled() Then D3D_FrameTimeline.Log.ScrollAnimationRequested(Handle.ToInt64(), clamped - _滚动偏移, Stopwatch.GetTimestamp())
             _smoothScrollAnimator.Start(_滚动偏移, clamped, AddressOf ApplyAnimatedScrollOffset)
             Return
@@ -2699,9 +2700,9 @@ Public Class AgentRoom
     End Function
 
     Private Sub EnsureLayout()
-        Dim currentDpi As Integer = D3D_DpiContext.FromControl(Me).Dpi
-        If currentDpi > 0 AndAlso currentDpi <> _layoutDpi Then
-            _layoutDpi = currentDpi
+        Dim scale = DpiScale()
+        If scale <> _layoutScale Then
+            _layoutScale = scale
             InvalidateAllItemsLayout()
         End If
 
@@ -3766,7 +3767,7 @@ Public Class AgentRoom
             Dim textY As Integer = r.Y + it.TextOriginY
             Dim localX As Integer = pt.X - textX
             Dim localY As Integer = pt.Y - textY
-            If localX < 0 OrElse localY < 0 OrElse localX >= md.Width OrElse localY >= md.ContentHeight Then Continue For
+            If localX < 0 OrElse localY < 0 OrElse localX >= md.DeviceLayout.Width OrElse localY >= md.ContentHeight Then Continue For
 
             Return New MarkdownHitInfo With {
                 .Renderer = md,
@@ -4009,7 +4010,7 @@ Public Class AgentRoom
                 If renderer Is Nothing OrElse renderer.IsDisposed Then Continue For
                 Dim localX As Integer = pt.X - textX
                 Dim localY As Integer = pt.Y - textY
-                If localX < 0 OrElse localY < 0 OrElse localX >= renderer.Width OrElse localY >= renderer.ContentHeight Then Continue For
+                If localX < 0 OrElse localY < 0 OrElse localX >= renderer.DeviceLayout.Width OrElse localY >= renderer.ContentHeight Then Continue For
                 Dim markdownUrl = renderer.HitTestEmbeddedLink(localX, localY)
                 If markdownUrl IsNot Nothing Then Return New LinkHitInfo With {.Url = markdownUrl, .ItemIndex = i}
                 Continue For
