@@ -508,13 +508,15 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         recordingFrame.Uploads.Add(texture)
         If imagePipeline Is Nothing Then imagePipeline = _deviceManager.GetImages(FloatTarget)
         imagePipeline.DrawTexture(_commandList, recordingFrame.Uploads, recordingFrame.Rtv, texture, dest, _size, 1.0F, clip, scale:=SampleScale,
-                                  encode:=Not FloatTarget AndAlso texture.Description.Format = Format.R16G16B16A16_Float, descriptorArena:=recordingFrame.DescriptorArena)
+                                  encode:=Not FloatTarget AndAlso texture.Description.Format = Format.R16G16B16A16_Float,
+                                  descriptorArena:=recordingFrame.DescriptorArena, cubicSampling:=True)
     End Sub
 
     Friend Sub DrawPremultipliedImage(width As Integer, height As Integer, bgra As Byte(), dest As RectangleF, opacity As Single,
                                      Optional maskBounds As RectangleF = Nothing, Optional radius As Single = 0, Optional corners As Integer = 0,
                                      Optional glyphInk As Color4? = Nothing, Optional subpixel As Boolean = False,
-                                     Optional textTile As Boolean = False)
+                                     Optional textTile As Boolean = False, Optional sourceUV As RectangleF? = Nothing,
+                                     Optional cubicSampling As Boolean = False)
         FlushSolidRectangles()
         If recordingFrame Is Nothing Then Throw New InvalidOperationException("Drawing requires an open frame.")
         Dim bytesPerPixel = If(glyphInk.HasValue AndAlso Not subpixel, 1, 4)
@@ -568,7 +570,9 @@ Friend NotInheritable Class D3D12_CompositionPresenter
             End If
         End If
         imagePipeline.Draw(_commandList, recordingFrame.Uploads, recordingFrame.Rtv, width, height, bgra, dest, _size, Math.Clamp(opacity, 0.0F, 1.0F), FrameClip, collectingGlyphs, maskBounds, radius, corners, scale:=SampleScale,
-                           uploadFormat:=If(bytesPerPixel = 1, Format.R8_UNorm, Format.B8G8R8A8_UNorm), glyphInk:=glyphInk, subpixel:=subpixel, uploadArena:=recordingFrame.UploadArena, descriptorArena:=recordingFrame.DescriptorArena, imageStorage:=Not glyphInk.HasValue AndAlso Not textTile)
+                           uploadFormat:=If(bytesPerPixel = 1, Format.R8_UNorm, Format.B8G8R8A8_UNorm), sourceUV:=If(sourceUV.HasValue, sourceUV.Value, Nothing),
+                           glyphInk:=glyphInk, subpixel:=subpixel, uploadArena:=recordingFrame.UploadArena, descriptorArena:=recordingFrame.DescriptorArena,
+                           imageStorage:=Not glyphInk.HasValue AndAlso Not textTile, cubicSampling:=cubicSampling)
     End Sub
 
     Private Shared Function TryGetSolidBgra(pixels As Byte(), ByRef color As Color4) As Boolean
@@ -674,7 +678,7 @@ Friend NotInheritable Class D3D12_CompositionPresenter
             Dim rtv As CpuDescriptorHandle
             output = CreateEffectTarget(size, rtv)
             Dim source = GetBackdropSource(image, sourceKey, sourceFamily, frame)
-            _deviceManager.GetImages().DrawTexture(_commandList, frame.Uploads, rtv, source, cover, size, 1, target, descriptorArena:=frame.DescriptorArena)
+            _deviceManager.GetImages().DrawTexture(_commandList, frame.Uploads, rtv, source, cover, size, 1, target, descriptorArena:=frame.DescriptorArena, cubicSampling:=True)
             _commandList.ResourceBarrierTransition(output, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource)
             If radius > 0 AndAlso passes > 0 Then
                 Dim sigma = CSng(Math.Sqrt(passes / 3.0R) * radius / down)
@@ -690,7 +694,7 @@ Friend NotInheritable Class D3D12_CompositionPresenter
             ' this result by exact key, and GPU work has its own reference to the prior size.
             stagedTextures.Add(key, (output, backdropOutputFamily))
         End If
-        imagePipeline.DrawTexture(_commandList, frame.Uploads, frame.Rtv, output, dest, _size, 1, FrameClip, scale:=SampleScale, descriptorArena:=frame.DescriptorArena)
+        imagePipeline.DrawTexture(_commandList, frame.Uploads, frame.Rtv, output, dest, _size, 1, FrameClip, scale:=SampleScale, descriptorArena:=frame.DescriptorArena, cubicSampling:=True)
     End Sub
 
     Private Function GetBackdropSource(image As Image, key As Object, family As Object, frame As BackBufferFrame) As ID3D12Resource
@@ -715,17 +719,6 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         device.CreateRenderTargetView(resource, Nothing, rtv)
         _commandList.ClearRenderTargetView(rtv, New Color4(0, 0, 0, 0))
         Return resource
-    End Function
-
-    Friend Function MovingTextCacheKey(text As String, font As Font, dpiScale As Single, size As SizeF,
-                                       quality As (GlobalOptions.TextQualityMode, Vortice.DirectWrite.RenderingMode, Vortice.DirectWrite.GridFitMode)) As (Type, String, Font, Single, SizeF, (GlobalOptions.TextQualityMode, Vortice.DirectWrite.RenderingMode, Vortice.DirectWrite.GridFitMode), Integer)
-        Return (GetType(D3D_MovingText), text, font, dpiScale, size, quality, SampleScale)
-    End Function
-
-    Friend Function HasCachedMovingText(text As String, font As Font, dpiScale As Single, size As SizeF,
-                                        quality As (GlobalOptions.TextQualityMode, Vortice.DirectWrite.RenderingMode, Vortice.DirectWrite.GridFitMode)) As Boolean
-        ' Presence is speculative; only drawing advances the glyph cache's eviction clock.
-        Return glyphs.Count > 0 AndAlso glyphs.ContainsKey(MovingTextCacheKey(text, font, dpiScale, size, quality))
     End Function
 
     Friend Sub DrawGlyphBatch(key As Object, ink As Color4, createRuns As Action, Optional placement As PointF = Nothing)

@@ -2,6 +2,10 @@
 
 LakeUI 是专为 WinForms 项目设计的一套精致交互控件，以我的昵称命名，官方中文名称 “湖界”。主打简单易用、精致美观、高度定制、高效性能，新手强推。
 
+### 绘制质量
+
+原有选项默认值保持不变：`GlobalSSAA` 与控件级 `SuperSamplingScale` 默认仍为 `OFF`，`GlobalTextQuality` 默认仍为 `ClearType`，`GlobalAntialiasMode` 为 `PerPrimitive`，毛玻璃下采样倍率与图表密集数据跳过策略也保持原默认。质量改进直接落实到绘制路径：DX11 / DX12 的控件图片缩放统一使用三次卷积采样，D2D GaussianBlur 使用 Quality 优化档；需要 Outline、SSAA 或更低毛玻璃下采样倍率时，仍可按原有选项显式启用。`PixelPictureBox` 在放大检视像素时保留最近邻采样以保证像素边界准确。
+
 ### 运行时缩放与尺寸单位
 
 **升级已有项目时，先检查手写布局代码。** LakeUI 控件的常用尺寸属性现在读写逻辑尺寸。固定的设计值直接赋给控件，已经算好的设备像素通过 `DeviceLayout` 读写。即使 `UIScale` 为 `1`，高 DPI 下这两种数值也会不同。
@@ -51,7 +55,7 @@ End Sub
 
 ### 文本框渲染
 
-文本框静止时使用与其他控件相同的 `DrawText` 质量设置，平滑滚动期间复用字形遮罩。透明背景、浮点目标或超采样下，DX12 仅在支持的区域使用 ClearType。
+文本框静止与平滑滚动时统一使用通用 `DrawText` 管线，不再切换到低分辨率的移动字形遮罩。当前文字质量模式、Outline 参数、字形栅格相位与超采样倍率在滚动全程一致。透明背景、浮点目标或超采样下，DX12 仅在支持的区域使用 ClearType。
 
 ### 选择 Visual Studio 设计器的渲染后端
 

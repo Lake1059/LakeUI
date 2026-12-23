@@ -19,6 +19,7 @@ internal static class BackdropWorkerTests
         var blocker = D3D_BackgroundWork.RunAsync(() => release.Wait(TimeSpan.FromSeconds(15)), CancellationToken.None);
         try
         {
+            renderer.ApplyParameters(30, 1, 4, 1.0f);
             GlobalOptions.SetRenderBackendAsync(RenderBackend.Direct3D11).GetAwaiter().GetResult();
             host.Controls.Add(button);
             host.Show();

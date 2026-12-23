@@ -15,8 +15,6 @@ Friend NotInheritable Class D3D12_GlyphRenderer
     Private ReadOnly transform As System.Numerics.Matrix3x2?
     Private ReadOnly scale As Integer
     Private ReadOnly subpixel As Boolean
-    Private ReadOnly coverageSink As Action(Of Byte(), Rectangle)
-    Private ReadOnly capturedQuality As (GlobalOptions.TextQualityMode, RenderingMode, GridFitMode)?
 
     Friend Sub New(target As D3D12_PaintContext, color As Color4, transform As System.Numerics.Matrix3x2?, scale As Integer, Optional subpixel As Boolean = False)
         Me.target = target
@@ -30,15 +28,9 @@ Friend NotInheritable Class D3D12_GlyphRenderer
         End If
     End Sub
 
-    Friend Sub New(coverageSink As Action(Of Byte(), Rectangle), Optional quality As (GlobalOptions.TextQualityMode, RenderingMode, GridFitMode)? = Nothing)
-        Me.coverageSink = coverageSink
-        capturedQuality = quality
-        scale = 1
-    End Sub
-
     Public Overrides Sub DrawGlyphRun(context As IntPtr, baselineX As Single, baselineY As Single, measuring As MeasuringMode,
                                       run As GlyphRun, description As GlyphRunDescription, effect As IUnknown)
-        Dim quality = If(capturedQuality, D3D_MovingText.Quality())
+        Dim quality = D3D_TextSupport.Quality()
         Dim mode = quality.Item1
         If mode = GlobalOptions.TextQualityMode.Outline AndAlso quality.Item2 = RenderingMode.Outline Then
             Dim bounds As Rectangle
@@ -90,10 +82,6 @@ Friend NotInheritable Class D3D12_GlyphRenderer
     End Sub
 
     Private Sub DrawCoverage(coverage As Byte(), bounds As Rectangle)
-        If coverageSink IsNot Nothing Then
-            coverageSink(coverage, bounds)
-            Return
-        End If
         target.DrawGlyphCoverage(bounds.Width, bounds.Height, coverage,
                                  New RectangleF(bounds.Left / CSng(scale), bounds.Top / CSng(scale), bounds.Width / CSng(scale), bounds.Height / CSng(scale)),
                                  foreground)

@@ -1,4 +1,4 @@
-﻿Imports System.ComponentModel
+Imports System.ComponentModel
 Imports System.Runtime.InteropServices
 Imports System.Text
 Imports System.Text.RegularExpressions
@@ -114,10 +114,6 @@ Public Class ModernTextBox
     Private ReadOnly _thumbFrameClock As New D3D_CompositionFrameClock()
     Private _thumbFrameDeadline As Long
     Private _thumbTargetOffset As Integer
-    Private ReadOnly _movingTextCache As New D3D11_MovingTextCache()
-    Private ReadOnly _richCoverage As New D3D_RichTextRow.CoverageCache()
-    Private ReadOnly _richRows As New Dictionary(Of (Integer, Integer, Integer), RichRowEntry)()
-    Private ReadOnly _richRowOrder As New Queue(Of (Integer, Integer, Integer))()
     Private ReadOnly _textFormats As New D3D_D2DInterop.TextFormatCache()
     Private _scrollAnimationRunning As Boolean = False
     Private _scrollVelocity As Double = 0.0R
@@ -1118,10 +1114,6 @@ Public Class ModernTextBox
         End If
     End Sub
     Protected Overrides Sub OnHandleDestroyed(e As EventArgs)
-        ClearScrollPreparation()
-        _movingTextCache.Clear()
-        _richCoverage.Clear()
-        ClearRichRows()
         _textFormats.Invalidate()
         _thumbFrameHelper.StopFrameLoop()
         _scrollBar.EndDrag()
@@ -1325,7 +1317,7 @@ Public Class ModernTextBox
                         If vl.LogicalLine <> lastDrawnLogical Then
                             lastDrawnLogical = vl.LogicalLine
                             Dim numStr As String = (vl.LogicalLine + 1).ToString()
-                            Dim numW As Integer = CInt(Math.Ceiling(MeasureSegmentWidth(numStr, useNumFont, usePreparedLineNumber:=True)))
+                            Dim numW As Integer = CInt(Math.Ceiling(MeasureSegmentWidth(numStr, useNumFont)))
                             Dim numX As Integer
                             Select Case _lineNumAlign
                                 Case TextAlignMode.Left
@@ -1336,7 +1328,7 @@ Public Class ModernTextBox
                                     numX = gutterLeft + _scaledLineNumPadL + contentW - numW
                             End Select
                             DrawTextSegment_GPU(context, numStr, useNumFont, _lineNumForeColor, numX, lineY, numW, _scaledLineHeight, False,
-                                                measureAdvance:=False, lineNumber:=True)
+                                                 measureAdvance:=False)
                         End If
                     Next
                 End Using
@@ -1509,17 +1501,6 @@ Public Class ModernTextBox
             Return
         End If
 
-        If _scrollAnimationRunning AndAlso Not hasLinks AndAlso Not context.UseLinearColors Then
-            Dim row = GetRichRow(lineIndex, vlStartCol, vlLength, lineStr, runs)
-            If row IsNot Nothing Then
-                Using context.PushClip(New RectangleF(x, lineY, row.Width, _scaledLineHeight))
-                    _movingTextCache.DrawRichRow(context, row, x, lineY,
-                        Sub(upload) UploadRichScrollRow(row, lineIndex, vlStartCol, vlLength, lineStr, runs, True, upload))
-                End Using
-                Return
-            End If
-        End If
-
         Dim drawX = x
         For Each r In runs
             Dim rEnd = r.StartCol + r.Length
@@ -1536,52 +1517,6 @@ Public Class ModernTextBox
             End If
         Next
     End Sub
-
-    Private Structure RichRowEntry
-        Friend Text As String
-        Friend Runs As List(Of TextRun)
-        Friend ForeColor As Color
-        Friend Row As D3D_RichTextRow
-    End Structure
-
-    Private Sub ClearRichRows()
-        _richRows.Clear()
-        _richRowOrder.Clear()
-    End Sub
-
-    Private Function GetRichRow(line As Integer, start As Integer, length As Integer, text As String, runs As List(Of TextRun)) As D3D_RichTextRow
-        If runs.Count < 3 OrElse _scaledLineHeight > 128 OrElse length > 512 Then Return Nothing
-        Dim key = (line, start, length)
-        Dim cached As RichRowEntry = Nothing
-        Dim existing = _richRows.TryGetValue(key, cached)
-        If existing AndAlso cached.Text Is text AndAlso cached.Runs Is runs AndAlso cached.ForeColor = ForeColor Then Return cached.Row
-
-        Dim row As New D3D_RichTextRow(_scaledLineHeight, DpiScale())
-        For Each run In runs
-            Dim first = Math.Max(start, run.StartCol)
-            Dim last = Math.Min(start + length, run.StartCol + run.Length)
-            If first >= last Then Continue For
-            Dim segment = GetDisplayText(text.Substring(first, last - first))
-            Dim useFont = If(run.RunFont, Font)
-            Dim color = If(run.ForeColor = Drawing.Color.Empty, ForeColor, run.ForeColor)
-            ' Mixed metrics keep their existing DirectWrite drawing path.
-            If Not Equals(useFont, Font) Then
-                row = Nothing
-                Exit For
-            End If
-            row.Add(segment, useFont, color, MeasureSegmentWidth(segment, useFont, usePreparedRichWidth:=True))
-            If row.Width > D3D_RichTextRow.MaxWidth Then
-                row = Nothing
-                Exit For
-            End If
-        Next
-        If Not existing Then
-            If _richRows.Count >= 1024 Then _richRows.Remove(_richRowOrder.Dequeue())
-            _richRowOrder.Enqueue(key)
-        End If
-        _richRows(key) = New RichRowEntry With {.Text = text, .Runs = runs, .ForeColor = ForeColor, .Row = row}
-        Return row
-    End Function
 
     Private Function DrawSegmentsWithLinks_GPU(context As D3D_PaintContext, lineStr As String, startCol As Integer, endCol As Integer,
                                                x As Single, lineY As Single, baseFore As Color, baseFont As Font,
@@ -1616,24 +1551,14 @@ Public Class ModernTextBox
 
     Private Function DrawTextSegment_GPU(context As D3D_PaintContext, text As String, font As Font, foreColor As Color,
                                          x As Single, y As Single, width As Single, height As Single, underline As Boolean,
-                                         Optional measureAdvance As Boolean = True, Optional lineNumber As Boolean = False) As Single
+                                         Optional measureAdvance As Boolean = True) As Single
         If String.IsNullOrEmpty(text) OrElse foreColor.A = 0 OrElse font Is Nothing Then Return 0.0F
         Dim measuredWidth As Single = If(measureAdvance OrElse underline, MeasureSegmentWidth(text, font), 0.0F)
         Dim layoutWidth As Single = Math.Max(1.0F, width)
         Dim layoutHeight As Single = Math.Max(1.0F, height)
         Dim bounds As New RectangleF(x, y, layoutWidth, layoutHeight)
-        If Not _scrollAnimationRunning Then
-            ' 静止文字沿用通用 DrawText 的字形栅格相位、ClearType 判定及 SSAA。
-            context.DrawText(text, font, foreColor, bounds, Vortice.DirectWrite.TextAlignment.Leading, Vortice.DirectWrite.ParagraphAlignment.Center)
-        Else
-            Dim prepared As Func(Of Action(Of Byte(), Rectangle), Boolean) = Nothing
-            If lineNumber Then
-                If preparedLineNumbers.Count > 0 Then prepared = Function(upload) TryUploadPreparedLineNumber(text, layoutWidth, upload)
-            ElseIf preparedScrollRows.Count > 0 Then
-                prepared = Function(upload) TryUploadPreparedScrollRow(text, font, New SizeF(layoutWidth, layoutHeight), upload)
-            End If
-            _movingTextCache.Draw(context, text, font, foreColor, bounds, _textFormats, prepared)
-        End If
+        ' 平滑滚动与静止文字共用 DrawText 管线，保持当前的文字质量、字形栅格相位和 SSAA。
+        context.DrawText(text, font, foreColor, bounds, Vortice.DirectWrite.TextAlignment.Leading, Vortice.DirectWrite.ParagraphAlignment.Center)
 
         If underline AndAlso measuredWidth > 0.0F Then
             Dim brush = context.Compositor.BrushCache.GetSolidBrush(context.DeviceContext, foreColor, context.DeviceGeneration)
@@ -1675,19 +1600,12 @@ Public Class ModernTextBox
         Return fmt
     End Function
 
-    Private Function MeasureSegmentWidth(text As String, font As Font, Optional usePreparedRichWidth As Boolean = False,
-                                         Optional usePreparedLineNumber As Boolean = False) As Single
+    Private Function MeasureSegmentWidth(text As String, font As Font) As Single
         If String.IsNullOrEmpty(text) Then Return 0.0F
         Dim key = (text, font)
         Dim width As Single
         If _segmentWidthCache.TryGetValue(key, width) Then Return width
-        Dim number As PreparedScrollMask = Nothing
-        If usePreparedLineNumber AndAlso TryGetPreparedLineNumber(text, number) Then
-            width = number.Width
-            PreparedLineNumberWidthHits += 1
-        ElseIf Not usePreparedRichWidth OrElse Not TryGetPreparedRichWidth(text, font, width) Then
-            width = MeasureTextWidthDirectWrite(text, font, _textFormats)
-        End If
+        width = MeasureTextWidthDirectWrite(text, font, _textFormats)
         If _segmentWidthCache.Count >= 4096 Then _segmentWidthCache.Clear()
         _segmentWidthCache.Add(key, width)
         Return width
@@ -2556,10 +2474,6 @@ Public Class ModernTextBox
         If animate Then
             Dim nextTarget = ClampScrollTargetOffset(value)
             If _scrollAnimationRunning Then AdvanceScrollSpringForRetarget(Stopwatch.GetTimestamp())
-            If _scrollAnimationRunning AndAlso scrollPreparationLifetime IsNot Nothing AndAlso
-               Math.Sign(nextTarget - _scrollPixelOffset) <> Math.Sign(_scrollTargetPixelOffset - _scrollPixelOffset) Then
-                ClearScrollPreparation()
-            End If
             _scrollTargetPixelOffset = nextTarget
             If Not IsHandleCreated OrElse _scrollAnimationHelper.Duration <= 0 Then
                 StopScrollAnimation()
@@ -2617,7 +2531,6 @@ Public Class ModernTextBox
         If _scrollAnimationRunning Then
             _scrollAnimationRunning = False
             _scrollAnimationHelper.StopFrameLoop()
-            ClearScrollPreparation()
         End If
         _scrollFrameClock.Reset()
         _scrollAnimationLastTicks = 0
@@ -2658,8 +2571,6 @@ Public Class ModernTextBox
         AdvanceScrollAnimation(nowTicks, CSng(stepTicks / Stopwatch.Frequency))
         If _scrollAnimationRunning Then
             _scrollAnimationHelper.SetFrameLoopNotBefore(_scrollFrameClock.NextDeadline(Me, nowTicks, _scrollAnimationHelper.FPS))
-            _scrollPrefetchSample = nowTicks
-            D3D_AnimationHelper.QueueAfterFrame(_prepareScrollAfterFrame)
         End If
         If _scrollAnimationFrameNeedsInvalidate Then RequestInputFrame(滚动动画失效区域())
     End Sub
@@ -2851,7 +2762,6 @@ Public Class ModernTextBox
         _lineWidthCache.Clear()
         _textWidthCache.Clear()
         _segmentWidthCache.Clear()
-        ClearRichRows()
     End Sub
     Private Sub InvalidateLineMeasureCache(lineIndex As Integer)
         If _lineWidthCache.Count = 0 Then Return
@@ -2987,7 +2897,6 @@ Public Class ModernTextBox
 
 #Region "视觉行"
     Private Sub RebuildVisualLines()
-        ClearScrollPreparation()
         _visualLines.Clear()
         _visualLineStarts.Clear()
         Dim areaW As Integer = If(IsHandleCreated, TextAreaWidth(), 0)
@@ -3590,9 +3499,6 @@ Public Class ModernTextBox
         请求GPU渲染()
     End Sub
     Protected Overrides Sub OnUIScaleChanged()
-        ClearScrollPreparation()
-        _movingTextCache.Clear()
-        _richCoverage.Clear()
         _textFormats.Invalidate()
         UpdateDpiCache()
         RefreshVisualLayout(True)

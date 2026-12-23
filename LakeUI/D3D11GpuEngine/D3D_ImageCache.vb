@@ -84,7 +84,7 @@ Public NotInheritable Class D3D_ImageCache
                          Optional source As RectangleF? = Nothing,
                          Optional opacity As Single = 1.0F,
                          Optional frameIndex As Integer = 0,
-                         Optional interpolation As InterpolationMode = InterpolationMode.Linear)
+                         Optional interpolation As InterpolationMode = InterpolationMode.HighQualityCubic)
         ArgumentNullException.ThrowIfNull(context)
         If destination.Width <= 0 OrElse destination.Height <= 0 OrElse opacity <= 0 Then Return
         opacity = Math.Min(1.0F, opacity)

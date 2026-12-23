@@ -14,9 +14,6 @@ internal static class DialogLayoutTests
 
     internal static void Run(string backend)
     {
-        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
-        Application.EnableVisualStyles();
-        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         var target = backend == "DX11" ? RenderBackend.Direct3D11 : RenderBackend.Direct3D12;
         GlobalOptions.SetRenderBackendAsync(target).GetAwaiter().GetResult();
         using var owner = Host();

@@ -82,7 +82,7 @@ Partial Public Class UltraDetailListView
             End If
         Next
         If requests.Count = 0 Then Return
-        Dim snapshot As New D3D_MovingText.FontSnapshot(baseFont, DpiScale(), True)
+        Dim snapshot As New D3D_TextSupport.FontSnapshot(baseFont, DpiScale(), True)
         Dim data = requests.ToArray()
         clipWork = D3D_BackgroundWork.TryRun(Function() PrepareClipText(data, snapshot))
         If clipWork IsNot Nothing Then
@@ -99,7 +99,7 @@ Partial Public Class UltraDetailListView
         requests.Add(key)
     End Sub
 
-    Friend Shared Function PrepareClipText(requests As (Text As String, Width As Integer)(), snapshot As D3D_MovingText.FontSnapshot) As String()
+    Friend Shared Function PrepareClipText(requests As (Text As String, Width As Integer)(), snapshot As D3D_TextSupport.FontSnapshot) As String()
         Dim result(requests.Length - 1) As String
         Using format = D3D_D2DInterop.CreateTextFormat(snapshot.Face, snapshot.Pixels)
             format.TextAlignment = TextAlignment.Leading

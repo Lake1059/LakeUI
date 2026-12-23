@@ -221,23 +221,14 @@ Public Class GlobalOptions
     ''' 背景穿透采样像素保持原样回放，避免超容器背景映射被二次增强。
     ''' </summary>
     Public Enum HdrOutputProfile
-        ''' <summary>最轻量 HDR 提升，适合只希望略微抬高亮部的界面。</summary>
         HDR200 = 200
-        ''' <summary>较轻 HDR 提升，适合接近 SDR 观感但需要一点高光余量的界面。</summary>
         HDR300 = 300
-        ''' <summary>轻量 HDR 提升，适合 HDR400 显示器或希望整体观感接近 SDR 的界面。</summary>
         HDR400 = 400
-        ''' <summary>介于 HDR400 和 HDR600 之间的中等 HDR 提升。</summary>
         HDR500 = 500
-        ''' <summary>中等 HDR 提升，适合 HDR600 显示器和大多数常规 HDR 屏幕。</summary>
         HDR600 = 600
-        ''' <summary>略强于 HDR600 的 HDR 提升。</summary>
         HDR700 = 700
-        ''' <summary>较强 HDR 提升，适合希望界面高光更突出的 HDR 屏幕。</summary>
         HDR800 = 800
-        ''' <summary>介于 HDR800 和 HDR1000 之间的强 HDR 提升。</summary>
         HDR900 = 900
-        ''' <summary>更强 HDR 提升，适合 HDR1000 显示器或需要更明显高光表现的界面。</summary>
         HDR1000 = 1000
     End Enum
 

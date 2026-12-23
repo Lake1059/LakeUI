@@ -306,7 +306,7 @@ Public NotInheritable Class D3D_BackdropRenderer
         Dim sourceRect = ComputeCoverSourceRect(image, bounds)
         Dim dst As Vortice.RawRectF? = D3D_PaintContext.ToRawRect(bounds)
         Dim src As Vortice.RawRectF? = D3D_PaintContext.ToRawRect(sourceRect)
-        context.DeviceContext.DrawBitmap(bitmap, dst, 1.0F, Vortice.Direct2D1.InterpolationMode.Linear, src, Nothing)
+        context.DeviceContext.DrawBitmap(bitmap, dst, 1.0F, Vortice.Direct2D1.InterpolationMode.HighQualityCubic, src, Nothing)
     End Sub
 
     Private Function DrawBlurredImageBackdrop(context As D3D_PaintContext,
@@ -341,7 +341,7 @@ Public NotInheritable Class D3D_BackdropRenderer
 
         Dim dst As Vortice.RawRectF? = D3D_PaintContext.ToRawRect(bounds)
         Dim src As Vortice.RawRectF? = New Vortice.RawRectF(0, 0, size.Width, size.Height)
-        context.DeviceContext.DrawBitmap(_outputTarget, dst, 1.0F, Vortice.Direct2D1.InterpolationMode.Linear, src, Nothing)
+        context.DeviceContext.DrawBitmap(_outputTarget, dst, 1.0F, Vortice.Direct2D1.InterpolationMode.HighQualityCubic, src, Nothing)
         Return True
     End Function
 
@@ -389,7 +389,7 @@ Public NotInheritable Class D3D_BackdropRenderer
                 _offscreenContext.Clear(New Color4(0, 0, 0, 0))
                 Dim dst As Vortice.RawRectF? = New Vortice.RawRectF(0, 0, size.Width, size.Height)
                 Dim src As Vortice.RawRectF? = D3D_PaintContext.ToRawRect(sourceRect)
-                _offscreenContext.DrawBitmap(sourceBitmap, dst, 1.0F, Vortice.Direct2D1.InterpolationMode.Linear, src, Nothing)
+                _offscreenContext.DrawBitmap(sourceBitmap, dst, 1.0F, Vortice.Direct2D1.InterpolationMode.HighQualityCubic, src, Nothing)
             End Sub)
     End Sub
 
@@ -449,7 +449,7 @@ Public NotInheritable Class D3D_BackdropRenderer
         Dim radius = Math.Max(0.1F, BlurRadius / CSng(down))
         Dim sigma = CSng(Math.Sqrt(Math.Max(1, BlurPasses)) * radius / Math.Sqrt(3.0R))
         SetEffectFloat(_blurEffect, "StandardDeviation", sigma)
-        SetEffectEnum(_blurEffect, "Optimization", CInt(GaussianBlurOptimization.Balanced))
+        SetEffectEnum(_blurEffect, "Optimization", CInt(GaussianBlurOptimization.Quality))
         SetEffectEnum(_blurEffect, "BorderMode", CInt(BorderMode.Hard))
         Return _blurEffect.Output
     End Function
@@ -528,7 +528,7 @@ Public NotInheritable Class D3D_BackdropRenderer
                 sample.SetResolution(96.0F, 96.0F)
                 Using g = Graphics.FromImage(sample)
                     g.CompositingMode = CompositingMode.SourceCopy
-                    g.InterpolationMode = Drawing2D.InterpolationMode.HighQualityBilinear
+                    g.InterpolationMode = Drawing2D.InterpolationMode.HighQualityBicubic
                     g.PixelOffsetMode = PixelOffsetMode.HighQuality
                     SyncLock image
                         g.DrawImage(image,

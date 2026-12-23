@@ -34,7 +34,7 @@ internal static class ListPrefetchTests
         var texts = new[] { "AV ffi   whitespace", "\u6e56\u754c with a long filename.txt", "emoji \U0001f642 quality", "\u0627\u0644\u0639\u0631\u0628\u064a\u0629 mixed RTL", "a\u0301bc def\tmore", "short", "", "with\nnewline" };
         var requests = texts.SelectMany(t => new[] { 0, 1, 25, 61, 80, 140, 500 }.Select(w => (Text: t, Width: w))).ToArray();
         var expected = requests.Select(q => (string)Trim.Invoke(list, [q.Text, font, q.Width])!).ToArray();
-        var fontData = new D3D_MovingText.FontSnapshot(font, 1f, true);
+        var fontData = new D3D_TextSupport.FontSnapshot(font, 1f, true);
         var actual = D3D_BackgroundWork.RunAsync(() => UltraDetailListView.PrepareClipText(requests, fontData), CancellationToken.None)
             .GetAwaiter().GetResult();
         Require(expected.SequenceEqual(actual), "DirectWrite snapshot did not match the synchronous ellipsis path.");

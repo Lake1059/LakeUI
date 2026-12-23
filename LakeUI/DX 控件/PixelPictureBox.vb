@@ -1,4 +1,4 @@
-﻿Imports System.ComponentModel
+Imports System.ComponentModel
 Imports System.Diagnostics
 Imports System.Drawing
 Imports D2D = Vortice.Direct2D1
@@ -657,7 +657,7 @@ Public Class PixelPictureBox
         Dim visible = VisibleImageBounds()
         If viewport.Width <= 0 OrElse viewport.Height <= 0 OrElse visible.Width <= 0 OrElse visible.Height <= 0 Then Return
         Using context.PushClip(viewport)
-            Dim mode = If(_zoom >= 1.0, D2D.InterpolationMode.NearestNeighbor, D2D.InterpolationMode.Linear)
+            Dim mode = If(_zoom >= 1.0, D2D.InterpolationMode.NearestNeighbor, D2D.InterpolationMode.HighQualityCubic)
             _source.Present(context, ImageToClient(visible), visible, _frameIndex, mode)
         End Using
     End Sub

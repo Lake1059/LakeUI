@@ -425,7 +425,7 @@ Public NotInheritable Class PixelPictureTiledSource
         Dim w = entry.Tile.Width
         Dim h = entry.Tile.Height
         Dim uv As New RectangleF(local.X / w, local.Y / h, local.Width / w, local.Height / h)
-        context.DrawLinearTile(w, h, Function() entry.Upload, target, uv, nearest, entry.GpuKey)
+        context.DrawLinearTile(w, h, Function() entry.Upload, target, uv, nearest, entry.GpuKey, cubicSampling:=Not nearest)
         Return True
     End Function
 

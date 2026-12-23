@@ -7,41 +7,21 @@ using Vortice.Direct3D12;
 
 internal static class FrameRecoveryTests
 {
-    internal static void RunMovingTextCache()
+    internal static void Run(string name)
     {
-        const RenderBackend backend = RenderBackend.Direct3D12;
-        GlobalOptions.SetRenderBackendAsync(backend).GetAwaiter().GetResult();
-        using var host = RenderingRegression.Host();
-        using var surface = new Surface();
-        using var font = new Font("Segoe UI", 12f);
-        host.Controls.Add(surface);
-        host.Show();
-        PumpUntil(() => HasFrame(surface, backend), "Moving text cache first frame");
-
-        const int count = 128;
-        var rasterizations = 0;
-        Func<Action<byte[], Rectangle>, bool> prepare = _ => { rasterizations++; return false; };
-        long allocated = -1;
-        surface.NextDraw12 = context =>
+        var previousSsaa = GlobalOptions.GlobalSSAA;
+        GlobalOptions.GlobalSSAA = GlobalOptions.SuperSamplingScaleEnum.OFF;
+        try
         {
-            var bounds = new RectangleF(4, 4, 240, 24);
-            for (var i = 0; i < 32; i++) context.DrawMovingText("Cached text", font, Color.White, bounds, 1f, usePrepared: prepare);
-            var start = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < count; i++)
-            {
-                bounds.Y = 4 + (i % 8) * .125f;
-                context.DrawMovingText("Cached text", font, Color.White, bounds, 1f, usePrepared: prepare);
-            }
-            allocated = GC.GetAllocatedBytesForCurrentThread() - start;
-        };
-        D3D_V5Presentation.RequestRender(surface);
-        PumpUntil(() => allocated >= 0 && HasFrame(surface, backend), "Cached fractional text frame");
-        Require(rasterizations == 1, $"Expected one glyph build, got {rasterizations}.");
-        Require(allocated <= count * 320L, $"Cached moving text allocated {allocated} B across {count} draws.");
-        Console.WriteLine($"DX12: {count} cached moving text draws allocated {allocated} B.");
+            RunScoped(name);
+        }
+        finally
+        {
+            GlobalOptions.GlobalSSAA = previousSsaa;
+        }
     }
 
-    internal static void Run(string name)
+    private static void RunScoped(string name)
     {
         var backend = name == "DX12" ? RenderBackend.Direct3D12 : RenderBackend.Direct3D11;
         GlobalOptions.SetRenderBackendAsync(backend).GetAwaiter().GetResult();
@@ -88,7 +68,6 @@ internal static class FrameRecoveryTests
         D3D_V5Presentation.RequestRenderBatched(first);
         PumpUntil(() => first.Handle != previousHandle && HasFrame(first, backend), "HWND recreation and resize");
         TabBackdropRegressionTests.ExpectPixel(first, 102, 60, Color.DarkOrange, backend);
-        VerifyMovingText(backend);
         VerifyTextBoxInput(backend);
         VerifyRichTextRows(backend);
         Console.WriteLine($"Frame recovery ({name}) passed.");
@@ -314,75 +293,6 @@ internal static class FrameRecoveryTests
         var recolored = Read();
         Require(!HasColor(recolored, (r, g, b) => r > 160 && g < 80 && b < 100) &&
                  HasColor(recolored, (r, g, b) => r > 160 && g > 160 && b < 100), "Reformatting must replace cached color pixels.");
-    }
-
-    private static void VerifyMovingText(RenderBackend backend)
-    {
-        using var form = RenderingRegression.Host();
-        using var surface = new Surface { Size = new Size(160, 64) };
-        using var font = new Font("Consolas", 14f);
-        var moving = new D3D11_MovingTextCache();
-        form.Controls.Add(surface);
-        form.Show();
-        PumpUntil(() => HasFrame(surface, backend), "Moving text surface");
-        var fpsTicks = Stopwatch.Frequency / 120;
-        Require(D3D_CompositionFrameClock.RefreshStride(fpsTicks, 60) == 2 &&
-            D3D_CompositionFrameClock.RefreshStride(fpsTicks, 1000) == 1 &&
-            D3D_CompositionFrameClock.Align(1001, 990, 10) == 1010, "Composition clock must honor caps and align to a future refresh slot.");
-        var blue = Color.MidnightBlue;
-        var red = Color.DarkRed;
-        var text = new string('W', 30);
-
-        byte[] Draw(float offset, bool drawText)
-        {
-            var bounds = new RectangleF(5, 13 + offset, 600, 24);
-            byte[]? pixels = null;
-            var presenter = backend == RenderBackend.Direct3D11 ? D3D_V5Presentation.GetPresenterForDiagnostics(surface) : null;
-            try
-            {
-                if (presenter is not null)
-                {
-                    presenter.SurfaceProbe = (context, bitmap, region) => pixels = RenderingRegression.Read(context, bitmap, region);
-                    surface.Draw11 = context =>
-                    {
-                        context.DeviceContext.FillRectangle(D3D_PaintContext.ToRawRect(surface.ClientRectangle),
-                            context.GetLinearGradientBrush(surface.ClientRectangle, blue, red, Orientation.Horizontal));
-                        if (drawText) moving.Draw(context, text, font, Color.White, bounds);
-                    };
-                }
-                else surface.NextDraw12 = context =>
-                {
-                    context.FillShape(surface.ClientRectangle, 0, blue, red);
-                    if (drawText) context.DrawMovingText(text, font, Color.White, bounds, 1f);
-                };
-                D3D_V5Presentation.RequestRender(surface);
-                PumpUntil(() => HasFrame(surface, backend) && surface.NextDraw12 is null && (presenter is null || pixels is not null), "Moving text readback");
-                return pixels ?? TabBackdropRegressionTests.ReadDx12Pixels(surface, surface.ClientRectangle);
-            }
-            finally
-            {
-                if (presenter is not null) presenter.SurfaceProbe = null;
-            }
-        }
-
-        try
-        {
-            foreach (var scale in new[] { GlobalOptions.SuperSamplingScaleEnum.OFF, GlobalOptions.SuperSamplingScaleEnum.x2 })
-            {
-                surface.SuperSamplingScale = scale;
-                var background = Draw(0, false);
-                var first = Draw(.125f, true);
-                var second = Draw(.625f, true);
-                var firstAgain = Draw(.125f, true);
-                Require(first.AsSpan().SequenceEqual(firstAgain), $"{backend} cached mask changed on reuse at {scale}.");
-                Require(first.Where((value, i) => i % 4 == 0 && value > 160).Any(), $"{backend} must draw text over the gradient at {scale}.");
-                Require(!first.AsSpan().SequenceEqual(second), $"{backend} must preserve fractional movement at {scale}.");
-                var backgroundStrip = new Rectangle(0, 0, surface.Width, 7);
-                Require(RenderingRegression.Crop(background, surface.Width, backgroundStrip).AsSpan().SequenceEqual(
-                    RenderingRegression.Crop(second, surface.Width, backgroundStrip)), $"{backend} moving text must not move the gradient at {scale}.");
-            }
-        }
-        finally { moving.Clear(); }
     }
 
     private static void VerifyAtlasPacking()
@@ -662,7 +572,7 @@ internal static class FrameRecoveryTests
             compositor.ImageCache.ReleaseImage(bitmap);
             var reference = Draw(DrawReference);
             var before = cache.TotalGpuBytes;
-            var actual = Draw(ctx => ctx.DrawImage(bitmap, destination));
+            var actual = Draw(ctx => ctx.DrawImage(bitmap, destination, interpolation: Vortice.Direct2D1.InterpolationMode.Linear));
             var allocation = cache.TotalGpuBytes - before;
             var expected = solid ? 64 : bitmap.Width * bitmap.Height * (alpha ? 2 : 1);
             Require(allocation == expected, $"Unexpected DX11 image storage {solid}/{alpha}: {allocation} != {expected}.");
@@ -681,7 +591,7 @@ internal static class FrameRecoveryTests
             var compositor = D3D_RenderCore.GetWindowCompositor(host);
             compositor.ImageCache.ReleaseImage(bitmap);
             var original = Draw(DrawReference);
-            var actual = Draw(ctx => ctx.DrawImage(bitmap, destination));
+            var actual = Draw(ctx => ctx.DrawImage(bitmap, destination, interpolation: Vortice.Direct2D1.InterpolationMode.Linear));
             var differences = original.Zip(actual, (a, b) => Math.Abs(a - b)).ToArray();
             var bad = Array.FindIndex(differences, x => x > 1);
             Require(bad < 0, $"DX11 {expectedFormat} changed image colors or alpha. Max {differences.Max()}, first {bad} {original.ElementAtOrDefault(bad)}->{actual.ElementAtOrDefault(bad)}; center {string.Join(",", original.Skip(3240).Take(4))}->{string.Join(",", actual.Skip(3240).Take(4))}.");

@@ -25,7 +25,6 @@ Friend Module D3D12StartupDispatch
         Public Errors As Integer
         Public Due As Long
         Public Busy As Boolean
-        Public ScrollCoalesced As Boolean
         Public Minimized As Boolean
     End Structure
 
@@ -174,7 +173,6 @@ Friend Module D3D12StartupDispatch
         Dim state As RetryState
         retries.TryGetValue(item, state)
         state.Busy = transientBusy
-        state.ScrollCoalesced = False
         state.Minimized = False
         If failure IsNot Nothing AndAlso Not state.Busy Then
             If state.Errors = 0 Then Trace.TraceWarning("DX12 frame retry: {0}", failure)
@@ -298,7 +296,7 @@ Friend Module D3D12StartupDispatch
         If RenderBackendStartup.Failure IsNot Nothing OrElse recovering Then Return
         ' Visibility and Atlas deferrals are rechecked below: transactions and new consumers can bypass them.
         Dim retry As RetryState
-        If ownerRetries.TryGetValue(owner, retry) AndAlso Not retry.ScrollCoalesced AndAlso Not retry.Minimized AndAlso
+        If ownerRetries.TryGetValue(owner, retry) AndAlso Not retry.Minimized AndAlso
            IsWaiting(ownerRetries, owner, allowBusy:=immediatePresentation) Then
             D3D_RefreshDiagnostics.Record(D3D_RefreshDiagnostics.Start(), "Dx12OwnerRetryDeferred", owner)
             Return
@@ -363,9 +361,6 @@ Friend Module D3D12StartupDispatch
             End If
             Dim chromeKey = chrome?.ChromeCacheKey()
             Dim damage = presenter.PendingDamage
-            If canDefer AndAlso Not damage.IsEmpty AndAlso owner.GetType() Is GetType(ModernTextBox) AndAlso
-               DirectCast(owner, ModernTextBox).HasSmoothScrollMotion AndAlso
-               DeferScrollForBusyAtlas(owner, presenter) Then Return
             presenter.PendingDamage = Rectangle.Empty
             If Not designerPreview AndAlso presenter.RetainedContent IsNot Nothing AndAlso
                (damage.IsEmpty OrElse (chromeKey IsNot Nothing AndAlso Equals(chromeKey, presenter.ChromeKey))) Then
@@ -428,19 +423,6 @@ Friend Module D3D12StartupDispatch
         state.Due = Environment.TickCount64
         ownerRetries(owner) = state
     End Sub
-
-    Private Function DeferScrollForBusyAtlas(owner As Control, presenter As D3D12_CompositionPresenter) As Boolean
-        Dim atlas = presenter.Atlas
-        If atlas Is Nothing OrElse Not presenter.HasPublishedFrame OrElse Not atlas.HasPublicationFor(presenter) Then Return False
-        Dim retry As RetryState
-        If Not atlasRetries.TryGetValue(atlas, retry) OrElse Not retry.Busy OrElse retry.Due <= Environment.TickCount64 OrElse
-           D3D12_BackgroundDependencies.HasVisibleConsumers(owner) Then Return False
-        ' Keep the recorded surface and merge newer damage until the current Atlas retry is eligible.
-        ownerRetries(owner) = New RetryState With {.Busy = True, .ScrollCoalesced = True, .Due = retry.Due}
-        ArmEarlierRetry(retry.Due)
-        D3D_RefreshDiagnostics.Record(D3D_RefreshDiagnostics.Start(), "Dx12ScrollAtlasDeferred", owner)
-        Return True
-    End Function
 
     Private Sub DeferBusyOwner(owner As Control)
         If releaseRenderingOwner OrElse owner.IsDisposed OrElse Not owner.IsHandleCreated Then Return

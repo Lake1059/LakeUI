@@ -856,7 +856,7 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
                 Try
                     Using gs As Graphics = Graphics.FromImage(small)
                         gs.CompositingMode = CompositingMode.SourceCopy
-                        gs.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear
+                        gs.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic
                         gs.PixelOffsetMode = PixelOffsetMode.HighQuality
                         Dim sw As Integer, sh As Integer
                         SyncLock src
@@ -917,7 +917,7 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
                     End Using
                     Using smallGraphics As Graphics = Graphics.FromImage(small)
                         smallGraphics.CompositingMode = CompositingMode.SourceCopy
-                        smallGraphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear
+                        smallGraphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic
                         smallGraphics.PixelOffsetMode = PixelOffsetMode.HighQuality
                         smallGraphics.DrawImage(captured, New Rectangle(0, 0, dw, dh))
                     End Using
@@ -1124,7 +1124,7 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
                     context.DeviceContext.DrawImage(image,
                                                     New Nullable(Of Vector2)(),
                                                     New Nullable(Of Vortice.RawRectF)(),
-                                                    Vortice.Direct2D1.InterpolationMode.Linear,
+                                                    Vortice.Direct2D1.InterpolationMode.HighQualityCubic,
                                                     CompositeMode.SourceOver)
                 Finally
                     If image IsNot _gpuSource Then
@@ -1304,7 +1304,7 @@ Friend NotInheritable Class D3D_BackdropSurfaceRenderer
         Dim radius As Single = Math.Max(0.1F, Volatile.Read(_radius) / CSng(down))
         Dim sigma As Single = CSng(Math.Sqrt(passes) * radius / Math.Sqrt(3.0))
         SetEffectFloat(_gpuBlurEffect, "StandardDeviation", Math.Max(0.1F, sigma))
-        SetEffectEnum(_gpuBlurEffect, "Optimization", CInt(GaussianBlurOptimization.Balanced))
+        SetEffectEnum(_gpuBlurEffect, "Optimization", CInt(GaussianBlurOptimization.Quality))
         SetEffectEnum(_gpuBlurEffect, "BorderMode", CInt(BorderMode.Hard))
         Return _gpuBlurEffect.Output
     End Function

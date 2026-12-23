@@ -102,33 +102,18 @@ internal static class ScrollChromeTests
         GlobalOptions.SetRenderBackendAsync(backend).GetAwaiter().GetResult();
         VerifyCompositionSlots();
         VerifyCompositionTimingFallback();
-        VerifyCoverage(backend);
-        VerifyRichCoverage(backend);
         VerifyCorners(backend);
         VerifyChromeAnimationLayering(backend);
         VerifyAnimationDriverReuse();
-        VerifyAfterFrameRotation();
-        VerifySharedScrollPrefetch(backend);
         VerifyScrollSettling();
         RunLowRateScroll(name);
         RunInputBurst(name);
-        RunScrolling(backend, false);
-        RunScrolling(backend, true);
-        VerifyColorLookaheadMoves(backend);
-        VerifyRichWidths(backend);
-        RunLineNumberPrefetch(name);
-        RunResidentScrollPrefetch(name);
-        RunPrefetchReversal(name);
-        RunDirtyRows(name);
-        RunTextBoxPrefix(name);
         if (backend == RenderBackend.Direct3D12)
         {
             RunFractionalCaret();
             RunFractionalSelection();
             VerifyPaintBackpressure();
             RunRetryBurst();
-            RunScrollPresentBusy();
-            RunScrollPresentBusy(atlasFence: true);
             RunMinimizedAtlas();
             VerifyBackpressure();
             VerifyBusyPresentDamage();
@@ -142,7 +127,6 @@ internal static class ScrollChromeTests
         }
         else
         {
-            RunScrollCommit();
             RunPaintExposure();
         }
     }
@@ -165,6 +149,8 @@ internal static class ScrollChromeTests
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         object? Call(string method, params object[] args) => typeof(ModernTextBox).GetMethod(method, flags)!.Invoke(box, args);
         int BodyLeft() => (int)Call("TextAreaLeft", Call("TextAreaRight")!)!;
+        var pixelBounds = box.ClientRectangle;
+        int pixelWidth = pixelBounds.Width, pixelHeight = pixelBounds.Height;
         int plainLeft = BodyLeft();
         Require(box.PrefixText == "" && box.PrefixForeColor == Color.Silver && box.PrefixGap == 0,
             "Text box prefix defaults differ from the combo box defaults.");
@@ -181,7 +167,7 @@ internal static class ScrollChromeTests
 
         var hint = Frame();
         Require(HasInk(hint, 2, plainLeft, noGapLeft) && !HasInk(hint, 1, plainLeft, bodyLeft) &&
-            HasInk(hint, 1, bodyLeft, box.Width), "Prefix and placeholder must use separate viewports and colors.");
+            HasInk(hint, 1, bodyLeft, pixelWidth), "Prefix and placeholder must use separate viewports and colors.");
         Require(box.Text == "", "The prefix must not become the text value.");
 
         box.Text = "Start " + new string('W', 100);
@@ -189,13 +175,13 @@ internal static class ScrollChromeTests
         var scrolled = Frame();
         Require((int)typeof(ModernTextBox).GetField("_scrollXOffset", flags)!.GetValue(box)! > 0,
             "The probe must scroll the editable text horizontally.");
-        for (int y = 0; y < box.Height; y++)
+        for (int y = 0; y < pixelHeight; y++)
         {
-            int row = y * box.Width * 4;
+            int row = y * pixelWidth * 4;
             Require(scrolled.AsSpan(row, bodyLeft * 4).SequenceEqual(hint.AsSpan(row, bodyLeft * 4)),
                 "Scrolling the text moved or painted over the prefix.");
         }
-        var click = new MouseEventArgs(MouseButtons.Left, 1, plainLeft + 1, box.Height / 2, 0);
+        var click = new MouseEventArgs(MouseButtons.Left, 1, plainLeft + 1, pixelHeight / 2, 0);
         Call("OnMouseMove", new MouseEventArgs(MouseButtons.None, 0, click.X, click.Y, 0));
         Require(box.Cursor == Cursors.IBeam, "The prefix must show the text selection cursor.");
         Call("OnMouseDown", click);
@@ -237,10 +223,10 @@ internal static class ScrollChromeTests
 
         bool HasInk(byte[] pixels, int channel, int left, int right)
         {
-            for (int y = 0; y < box.Height; y++)
+            for (int y = 0; y < pixelHeight; y++)
             for (int x = left; x < right; x++)
             {
-                int i = (y * box.Width + x) * 4;
+                int i = (y * pixelWidth + x) * 4;
                 if (pixels[i + channel] > 96 && pixels[i + (3 - channel)] < 48 && pixels[i] < 48) return true;
             }
             return false;
@@ -455,190 +441,6 @@ internal static class ScrollChromeTests
         Console.WriteLine("Animation deadline driver parked without ticks, resumed, then shut down.");
     }
 
-    private static void VerifyAfterFrameRotation()
-    {
-        using var form = RenderingRegression.Host();
-        using var owner = new Control();
-        form.Controls.Add(owner);
-        form.Show();
-        _ = owner.Handle;
-        using var first = new D3D_AnimationHelper(owner) { FrameLoopRequestsInvalidate = false, FrameLoopUsesExternalDeadline = true };
-        using var second = new D3D_AnimationHelper(owner) { FrameLoopRequestsInvalidate = false, FrameLoopUsesExternalDeadline = true };
-        var order = new List<int>();
-        var badParticipantCount = false;
-        Action<int> Record(int id) => count =>
-        {
-            badParticipantCount |= count != 2;
-            order.Add(id);
-            if (order.Count == 12) { first.StopFrameLoop(); second.StopFrameLoop(); }
-        };
-        var firstCallback = Record(0);
-        var secondCallback = Record(1);
-        var due = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 120;
-        first.SetFrameLoopNotBefore(due);
-        second.SetFrameLoopNotBefore(due);
-        first.StartFrameLoop((_, _) =>
-        {
-            due = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 120;
-            first.SetFrameLoopNotBefore(due);
-            D3D_AnimationHelper.QueueAfterFrame(firstCallback);
-        });
-        second.StartFrameLoop((_, _) =>
-        {
-            second.SetFrameLoopNotBefore(due);
-            D3D_AnimationHelper.QueueAfterFrame(secondCallback);
-        });
-        Pump(() => order.Count >= 12, "after-frame callback rotation");
-        Require(!badParticipantCount && order.Count == 12, "Each animation tick should have both after-frame participants.");
-        for (var i = 0; i < order.Count; i += 2)
-            Require(order[i] == (order[0] + i / 2) % 2 && order[i + 1] != order[i], "After-frame priority must rotate without losing callbacks.");
-    }
-
-    internal static void RunResidentScrollPrefetch(string name)
-    {
-        var backend = ParseBackend(name);
-        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
-        GlobalOptions.SetRenderBackendAsync(backend).GetAwaiter().GetResult();
-        using var host = RenderingRegression.Host();
-        using var box = new ModernTextBox
-        {
-            Bounds = new Rectangle(0, 0, 280, 156), MultiLine = true, WordWrap = false,
-            AllowSmoothScroll = true, LineHeight = 20, CaretColor = Color.Transparent,
-            Text = string.Join('\n', Enumerable.Range(0, 60).Select(i => $"Unique row {i:D3}"))
-        };
-        host.Controls.Add(box);
-        host.Show();
-        Pump(() => Published(box, backend), "resident prefetch first frame");
-        var presenter = backend == RenderBackend.Direct3D12 ? D3D12StartupDispatch.FindPresenter(box) : null;
-        var cache = (D3D_IRenderCacheOwner?)presenter ??
-            (D3D_IRenderCacheOwner)typeof(ModernTextBox).GetField("_movingTextCache", fields)!.GetValue(box)!;
-        long Revision() => presenter?.RenderCount ?? D3D_ControlSurfaceRegistry.GetCurrentSurface(box)?.Revision ?? 0;
-        bool HasCurrentFrame() => presenter is null ? D3D_V5Presentation.HasCommittedCurrentDx11Surface(box) :
-            Published(box, backend) && presenter.PendingDamage.IsEmpty;
-        foreach (var row in new[] { 6, 12, 0 })
-        {
-            var before = Revision();
-            box.ScrollToLine(row);
-            var motion = typeof(ModernTextBox).GetField("_scrollAnimationRunning", fields)!;
-            motion.SetValue(box, true);
-            D3D_V5Presentation.RequestRender(box);
-            Pump(() => Revision() > before && HasCurrentFrame(), $"warm glyphs near row {row}");
-            motion.SetValue(box, false);
-        }
-        var setScroll = typeof(ModernTextBox).GetMethod("SetScrollPixelOffset", fields)!;
-        var prepare = typeof(ModernTextBox).GetMethod("PrepareUpcomingScrollRows", fields)!;
-        setScroll.Invoke(box, [88f, true, false]);
-        var queued = box.PreparedScrollRowsQueued;
-        prepare.Invoke(box, [1]);
-        Require(box.PreparedScrollRowsQueued == queued, "Lookahead rasterized a row already in the GPU glyph cache.");
-
-        Require(cache.TrimOldest(), "Could not evict the warmed glyphs.");
-        prepare.Invoke(box, [1]);
-        Require(box.PreparedScrollRowsQueued == queued + 1, "Lookahead did not resume after GPU glyph eviction.");
-        Pump(() => box.PreparedScrollRowHits > 0, "consume a prefetched mask after eviction");
-        Console.WriteLine($"{name}: warmed lookahead queued no masks, then eviction resumed prefetch and the textbox consumed a prepared row.");
-    }
-
-    internal static void RunPrefetchReversal(string name)
-    {
-        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
-        var backend = ParseBackend(name);
-        GlobalOptions.SetRenderBackendAsync(backend).GetAwaiter().GetResult();
-        using var host = RenderingRegression.Host();
-        using var box = new ModernTextBox
-        {
-            Dock = DockStyle.Fill, MultiLine = true, AllowSmoothScroll = true,
-            AnimationDuration = 280, CaretColor = Color.Transparent,
-            Text = string.Join('\n', Enumerable.Range(0, 200).Select(i => $"Row {i:D3} unique text"))
-        };
-        host.Controls.Add(box);
-        host.Show();
-        Pump(() => Published(box, backend), "prefetch-reversal first frame");
-        var setScroll = typeof(ModernTextBox).GetMethod("SetScrollPixelOffset", fields)!;
-        var prepare = typeof(ModernTextBox).GetMethod("PrepareUpcomingScrollRows", fields)!;
-        var lifetime = typeof(ModernTextBox).GetField("scrollPreparationLifetime", fields)!;
-        var masks = (System.Collections.IDictionary)typeof(ModernTextBox).GetField("preparedScrollRows", fields)!.GetValue(box)!;
-        var budget = GlobalOptions.RenderWorkerThreadBudget;
-        using var entered = new ManualResetEventSlim();
-        using var release = new ManualResetEventSlim();
-        Task<bool>? held = null;
-        try
-        {
-            GlobalOptions.RenderWorkerThreadBudget = 1;
-            setScroll.Invoke(box, [500f, false, false]);
-            setScroll.Invoke(box, [750f, true, false]);
-            prepare.Invoke(box, [1]);
-            Require(masks.Count == 1, "Forward scroll did not prepare a mask.");
-            var oldKey = masks.Keys.Cast<ValueTuple<string, bool>>().Single();
-            var oldToken = ((CancellationTokenSource)lifetime.GetValue(box)!).Token;
-            // Reserve the only worker using the same token real glyph work receives. Hold it
-            // across WM_MOUSEWHEEL without relying on the timing of a single DirectWrite call.
-            held = D3D_BackgroundWork.RunAsync(() =>
-            {
-                entered.Set();
-                return SpinWait.SpinUntil(() => oldToken.IsCancellationRequested || release.IsSet, TimeSpan.FromSeconds(5)) &&
-                    oldToken.IsCancellationRequested;
-            }, oldToken);
-            Require(entered.Wait(TimeSpan.FromSeconds(5)), "Could not hold the old-direction worker.");
-            SendMessage(box.Handle, 0x20a, (nint)(120 << 16), 0);
-            Require(oldToken.IsCancellationRequested && masks.Count == 0,
-                "Reversed wheel input did not invalidate the old lookahead immediately.");
-            Require(held.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult() && D3D_BackgroundWork.ActiveCount == 0,
-                "The canceled worker did not relinquish the budget.");
-            prepare.Invoke(box, [1]);
-            var newKey = masks.Keys.Cast<ValueTuple<string, bool>>().Single();
-            Require(newKey.Item2 && string.CompareOrdinal(newKey.Item1, oldKey.Item1) < 0,
-                $"Reverse lookahead did not move to earlier rows: {oldKey.Item1} -> {newKey.Item1}.");
-            Pump(() => box.PreparedScrollRowHits > 0, "consume a reverse-direction mask");
-            Console.WriteLine($"{backend}: wheel reversal canceled old lookahead, returned the only worker slot and consumed a reverse mask.");
-        }
-        finally
-        {
-            release.Set();
-            held?.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
-            GlobalOptions.RenderWorkerThreadBudget = budget;
-        }
-    }
-
-    private static void VerifySharedScrollPrefetch(RenderBackend backend)
-    {
-        using var form = RenderingRegression.Host();
-        form.ClientSize = new Size(640, 170);
-        using var first = MakeBox(0);
-        using var second = MakeBox(320);
-        ModernTextBox MakeBox(int x) => new()
-        {
-            Bounds = new Rectangle(x, 0, 320, 170), MultiLine = true, AllowSmoothScroll = true,
-            AnimationDuration = 280, CaretColor = Color.Transparent,
-            Text = string.Join('\n', Enumerable.Range(0, 200).Select(i => $"{x}/{i:D3} unique text for scroll prefetch"))
-        };
-        form.Controls.AddRange([first, second]);
-        form.Show();
-        Pump(() => Published(first, backend) && Published(second, backend), "shared textbox first frames");
-        var budget = GlobalOptions.RenderWorkerThreadBudget;
-        try
-        {
-            GlobalOptions.RenderWorkerThreadBudget = 1;
-            var clock = Stopwatch.StartNew();
-            var wheels = 0;
-            while (clock.ElapsedMilliseconds < 1250)
-            {
-                if (wheels < 12 && clock.ElapsedMilliseconds >= 65 * wheels)
-                {
-                    SendMessage(first.Handle, 0x20a, (nint)((-120 & 0xffff) << 16), 0);
-                    SendMessage(second.Handle, 0x20a, (nint)((-120 & 0xffff) << 16), 0);
-                    wheels++;
-                }
-                Application.DoEvents();
-                Thread.Sleep(1);
-            }
-            Require(wheels == 12 && first.PreparedScrollRowHits > 0 && second.PreparedScrollRowHits > 0,
-                "Both simultaneously scrolling textboxes must consume prepared masks under a single worker slot.");
-            Console.WriteLine($"{backend}: shared 1-slot scroll prefetch first={first.PreparedScrollRowHits}/{first.PreparedScrollRowsQueued}, second={second.PreparedScrollRowHits}/{second.PreparedScrollRowsQueued}.");
-        }
-        finally { GlobalOptions.RenderWorkerThreadBudget = budget; }
-    }
-
     private static void VerifyCompositionSlots()
     {
         var period = Stopwatch.Frequency / 120;
@@ -752,325 +554,6 @@ internal static class ScrollChromeTests
         Require(final.AsSpan().SequenceEqual(Read(box, box.ClientRectangle, backend)),
             "The 15 FPS final frame differed from the explicit redraw.");
         Console.WriteLine($"{name}: 15 FPS textbox integrated {step * 1000:F2} ms after a delayed callback, settled exactly, and matched the redraw.");
-    }
-
-    private static void VerifyColorLookaheadMoves(RenderBackend backend)
-    {
-        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
-        using var host = RenderingRegression.Host();
-        using var box = new ModernTextBox
-        {
-            Dock = DockStyle.Fill, MultiLine = true, SyntaxHighlighter = new ScrollHighlighter(), EnableSyntaxHighlight = true,
-            Text = string.Join('\n', Enumerable.Range(0, 200).Select(i => $"{i:D4}  unique color row number {i:D4}"))
-        };
-        host.Controls.Add(box);
-        host.Show();
-        Pump(() => Published(box, backend), "color lookahead setup");
-        var type = typeof(ModernTextBox);
-        var offset = type.GetField("_scrollPixelOffset", fields)!;
-        var target = type.GetField("_scrollTargetPixelOffset", fields)!;
-        var prepare = type.GetMethod("PrepareUpcomingScrollRows", fields)!;
-        var rows = (System.Collections.IDictionary)type.GetField("preparedColorRows", fields)!.GetValue(box)!;
-
-        void Fill(float top)
-        {
-            offset.SetValue(box, top);
-            target.SetValue(box, top + 300f);
-            for (var i = 0; i < 32; i++)
-            {
-                prepare.Invoke(box, [4]);
-                Require(SpinWait.SpinUntil(() => D3D_BackgroundWork.ActiveCount == 0, TimeSpan.FromSeconds(3)),
-                    "Color lookahead work did not finish.");
-                if (rows.Count == 4) break;
-            }
-            Require(rows.Count == 4, "Color lookahead did not fill its four slots.");
-        }
-
-        Fill(0);
-        var old = rows.Keys.Cast<(int, int, int)>().ToArray();
-        Fill(1500);
-        Require(!rows.Keys.Cast<(int, int, int)>().Intersect(old).Any(), "Old color rows held slots after the viewport advanced.");
-        Console.WriteLine($"{backend}: color lookahead refilled all four slots after skipping old rows.");
-    }
-
-    private static void VerifyRichWidths(RenderBackend backend)
-    {
-        var richWithoutPrefetch = RunScrolling(backend, false, richText: true);
-        var richWithPrefetch = RunScrolling(backend, true, richText: true);
-        Require(richWithoutPrefetch.AsSpan().SequenceEqual(richWithPrefetch), "Rich scrolling changed the final GPU pixels when prefetch was enabled.");
-    }
-
-    internal static void RunScrollStagingBudget()
-    {
-        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
-        const int maskLimit = D3D_MovingText.MaxPreparedMaskBytes;
-        var oldBudget = GlobalOptions.CpuCacheBudgetBytes;
-        var oldWorkers = GlobalOptions.RenderWorkerThreadBudget;
-        using var started = new ManualResetEventSlim();
-        using var stop = new ManualResetEventSlim();
-        using var cancel = new CancellationTokenSource();
-        D3D_ScrollPreparationBudget.Entry<byte[]>? inFlight = null;
-        try
-        {
-            Require(D3D_ScrollPreparationBudget.ReservedBytes == 0, "Scroll reservations leaked before setup.");
-            GlobalOptions.RenderWorkerThreadBudget = 1;
-            GlobalOptions.CpuCacheBudgetBytes = 4L * maskLimit;
-            inFlight = D3D_ScrollPreparationBudget.TryStart(maskLimit, token =>
-            {
-                started.Set();
-                stop.Wait(TimeSpan.FromSeconds(10));
-                token.ThrowIfCancellationRequested();
-                return new byte[32];
-            }, bytes => bytes.Length, cancel.Token);
-            Require(inFlight is not null && started.Wait(TimeSpan.FromSeconds(5)), "Reservation probe did not start.");
-            GlobalOptions.CpuCacheBudgetBytes = 8L * maskLimit;
-            using var denied = D3D_ScrollPreparationBudget.TryStart(maskLimit, _ => new byte[32], bytes => bytes.Length, CancellationToken.None);
-            Require(denied is null && D3D_ScrollPreparationBudget.ReservedBytes == maskLimit,
-                "A saturated worker pool leaked a staging reservation.");
-            GlobalOptions.CpuCacheBudgetBytes = 4L * maskLimit;
-            cancel.Cancel();
-            inFlight!.Dispose();
-            Require(D3D_ScrollPreparationBudget.ReservedBytes == maskLimit, "Cancellation released an in-flight reservation early.");
-            stop.Set();
-            try { inFlight.Work.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult(); }
-            catch (OperationCanceledException) { }
-            WaitUntil(() => D3D_ScrollPreparationBudget.ReservedBytes == 0, "return the canceled reservation");
-
-            using var failed = D3D_ScrollPreparationBudget.TryStart<byte[]>(maskLimit,
-                _ => throw new InvalidOperationException("Injected staging failure"), bytes => bytes.Length, CancellationToken.None);
-            Require(failed is not null, "Could not start the failing staging task.");
-            try { failed!.Work.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult(); }
-            catch (InvalidOperationException ex) when (ex.Message == "Injected staging failure") { }
-            Require(failed!.Work.IsFaulted, "The injected staging failure did not fault the task.");
-            WaitUntil(() => D3D_ScrollPreparationBudget.ReservedBytes == 0, "return the failed reservation");
-
-            const RenderBackend backend = RenderBackend.Direct3D11;
-            GlobalOptions.SetRenderBackendAsync(backend).GetAwaiter().GetResult();
-            VerifySynchronousMaskFallbackCancellation();
-            using var host = RenderingRegression.Host();
-            using var left = Box(0);
-            using var right = Box(160);
-            host.Controls.AddRange([left, right]);
-            host.Show();
-            Pump(() => Published(left, backend) && Published(right, backend), "staging budget startup");
-            var prepare = typeof(ModernTextBox).GetMethod("PrepareUpcomingScrollRows", fields)!;
-            var target = typeof(ModernTextBox).GetField("_scrollTargetPixelOffset", fields)!;
-
-            void Prepare(ModernTextBox box)
-            {
-                target.SetValue(box, 420f);
-                prepare.Invoke(box, [1]);
-                WaitUntil(() => D3D_BackgroundWork.ActiveCount == 0, "finish the staged mask");
-            }
-
-            Prepare(left);
-            WaitUntil(() => D3D_ScrollPreparationBudget.ReservedBytes < maskLimit, "settle the reservation to actual bytes");
-            var bytes = D3D_ScrollPreparationBudget.ReservedBytes;
-            Require(left.PreparedScrollRowsQueued == 1 && bytes > 0, "The first textbox did not retain a staged mask.");
-            Prepare(right);
-            Require(right.PreparedScrollRowsQueued == 0 && D3D_ScrollPreparationBudget.ReservedBytes == bytes,
-                "Another textbox bypassed the shared staging budget.");
-            left.Dispose();
-            Require(D3D_ScrollPreparationBudget.ReservedBytes == 0, "Destroying a textbox retained its staging reservation.");
-            Prepare(right);
-            Require(right.PreparedScrollRowsQueued == 1, "The remaining textbox could not reuse the freed reservation.");
-            right.Dispose();
-            WaitUntil(() => D3D_ScrollPreparationBudget.ReservedBytes == 0, "release all staged bytes");
-            Console.WriteLine($"Scroll staging shared {maskLimit} bytes across two textboxes and charged the completed mask at {bytes} bytes.");
-        }
-        finally
-        {
-            stop.Set();
-            inFlight?.Dispose();
-            GlobalOptions.CpuCacheBudgetBytes = oldBudget;
-            GlobalOptions.RenderWorkerThreadBudget = oldWorkers;
-        }
-
-        static ModernTextBox Box(int x) => new()
-        {
-            Bounds = new Rectangle(x, 0, 150, 100), MultiLine = true,
-            Text = string.Join('\n', Enumerable.Range(0, 80).Select(i => $"Row {x}/{i:D2}"))
-        };
-
-        static void WaitUntil(Func<bool> ready, string phase) =>
-            Require(SpinWait.SpinUntil(ready, TimeSpan.FromSeconds(5)), $"Timed out waiting to {phase}.");
-    }
-
-    private static void VerifySynchronousMaskFallbackCancellation()
-    {
-        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
-        const int maskLimit = D3D_MovingText.MaxPreparedMaskBytes;
-        using var box = new ModernTextBox();
-        using var started = new ManualResetEventSlim();
-        using var observedCancel = new ManualResetEventSlim();
-        using var release = new ManualResetEventSlim();
-        using var parent = new CancellationTokenSource();
-        var type = typeof(ModernTextBox);
-        type.GetMethod("UpdateScrollPreparationKey", fields)!.Invoke(box, null);
-        var masks = (System.Collections.IDictionary)type.GetField("preparedScrollRows", fields)!.GetValue(box)!;
-        var maskType = type.GetNestedType("PreparedScrollMask", BindingFlags.NonPublic)!;
-        var method = typeof(ScrollChromeTests).GetMethod(nameof(VerifyTypedMaskFallback), BindingFlags.Static | BindingFlags.NonPublic)!;
-        method.MakeGenericMethod(maskType).Invoke(null, [box, masks, started, observedCancel, release, parent.Token, maskLimit]);
-        Console.WriteLine("Synchronous glyph fallback canceled only its staged row and held both budgets until the worker exited.");
-    }
-
-    private static void VerifyTypedMaskFallback<T>(ModernTextBox box, System.Collections.IDictionary masks,
-        ManualResetEventSlim started, ManualResetEventSlim observedCancel, ManualResetEventSlim release,
-        CancellationToken parent, int maskLimit)
-    {
-        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
-        using var row = D3D_ScrollPreparationBudget.TryStart<T>(maskLimit, token =>
-        {
-            started.Set();
-            if (SpinWait.SpinUntil(() => token.IsCancellationRequested || release.IsSet, TimeSpan.FromSeconds(5)) && token.IsCancellationRequested)
-                observedCancel.Set();
-            release.Wait(TimeSpan.FromSeconds(5));
-            token.ThrowIfCancellationRequested();
-            return default!;
-        }, _ => 0, parent) ?? throw new InvalidOperationException("Could not start the fallback worker.");
-        try
-        {
-            Require(started.Wait(TimeSpan.FromSeconds(5)), "Fallback worker did not enter preparation.");
-            masks.Add(("visible row", true), row);
-            var fallback = typeof(ModernTextBox).GetMethod("TakePreparedMask", fields)!;
-            Require(fallback.Invoke(box, ["visible row", box.Font, true]) is null && masks.Count == 0,
-                "Synchronous fallback waited for or retained an unfinished row.");
-            Require(observedCancel.Wait(TimeSpan.FromSeconds(5)) && !parent.IsCancellationRequested,
-                "The discarded row was not canceled independently.");
-            Require(D3D_ScrollPreparationBudget.ReservedBytes == maskLimit && D3D_BackgroundWork.ActiveCount == 1,
-                "Discarding the in-flight row released a budget before the worker exited.");
-        }
-        finally
-        {
-            release.Set();
-            try { row.Work.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult(); }
-            catch (OperationCanceledException) { }
-        }
-        Require(row.Work.IsCanceled && SpinWait.SpinUntil(() => D3D_BackgroundWork.ActiveCount == 0 &&
-            D3D_ScrollPreparationBudget.ReservedBytes == 0, TimeSpan.FromSeconds(5)), "The canceled row did not release both budgets.");
-    }
-
-    internal static void RunLineNumberPrefetch(string name)
-    {
-        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
-        var backend = ParseBackend(name);
-        GlobalOptions.SetRenderBackendAsync(backend).GetAwaiter().GetResult();
-        var type = typeof(ModernTextBox);
-        var offset = type.GetField("_scrollPixelOffset", fields)!;
-        var target = type.GetField("_scrollTargetPixelOffset", fields)!;
-        var prepare = type.GetMethod("PrepareUpcomingScrollRows", fields)!;
-        var snapshot = type.GetField("preparedLineNumbers", fields)!;
-        var lineStarts = type.GetField("_visualLineStarts", fields)!;
-        var lineHeight = type.GetField("_scaledLineHeight", fields)!;
-        using var gutterFont = new Font(SystemFonts.MessageBoxFont!.FontFamily, 12f, FontStyle.Bold);
-        var lines = string.Join('\n', Enumerable.Range(0, 200).Select(i => $"Row {i:D3} contains enough text to wrap at least twice in this viewport."));
-
-        var (prepared, position) = Draw(useWorkers: true, 0);
-        var (inline, _) = Draw(useWorkers: false, position);
-        Require(prepared.AsSpan().SequenceEqual(inline), $"{backend}: prefetched line numbers changed GPU output.");
-        Console.WriteLine($"{backend}: used prefetched line-number widths and glyphs with a separate gutter font and wrapped text; pixels matched.");
-
-        (byte[] Pixels, float Offset) Draw(bool useWorkers, float position)
-        {
-            using var host = RenderingRegression.Host();
-            using var box = new ModernTextBox
-            {
-                Dock = DockStyle.Fill, MultiLine = true, WordWrap = true, ShowLineNumbers = true,
-                CaretColor = Color.Transparent, LineNumberFont = gutterFont, Text = lines
-            };
-            host.Controls.Add(box);
-            host.Show();
-            Pump(() => Published(box, backend), "line-number viewport setup");
-            var masks = (System.Collections.IDictionary)snapshot.GetValue(box)!;
-            var starts = (List<int>)lineStarts.GetValue(box)!;
-            Require(starts[1] > 1, "Line-number probe did not exercise wrapped text.");
-            if (useWorkers)
-            {
-                target.SetValue(box, 450f);
-                prepare.Invoke(box, [1]);
-                Require(masks.Count == 1, "Line-number lookahead did not admit its first task.");
-                var label = masks.Keys.Cast<string>().Single();
-                var entry = masks[label]!;
-                var task = (Task)entry.GetType().GetField("Work", fields)!.GetValue(entry)!;
-                task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
-                var index = int.Parse(label) - 1;
-                position = starts[index] * (int)lineHeight.GetValue(box)! + .375f;
-            }
-
-            offset.SetValue(box, position);
-            // Exercise the moving mask path for both samples. Static text now uses DrawText.
-            type.GetField("_scrollAnimationRunning", fields)!.SetValue(box, true);
-            var presenter = D3D12StartupDispatch.FindPresenter(box);
-            var revision = presenter?.RenderCount ?? 0;
-            D3D_V5Presentation.RequestRender(box);
-            if (presenter is not null)
-                Pump(() => presenter.RenderCount > revision && Published(box, backend), "line-number viewport publication");
-            var pixels = Read(box, box.ClientRectangle, backend);
-            Require(useWorkers ? box.PreparedLineNumberWidthHits > 0 && box.PreparedLineNumberHits > 0 :
-                box.PreparedLineNumberWidthHits == 0 && box.PreparedLineNumberHits == 0,
-                "Line-number drawing did not exercise the selected preparation path.");
-            return (pixels, position);
-        }
-    }
-
-    internal static void RunDirtyRows(string name)
-    {
-        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
-        var backend = ParseBackend(name);
-        GlobalOptions.SetRenderBackendAsync(backend).GetAwaiter().GetResult();
-        using var host = RenderingRegression.Host();
-        host.ClientSize = new Size(240, 420);
-        using var box = new ModernTextBox
-        {
-            Dock = DockStyle.Fill, MultiLine = true, WordWrap = true, ShowLineNumbers = true,
-            CaretColor = Color.Transparent, LineHeight = 20, SyntaxHighlighter = new ScrollHighlighter(),
-            EnableSyntaxHighlight = true,
-            Text = string.Join('\n', Enumerable.Range(0, 100).Select(i => $"{i:D4}  {new string((char)('a' + i % 26), 38)}  wrapped text"))
-        };
-        host.Controls.Add(box);
-        host.Show();
-        Pump(() => Published(box, backend), "dirty-row textbox startup");
-        typeof(ModernTextBox).GetField("_scrollAnimationRunning", fields)!.SetValue(box, true);
-        typeof(ModernTextBox).GetField("_scrollPixelOffset", fields)!.SetValue(box, 10.375f);
-        var rows = (System.Collections.IDictionary)typeof(ModernTextBox).GetField("_richRows", fields)!.GetValue(box)!;
-        var rowOrder = typeof(ModernTextBox).GetMethod("ClearRichRows", fields)!;
-        var widthCache = (System.Collections.IDictionary)typeof(ModernTextBox).GetField("_segmentWidthCache", fields)!.GetValue(box)!;
-        var gutter = (int)typeof(ModernTextBox).GetMethod("LineNumberGutterWidth", fields)!.Invoke(box, null)!;
-        var dx12 = D3D12StartupDispatch.FindPresenter(box);
-        using var dc = backend == RenderBackend.Direct3D11 ? D3D_RenderCore.DeviceManager.CreateDeviceContext() : null;
-
-        byte[] Draw(Rectangle patch)
-        {
-            var revision = dx12?.RenderCount ?? 0;
-            D3D_V5Presentation.RequestRender(box, patch);
-            if (dx12 is not null)
-            {
-                Pump(() => dx12.RenderCount > revision && Published(box, backend), "dirty-row DX12 frame");
-                return TabBackdropRegressionTests.ReadDx12Pixels(box, box.ClientRectangle);
-            }
-            var surface = D3D_ControlSurfaceRegistry.RenderControl(box, box);
-            Require((surface.LastRenderedDirtyRegion == box.ClientRectangle) == (patch == box.ClientRectangle),
-                "DX11 did not use the expected dirty region.");
-            return RenderingRegression.Read(dc!, surface.Bitmap, box.ClientRectangle);
-        }
-
-        var expected = Draw(box.ClientRectangle);
-        var fullRows = rows.Count;
-        Require(fullRows > 6, "The reference frame did not construct enough rich rows.");
-        foreach (var patch in new[] { new Rectangle(gutter + 14, 91, 10, 6), new Rectangle(0, 91, gutter - 3, 6) })
-        {
-            rowOrder.Invoke(box, null);
-            widthCache.Clear();
-            var actual = Draw(patch);
-            var body = patch.Left > gutter;
-            Require(body ? rows.Count > 0 && rows.Count <= 2 : rows.Count == 0,
-                $"{backend}: a {patch.Size} patch rebuilt {rows.Count} of {fullRows} rich rows.");
-            if (body)
-                Require(!widthCache.Keys.Cast<ValueTuple<string, Font>>().Any(k => k.Item1.Length < 4 && k.Item1.All(char.IsAsciiDigit)),
-                    "A body-only patch measured gutter line numbers.");
-            Require(actual.AsSpan().SequenceEqual(expected), $"{backend}: partial redraw at {patch} differed from a full frame.");
-            Console.WriteLine($"{backend} {patch}: rebuilt {rows.Count}/{fullRows} rich rows; full-surface pixels matched.");
-        }
     }
 
     internal static void VerifyBudget()
@@ -1195,74 +678,6 @@ internal static class ScrollChromeTests
                 D3D_BackgroundWork.ActiveCount == 0, "Cancellation during admission leaked a worker slot.");
         }
         Console.WriteLine("Worker queue: FIFO, cancellation at handoff, and budget changes verified.");
-    }
-
-    private static void VerifyCoverage(RenderBackend backend)
-    {
-        const string text = "Scrolling 123 AV    punctuation /";
-        var font = SystemFonts.MessageBoxFont!;
-        var size = new SizeF(short.MaxValue, 32);
-        var uniform = backend == RenderBackend.Direct3D11;
-        var expected = new List<(byte[] Pixels, Rectangle Bounds)>();
-        using var formats = new D3D_D2DInterop.TextFormatCache();
-        D3D_MovingText.Rasterize(text, font, size, 1, uniform,
-            (data, bounds) => expected.Add((data.AsSpan(0, bounds.Width * bounds.Height).ToArray(), bounds)), formats);
-        var snapshot = new D3D_MovingText.FontSnapshot(font, 1, uniform);
-        var quality = D3D_MovingText.Quality();
-        try
-        {
-            D3D_MovingText.Prepare(text, size, snapshot, quality, cancellation: new CancellationToken(true));
-            throw new InvalidOperationException("Canceled text preparation must not produce a glyph mask.");
-        }
-        catch (OperationCanceledException) { }
-        var result = D3D_BackgroundWork.RunAsync(() => D3D_MovingText.Prepare(text, size, snapshot, quality), CancellationToken.None)
-            .GetAwaiter().GetResult();
-        Require(expected.Count > 0 && result.Count == expected.Count, "Background rasterization changed tile count.");
-        for (var i = 0; i < expected.Count; i++)
-            Require(expected[i].Bounds == result[i].Bounds && expected[i].Pixels.AsSpan().SequenceEqual(result[i].Pixels),
-                $"Background rasterization changed coverage tile {i}.");
-    }
-
-    private static void VerifyRichCoverage(RenderBackend backend)
-    {
-        var font = SystemFonts.MessageBoxFont!;
-        var uniform = backend == RenderBackend.Direct3D11;
-        const int height = 32;
-        var row = new D3D_RichTextRow(height, 1);
-        var firstInk = Color.FromArgb(168, 40, 220, 70);
-        row.Add("AV 123", font, firstInk, 47.5f);
-        row.Add("mixed!", font, Color.Gold, 49.25f);
-        row.Add(" / def", font, Color.Magenta, 52.75f);
-        using var formats = new D3D_D2DInterop.TextFormatCache();
-        var description = new D3D_MovingText.FontSnapshot(font, 1, uniform);
-        var quality = D3D_MovingText.Quality();
-        var masks = D3D_BackgroundWork.RunAsync(() => new[] { "AV 123", "mixed!", " / def" }.ToDictionary(
-            text => text, text => D3D_MovingText.Prepare(text, new SizeF(short.MaxValue, height), description, quality, false)),
-            CancellationToken.None).GetAwaiter().GetResult();
-        var length = row.Size.Width * row.Size.Height * 4;
-        byte[]? expected = null, actual = null;
-        row.WithPixels(new D3D_RichTextRow.CoverageCache(), uniform, formats, pixels => expected = pixels.AsSpan(0, length).ToArray());
-        var cache = new D3D_RichTextRow.CoverageCache();
-        var used = 0;
-        row.WithPixels(cache, uniform, formats, pixels => actual = pixels.AsSpan(0, length).ToArray(), (text, _) =>
-        {
-            used++;
-            return masks[text];
-        });
-        Require(used == 3 && expected is not null && expected.Any(b => b != 0) && expected.AsSpan().SequenceEqual(actual),
-            "Asynchronous masks changed the blended BGRA rich row.");
-        var segments = new List<(float, Color, List<D3D_RichTextRow.Mask>)>
-        {
-            (0, firstInk, Mask("AV 123")), (47.5f, Color.Gold, Mask("mixed!")), (96.75f, Color.Magenta, Mask(" / def"))
-        };
-        var size = row.Size;
-        var composed = D3D_BackgroundWork.RunAsync(() => D3D_RichTextRow.ComposePrepared(size, segments, CancellationToken.None),
-            CancellationToken.None).GetAwaiter().GetResult();
-        Require(expected.AsSpan().SequenceEqual(composed), "Background color composition changed the BGRA pixels.");
-        row.WithPixels(cache, uniform, formats, _ => { }, (_, _) => throw new InvalidOperationException("A warm rich cache missed."));
-
-        List<D3D_RichTextRow.Mask> Mask(string text) => masks[text].Select(tile =>
-            new D3D_RichTextRow.Mask { Bounds = tile.Item2, Pixels = tile.Item1 }).ToList();
     }
 
     private static void VerifyChromeAnimationLayering(RenderBackend backend)
@@ -1635,90 +1050,6 @@ internal static class ScrollChromeTests
         }
 
         static bool IsBorder(byte[] pixel) => pixel[0] >= 210 && pixel[1] < 55 && pixel[2] >= 210;
-    }
-
-    private static byte[] RunScrolling(RenderBackend backend, bool useWorkers, bool richText = false)
-    {
-        using var host = RenderingRegression.Host();
-        host.ClientSize = new Size(620, 405);
-        using var box = new ModernTextBox
-        {
-            Dock = DockStyle.Fill, MultiLine = true, WordWrap = true, ShowLineNumbers = true,
-            AllowSmoothScroll = true, AnimationDuration = 280, CaretColor = Color.Transparent,
-            Text = string.Join(Environment.NewLine, Enumerable.Range(0, 800).Select(i => $"{i:D4}  {new string((char)('a' + i % 26), 22)}   scrolling unique text"))
-        };
-        if (richText)
-        {
-            box.SyntaxHighlighter = new ScrollHighlighter();
-            box.EnableSyntaxHighlight = true;
-        }
-        Require(box.AnimationFPS == 0, "A smooth textbox should follow composition refresh by default.");
-        host.Controls.Add(box);
-        host.Show();
-        Pump(() => Published(box, backend), "initial scroll frame");
-        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
-        var offset = typeof(ModernTextBox).GetField("_scrollPixelOffset", fields)!;
-        var shown = typeof(D3D_HwndCompositionPresenter).GetField("_presentedSurfaceRevision", fields)!;
-        long Revision() => backend == RenderBackend.Direct3D12 ? D3D12StartupDispatch.FindPresenter(box).RenderCount :
-            (long)shown.GetValue(D3D_V5Presentation.GetPresenterForDiagnostics(box))!;
-        var originalBudget = GlobalOptions.RenderWorkerThreadBudget;
-        using var stop = new ManualResetEventSlim();
-        Task<bool>? blocker = null;
-        try
-        {
-            if (!useWorkers)
-            {
-                GlobalOptions.RenderWorkerThreadBudget = 1;
-                blocker = D3D_BackgroundWork.RunAsync(() => stop.Wait(TimeSpan.FromSeconds(8)), CancellationToken.None);
-                Pump(() => D3D_BackgroundWork.ActiveCount == 1, "prefetch-disabled budget gate");
-            }
-            var timer = Stopwatch.StartNew();
-            var previous = Revision();
-            int wheel = 0, publications = 0;
-            while (timer.ElapsedMilliseconds < 1400)
-            {
-                if (wheel < 12 && timer.ElapsedMilliseconds >= wheel * 75)
-                {
-                    var queued = box.PreparedScrollRowsQueued;
-                    SendMessage(box.Handle, 0x20A, (nint)((-120 & 0xffff) << 16), 0);
-                    if (++wheel == 1)
-                        Require(box.PreparedScrollRowsQueued == queued, "The first wheel handler scheduled speculative glyph work.");
-                }
-                Application.DoEvents();
-                var revision = Revision();
-                if (revision != previous && Published(box, backend))
-                {
-                    previous = revision;
-                    publications++;
-                }
-                Thread.Sleep(1);
-            }
-            Require((float)offset.GetValue(box)! > 200 && publications > 1, "The wheel sequence did not drive actual scrolling frames.");
-            var hits = richText ? box.PreparedRichMaskHits + box.PreparedColorRowHits : box.PreparedScrollRowHits;
-            Require(useWorkers ? hits > 0 : hits == 0, "Scroll A/B did not exercise the expected preparation path.");
-            if (!richText) return [];
-            Require(useWorkers ? box.PreparedRichWidthHits > 0 && box.PreparedColorRowHits > 0 :
-                box.PreparedRichWidthHits == 0 && box.PreparedColorRowHits == 0,
-                "Rich scrolling did not exercise the expected width and color preparation path.");
-            // The sampling interval can end mid-animation. Compare the two settled frames.
-            Pump(() => !box.HasSmoothScrollMotion, "rich scroll landing");
-            OuterToInnerRefreshScheduler.FlushPendingRequests();
-            D3D_V5Presentation.FlushPendingFrame();
-            Pump(() => Published(box, backend), "rich scroll final publication");
-            return Read(box, box.ClientRectangle, backend);
-        }
-        finally
-        {
-            stop.Set();
-            blocker?.GetAwaiter().GetResult();
-            GlobalOptions.RenderWorkerThreadBudget = originalBudget;
-        }
-    }
-
-    private sealed class ScrollHighlighter : ModernTextBox.ISyntaxHighlighter
-    {
-        public ModernTextBox.SyntaxHighlightResult HighlightLine(int lineIndex, string lineText, int previousLineState) =>
-            new([new(0, 4, Color.Cyan), new(4, 14, Color.Pink), new(18, 12, Color.Gold)], 0);
     }
 
     private sealed class RenderTrace : EventListener
@@ -2390,55 +1721,6 @@ internal static class ScrollChromeTests
         void Paint() => Require(InvalidateRect(box.Handle, 0, false) && UpdateWindow(box.Handle), "Native paint dispatch failed.");
     }
 
-    internal static void RunScrollCommit()
-    {
-        const RenderBackend backend = RenderBackend.Direct3D11;
-        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
-        GlobalOptions.SetRenderBackendAsync(backend).GetAwaiter().GetResult();
-        using var host = RenderingRegression.Host();
-        using var box = new ModernTextBox
-        {
-            Dock = DockStyle.Fill, MultiLine = true, AllowSmoothScroll = true, CaretColor = Color.Transparent,
-            Text = string.Join('\n', Enumerable.Range(0, 200).Select(i => $"Row {i:D3} unique text"))
-        };
-        host.Controls.Add(box);
-        host.Show();
-        Pump(() => Published(box, backend), "DX11 scroll first publication");
-        var presenter = D3D_V5Presentation.GetPresenterForDiagnostics(box);
-        var published = typeof(D3D_HwndCompositionPresenter).GetField("_presentedSurfaceRevision", fields)!;
-        long PublishedRevision() => (long)published.GetValue(presenter)!;
-        var revision = PublishedRevision();
-        var queued = box.PreparedScrollRowsQueued;
-        var setScroll = typeof(ModernTextBox).GetMethod("SetScrollPixelOffset", fields)!;
-        var sample = typeof(ModernTextBox).GetMethod("ScrollAnimationTick", fields)!;
-        var prefetch = typeof(ModernTextBox).GetMethod("PrepareScrollAfterFrame", fields)!;
-        setScroll.Invoke(box, [500f, true, false]);
-        sample.Invoke(box, [null, EventArgs.Empty]);
-
-        D3D_HwndCompositionPresenter.BeginBatch();
-        try
-        {
-            // The public batch flusher intentionally yields to an open composition batch.
-            D3D_ControlSurfaceRegistry.MarkDirty(box, box.ClientRectangle, false);
-            var surface = D3D_ControlSurfaceRegistry.RenderControl(box, box, box.ClientRectangle);
-            Require(presenter.Present(surface, 0), "Could not stage the DX11 surface.");
-            Require(D3D_ControlSurfaceRegistry.GetRevision(box) > revision && PublishedRevision() == revision,
-                "Did not stage a new DX11 surface without committing it.");
-            prefetch.Invoke(box, [1]);
-            Require(box.PreparedScrollRowsQueued == queued, "Uncommitted DX11 content admitted glyph prefetch.");
-        }
-        finally { D3D_HwndCompositionPresenter.EndBatch(); }
-
-        Require(PublishedRevision() == D3D_ControlSurfaceRegistry.GetRevision(box), "DX11 commit did not publish the latest revision.");
-        D3D_ControlSurfaceRegistry.MarkDirty(box, box.ClientRectangle, false);
-        prefetch.Invoke(box, [1]);
-        Require(box.PreparedScrollRowsQueued == queued, "A dirty DX11 surface admitted glyph prefetch against the preceding revision.");
-        D3D_V5Presentation.RequestRender(box);
-        prefetch.Invoke(box, [1]);
-        Require(box.PreparedScrollRowsQueued > queued, "DX11 glyph prefetch did not resume after the current surface published.");
-        Console.WriteLine("DX11 scroll prefetch waited for the current composition revision and resumed after Commit.");
-    }
-
     internal static void RunMinimizedAtlas()
     {
         const RenderBackend backend = RenderBackend.Direct3D12;
@@ -2519,127 +1801,6 @@ internal static class ScrollChromeTests
         }
         finally { atlas.ForcePresentBusyCount = 0; }
         Console.WriteLine("DX12: minimized owner deferred recording, sampled source stayed current, and restore published the latest pixels.");
-    }
-
-    internal static void RunScrollPresentBusy(bool atlasFence = false)
-    {
-        const RenderBackend backend = RenderBackend.Direct3D12;
-        const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
-        GlobalOptions.SetRenderBackendAsync(backend).GetAwaiter().GetResult();
-        using var host = RenderingRegression.Host();
-        using var box = new ModernTextBox
-        {
-            Bounds = new Rectangle(0, 0, 220, 100), MultiLine = true, AllowSmoothScroll = true,
-            BackColor1 = Color.Black, CaretColor = Color.Transparent,
-            Text = string.Join('\n', Enumerable.Range(0, 200).Select(i => $"Row {i:D3}"))
-        };
-        using var neighbor = new BusySurface { Bounds = new Rectangle(240, 0, 40, 40), Ink = Color.Black };
-        host.Controls.AddRange([box, neighbor]);
-        host.Show();
-        Pump(() => Published(box, backend) && Published(neighbor, backend), "scroll Present setup");
-        var presenter = D3D12StartupDispatch.FindPresenter(box);
-        var other = D3D12StartupDispatch.FindPresenter(neighbor);
-        var atlas = presenter.Atlas;
-        var manager = D3D12StartupDispatch.CurrentGroup;
-        var retries = (System.Collections.IDictionary)typeof(D3D12StartupDispatch)
-            .GetField("atlasRetries", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
-        var ownerRetries = (System.Collections.IDictionary)typeof(D3D12StartupDispatch)
-            .GetField("ownerRetries", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
-        var offset = typeof(ModernTextBox).GetField("_scrollPixelOffset", instance)!;
-        var setScroll = typeof(ModernTextBox).GetMethod("SetScrollPixelOffset", instance)!;
-        var sampleScroll = typeof(ModernTextBox).GetMethod("ScrollAnimationTick", instance)!;
-        var prefetch = typeof(ModernTextBox).GetMethod("PrepareScrollAfterFrame", instance)!;
-
-        void SetDue(System.Collections.IDictionary table, object key, long due)
-        {
-            var entry = table[key] ?? throw new InvalidOperationException("Missing pending retry.");
-            entry.GetType().GetField("Due")!.SetValue(entry, due);
-            table[key] = entry;
-        }
-
-        void FlushBox()
-        {
-            D3D_V5Presentation.RequestRenderBatched(box);
-            D3D_V5Presentation.FlushPendingFrame();
-        }
-
-        Require(manager.WaitForIdle(TimeSpan.FromSeconds(3)), "Initial scroll Present did not settle.");
-        var before = presenter.RenderCount;
-        var prefetchBefore = box.PreparedScrollRowsQueued;
-        using var gate = atlasFence ? manager.Device.CreateFence(0, FenceFlags.None) : null;
-        atlas.ForcePresentBusyCount = atlasFence ? 1 : 2;
-        try
-        {
-            if (gate is not null)
-            {
-                manager.DirectQueue.Wait(gate, 1).CheckError();
-                var fences = (long[])typeof(D3D12_WindowAtlas).GetField("fences", instance)!.GetValue(atlas)!;
-                Array.Fill(fences, manager.Signal());
-            }
-            setScroll.Invoke(box, [500f, true, false]);
-            sampleScroll.Invoke(box, [null, EventArgs.Empty]);
-            FlushBox();
-            Require(presenter.RenderCount == before + 1 && atlas.ForcePresentBusyCount == 1,
-                "Did not create a staged scroll frame with publication blocked.");
-            Require(atlas.HasPublicationFor(presenter), "Missing staged textbox frame.");
-            prefetch.Invoke(box, [1]);
-            Require(box.PreparedScrollRowsQueued == prefetchBefore, "A staged, unpublished scroll frame admitted glyph prefetch.");
-            SetDue(retries, atlas, long.MaxValue);
-            var otherRevision = other.RenderCount;
-            neighbor.Ink = Color.Lime;
-            D3D_V5Presentation.RequestRenderBatched(neighbor);
-            for (var i = 1; i <= 8; i++)
-            {
-                offset.SetValue(box, 120f + i * 10);
-                FlushBox();
-            }
-            Require(presenter.RenderCount == before + 1 && !presenter.PendingDamage.IsEmpty,
-                $"Busy Atlas allowed {presenter.RenderCount - before - 1} superseded scroll recordings or lost damage.");
-            Require(other.RenderCount == otherRevision + 1 && atlas.ForcePresentBusyCount == 1,
-                "The scroll deferral blocked a neighbor or retried Present early.");
-            setScroll.Invoke(box, [200f, false, false]);
-            atlas.ForcePresentBusyCount = 0;
-            SetDue(retries, atlas, 0);
-            SetDue(ownerRetries, box, 0);
-            gate?.Signal(1);
-            Require(manager.WaitForIdle(TimeSpan.FromSeconds(3)), "Busy Present inputs did not settle.");
-            D3D_V5Presentation.FlushPendingFrame(retryDx12Atlas: true);
-            Pump(() => presenter.RenderCount == before + 2 && presenter.PendingDamage.IsEmpty && Published(box, backend),
-                "latest deferred scroll frame");
-            var latest = TabBackdropRegressionTests.ReadDx12Pixels(box, box.ClientRectangle);
-            D3D_V5Presentation.RequestRender(box);
-            Pump(() => presenter.RenderCount > before + 2 && Published(box, backend), "explicit scroll reference frame");
-            Require(latest.AsSpan().SequenceEqual(TabBackdropRegressionTests.ReadDx12Pixels(box, box.ClientRectangle)),
-                "The deferred scroll frame did not contain the latest viewport.");
-
-            Require(manager.WaitForIdle(TimeSpan.FromSeconds(3)), "Explicit refresh setup did not settle.");
-            atlas.ForcePresentBusyCount = 1;
-            setScroll.Invoke(box, [650f, true, false]);
-            sampleScroll.Invoke(box, [null, EventArgs.Empty]);
-            FlushBox();
-            SetDue(retries, atlas, long.MaxValue);
-            var stagedRevision = presenter.RenderCount;
-            offset.SetValue(box, 250f);
-            FlushBox();
-            Require(ownerRetries.Contains(box) && presenter.RenderCount == stagedRevision,
-                "A new scroll frame was not deferred before the explicit refresh.");
-            prefetch.Invoke(box, [1]);
-            Require(box.PreparedScrollRowsQueued == prefetchBefore, "A deferred scroll frame admitted glyph prefetch.");
-            D3D_V5Presentation.RequestRender(box);
-            Require(presenter.RenderCount == stagedRevision + 1 && presenter.PendingDamage.IsEmpty && !ownerRetries.Contains(box),
-                "Explicit refresh did not bypass the deferred scroll recording.");
-            Require(!atlas.HasPublicationFor(presenter), "The refreshed scroll frame did not publish.");
-            // Stage only the neighbor: its pending publication must not block the textbox's prefetch.
-            atlas.Stage(other, neighbor.ClientRectangle);
-            prefetch.Invoke(box, [1]);
-            Require(box.PreparedScrollRowsQueued > prefetchBefore, "Glyph prefetch did not resume for a published textbox frame.");
-            setScroll.Invoke(box, [250f, false, false]);
-            D3D12StartupDispatch.BeginBatch();
-            D3D12StartupDispatch.EndBatch();
-            Pump(() => Published(box, backend), "explicit refresh after busy Present");
-        }
-        finally { atlas.ForcePresentBusyCount = 0; gate?.Signal(1); }
-        Console.WriteLine($"DX12 {(atlasFence ? "busy Atlas fence" : "busy Present")}: eight scroll updates coalesced into one retry; neighbor rendered, latest pixels matched, and explicit refresh bypassed deferral.");
     }
 
     private static void VerifyBusyPresentDamage()

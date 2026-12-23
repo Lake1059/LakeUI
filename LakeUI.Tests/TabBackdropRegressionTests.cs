@@ -7,6 +7,20 @@ internal static class TabBackdropRegressionTests
 {
     internal static void Run(string backend)
     {
+        var previousSsaa = GlobalOptions.GlobalSSAA;
+        GlobalOptions.GlobalSSAA = GlobalOptions.SuperSamplingScaleEnum.OFF;
+        try
+        {
+            RunScoped(backend);
+        }
+        finally
+        {
+            GlobalOptions.GlobalSSAA = previousSsaa;
+        }
+    }
+
+    private static void RunScoped(string backend)
+    {
         var selected = backend switch
         {
             "DX11" => RenderBackend.Direct3D11,

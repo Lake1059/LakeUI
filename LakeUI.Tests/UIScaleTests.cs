@@ -20,7 +20,6 @@ internal static class UIScaleTests
             CheckListLabelEdit();
             CheckNewWindow();
             CheckTabPages();
-            CheckTextQuality(backend == "DX11" ? RenderBackend.Direct3D11 : RenderBackend.Direct3D12);
         }
         finally { GlobalOptions.UIScale = 1; }
     }
@@ -62,12 +61,14 @@ internal static class UIScaleTests
     private static void CheckAnchors()
     {
         using var host = Host();
+        host.ClientSize = new Size(440, 300);
         using var panel = new Panel { Dock = DockStyle.Fill };
         host.Controls.Add(panel);
+        host.Show();
+        Application.DoEvents();
         using var button = new ModernButton { Bounds = new Rectangle(171, 117, 105, 39), Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
         using var editor = new ModernTextBox { Bounds = new Rectangle(13, 61, 266, 37), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
         panel.Controls.AddRange([button, editor]);
-        host.Show();
         Application.DoEvents();
         foreach (var factor in new[] { 1.25f, 1.5f, .75f, 1f })
         {
@@ -114,7 +115,6 @@ internal static class UIScaleTests
             button.Location = new Point(23, 87);
             Require(button.Width == 137 && button.DeviceLayout.Width == Px(137, s) && button.DeviceLayout.Left == Px(23, s), "Runtime assignment wasn't logical");
             D3D_V5Presentation.RequestRender(box);
-            Require(((D3D_IRenderCacheOwner)Field<D3D11_MovingTextCache>(box, "_movingTextCache")).CacheBytes == 0, "Static text used a scrolling mask");
         }
         Console.WriteLine($"{backend}: HWND, chrome, dock, text metrics and logical setters passed");
     }
@@ -402,7 +402,7 @@ internal static class UIScaleTests
         }
     }
 
-    private static void CheckTextQuality(RenderBackend backend)
+    internal static void CheckTextQuality(RenderBackend backend)
     {
         using var host = Host();
         using var box = new TextProbe { Size = new Size(220, 40), LineHeight = 25, Padding = new Padding(6),

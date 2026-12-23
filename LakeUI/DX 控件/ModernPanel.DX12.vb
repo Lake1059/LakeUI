@@ -18,16 +18,22 @@ Partial Public Class ModernPanel
         context.DrawPanelShape(area, radius, 0, corners, 背景颜色)
         If _image IsNot Nothing Then
             Dim dest = 计算背景图片目标矩形(area, _image.Width, _image.Height, _imageFillMode)
-            Using context.PushClip(area)
-                If _animatedImage IsNot Nothing AndAlso _animationFrameDimension IsNot Nothing AndAlso _animationFrameCount > 1 Then
-                    SyncLock _animatedImage
-                        _animatedImage.SelectActiveFrame(_animationFrameDimension, _animationFrameIndex)
-                        context.DrawMaskedImage(_animatedImage, dest, area, radius, corners)
-                    End SyncLock
-                Else
-                    context.DrawMaskedImage(_image, dest, area, radius, corners)
+            Dim visibleDest = RectangleF.Intersect(dest, area)
+            If visibleDest.Width > 0 AndAlso visibleDest.Height > 0 Then
+                Dim source = 计算可见源矩形(dest, visibleDest, dest.Width / _image.Width, _image.Width, _image.Height)
+                If Not source.IsEmpty Then
+                    Using context.PushClip(area)
+                        If _animatedImage IsNot Nothing AndAlso _animationFrameDimension IsNot Nothing AndAlso _animationFrameCount > 1 Then
+                            SyncLock _animatedImage
+                                _animatedImage.SelectActiveFrame(_animationFrameDimension, _animationFrameIndex)
+                                context.DrawMaskedImage(_animatedImage, visibleDest, area, radius, corners, source)
+                            End SyncLock
+                        Else
+                            context.DrawMaskedImage(_image, visibleDest, area, radius, corners, source)
+                        End If
+                    End Using
                 End If
-            End Using
+            End If
         End If
         context.DrawPanelShape(area, radius, 0, corners, 遮罩颜色)
         If stroke > 0 Then context.DrawPanelShape(area, radius, stroke, corners, 边框颜色)

@@ -18,9 +18,18 @@ internal static class PopupRegressionTests
 
     internal static void Run()
     {
-        CheckMenuBorder();
-        CheckMenuItemSpacing();
-        CheckDropDownPrefix();
+        var previousSsaa = GlobalOptions.GlobalSSAA;
+        GlobalOptions.GlobalSSAA = GlobalOptions.SuperSamplingScaleEnum.OFF;
+        try
+        {
+            CheckMenuBorder();
+            CheckMenuItemSpacing();
+            CheckDropDownPrefix();
+        }
+        finally
+        {
+            GlobalOptions.GlobalSSAA = previousSsaa;
+        }
     }
 
     internal static void CheckMenuBackdropBudget(string name)
@@ -86,7 +95,11 @@ internal static class PopupRegressionTests
 
     private static void CheckMenuBorder()
     {
-        using var menu = new ModernContextMenu { BorderSize = 4, BorderColor = Color.White, BackColor = Color.Black };
+        using var menu = new ModernContextMenu
+        {
+            BorderSize = 4, BorderColor = Color.White, BackColor = Color.Black,
+            SuperSamplingScale = GlobalOptions.SuperSamplingScaleEnum.OFF
+        };
         menu.Items.Add(new ModernContextMenu.ModernMenuItem { Text = "Menu item" });
 
         foreach (var radius in new[] { 0, 8 })
@@ -123,7 +136,8 @@ internal static class PopupRegressionTests
         using var menu = new ModernContextMenu
         {
             BackColor = Color.Black, MenuForeColor = Color.White, CheckMarkColor = Color.Red,
-            BorderSize = 0, MenuPadding = Padding.Empty, IconSize = 0
+            BorderSize = 0, MenuPadding = Padding.Empty, IconSize = 0,
+            SuperSamplingScale = GlobalOptions.SuperSamplingScaleEnum.OFF
         };
         var longest = new ModernContextMenu.ModernMenuItem("Menu item with a long caption")
             { ToggleCheckOnClick = true, CloseOnClick = false };
@@ -170,7 +184,8 @@ internal static class PopupRegressionTests
         {
             Width = 200, MaxDropDownItems = 3, DropDownItemHeight = 30,
             DropDownPadding = new Padding(4), DropDownBackColor = Color.Black,
-            ForeColor = Color.White, PrefixText = "Prefix", PrefixForeColor = Color.Red
+            ForeColor = Color.White, PrefixText = "Prefix", PrefixForeColor = Color.Red,
+            SuperSamplingScale = GlobalOptions.SuperSamplingScaleEnum.OFF
         };
         host.Controls.Add(combo);
         host.Show();

@@ -1,4 +1,6 @@
 using LakeUI;
+using System.Diagnostics;
+using System.Reflection;
 
 internal static partial class Program
 {
@@ -9,26 +11,31 @@ internal static partial class Program
         {
             switch (args)
             {
-                case []: RunCore(); break;
-                case ["--list-drag", "DX11" or "DX12"]: UltraDetailListViewTests.RunDragRegions(args[1]); break;
-                case ["--designer-preview", var mode] when mode is "default" or "DX11" or "DX12" or "runtime":
-                    DesignerPreviewTests.Run(mode); break;
-                case ["--first-display", var mode] when mode is "DX11" or "DX12" or "DX12-layer" or "native" or "fallback":
-                    FirstFrameDisplayTests.Run(mode); break;
-                case ["--tab-backdrop", "DX11" or "DX12"]: TabBackdropRegressionTests.Run(args[1]); break;
-                case ["--frame-recovery", "DX11" or "DX12"]: RunFrameRecovery(args[1]); break;
-                case ["--scroll-chrome", "DX11" or "DX12"]: ScrollChromeTests.Run(args[1]); break;
-                case ["--textbox-prefix", "DX11" or "DX12"]: ScrollChromeTests.RunTextBoxPrefix(args[1]); break;
-                case ["--render-workers", "DX11" or "DX12"]: RunRenderWorkers(args[1]); break;
-                case ["--scroll-fractional-selection"]: ScrollChromeTests.RunFractionalSelection(); break;
-                case ["--dialog-layout", "DX11" or "DX12"]: DialogLayoutTests.Run(args[1]); break;
-                case ["--dpi-layout", "DX11" or "DX12"]: UIScaleTests.RunDpiLayout(args[1]); break;
-                case ["--ui-scale", "DX11" or "DX12"]:
+                case []:
+                case ["--core"]: RunCore(); break;
+                case ["--render", "DX11" or "DX12"]: RunRender(args[1]); break;
+                case ["--layout", "DX11" or "DX12"]: return RunLayout(args[1]);
+                case ["--workers", "DX11" or "DX12"]: RunWorkers(args[1]); break;
+                case ["--all", "DX11" or "DX12"]: return RunAll(args[1]);
+                case ["--phase-ui-scale", "DX11" or "DX12"]:
                     UIScaleTests.Run(args[1]);
                     MarkdownWorkerTests.RunControls();
                     break;
-                case ["--help"]: PrintUsage(); return 0;
-                default: PrintUsage(); return 2;
+                case ["--phase-dpi", "DX11" or "DX12"]:
+                    ConfigureHighDpi();
+                    UIScaleTests.RunDpiLayout(args[1]);
+                    DialogLayoutTests.Run(args[1]);
+                    UltraDetailListViewTests.RunDragRegions(args[1]);
+                    ScrollChromeTests.RunTextBoxPrefix(args[1]);
+                    break;
+                case ["--startup", var mode] when mode is "DX11" or "DX12" or "DX12-layer" or "native" or "fallback":
+                    FirstFrameDisplayTests.Run(mode); break;
+                case ["--designer", var mode] when mode is "default" or "DX11" or "DX12" or "runtime":
+                    DesignerPreviewTests.Run(mode); break;
+                case ["--help"] or ["-h"] or ["--?"]:
+                    PrintUsage(); return 0;
+                default:
+                    PrintUsage(); return 2;
             }
             Console.WriteLine("LakeUI regression checks passed.");
             return 0;
@@ -43,19 +50,14 @@ internal static partial class Program
     private static void PrintUsage()
     {
         Console.WriteLine("""
-            LakeUI.Tests options (no arguments runs the core regression suite):
-              --list-drag DX11|DX12
-              --designer-preview default|DX11|DX12|runtime
-              --first-display DX11|DX12|DX12-layer|native|fallback
-              --tab-backdrop DX11|DX12
-              --frame-recovery DX11|DX12
-              --scroll-chrome DX11|DX12
-              --textbox-prefix DX11|DX12
-              --render-workers DX11|DX12
-              --ui-scale DX11|DX12
-              --dialog-layout DX11|DX12
-              --dpi-layout DX11|DX12
-              --scroll-fractional-selection
+            LakeUI.Tests
+              (no arguments) | --core            Backend-independent cache, batching, lifecycle and layout regressions
+              --render DX11|DX12                Rendering quality, GPU presentation, recovery, text scrolling and chrome
+              --layout DX11|DX12                UI scale, DPI, dialog, list drag and textbox layout
+              --workers DX11|DX12               Background preparation, caches and shadow/chart workers
+              --all DX11|DX12                   Run core, render, layout and worker suites
+              --startup DX11|DX12|DX12-layer|native|fallback
+              --designer default|DX11|DX12|runtime
             """);
     }
 
@@ -76,17 +78,54 @@ internal static partial class Program
         RefreshSchedulerThreadTests.Run();
     }
 
-    private static void RunFrameRecovery(string backend)
+    private static void RunRender(string backend)
     {
+        var selected = backend == "DX11" ? RenderBackend.Direct3D11 : RenderBackend.Direct3D12;
+        GlobalOptions.SetRenderBackendAsync(selected).GetAwaiter().GetResult();
+        QualityRegressionTests.Run(backend);
+        TabBackdropRegressionTests.Run(backend);
         FrameRecoveryTests.Run(backend);
-        if (backend == "DX12")
-        {
-            FrameRecoveryTests.RunMovingTextCache();
-            AtlasParallelTests.Run();
-        }
+        if (backend == "DX12") AtlasParallelTests.Run();
+        ScrollChromeTests.Run(backend);
     }
 
-    private static void RunRenderWorkers(string backend)
+    private static int RunLayout(string backend)
+    {
+        var uiScale = RunIsolated("--phase-ui-scale", backend);
+        return uiScale != 0 ? uiScale : RunIsolated("--phase-dpi", backend);
+    }
+
+    private static int RunAll(string backend)
+    {
+        foreach (var suite in new[] { "--core", "--render", "--layout", "--workers" })
+        {
+            var arguments = suite == "--core" ? new[] { suite } : new[] { suite, backend };
+            var result = RunIsolated(arguments);
+            if (result != 0) return result;
+        }
+        return 0;
+    }
+
+    private static void ConfigureHighDpi()
+    {
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        Application.EnableVisualStyles();
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+    }
+
+    private static int RunIsolated(params string[] arguments)
+    {
+        var processPath = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot resolve the current test host.");
+        var start = new ProcessStartInfo(processPath) { UseShellExecute = false, WorkingDirectory = Environment.CurrentDirectory };
+        if (Path.GetFileNameWithoutExtension(processPath).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+            start.ArgumentList.Add(Assembly.GetExecutingAssembly().Location);
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        using var child = Process.Start(start) ?? throw new InvalidOperationException("Cannot start an isolated test suite.");
+        child.WaitForExit();
+        return child.ExitCode;
+    }
+
+    private static void RunWorkers(string backend)
     {
         if (backend == "DX11")
         {
@@ -94,7 +133,6 @@ internal static partial class Program
             MarkdownWorkerTests.Run();
             MarkdownWorkerTests.RunImages();
             TileViewportTests.Run();
-            ScrollChromeTests.RunScrollStagingBudget();
             WindowInitializationTests.RunShadowWorker();
             WindowInitializationTests.RunShadowSupersede();
             WindowInitializationTests.RunShadowRaster();

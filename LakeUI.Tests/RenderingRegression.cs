@@ -13,13 +13,22 @@ internal static class RenderingRegression
 {
     internal static void Run()
     {
-        foreach (var (scale, fp16, output) in new[] { (1, false, false), (2, false, false), (4, false, false),
-            (1, true, false), (2, true, false), (1, true, true), (2, true, true) })
-            CheckPresentation(scale, fp16, output);
-        CheckBackgroundDependencies();
-        CheckPanelLifecycle();
-        CheckPonderCloseButtonHoverPartialUpdate();
-        WindowInitializationTests.Run();
+        var previousSsaa = GlobalOptions.GlobalSSAA;
+        GlobalOptions.GlobalSSAA = GlobalOptions.SuperSamplingScaleEnum.OFF;
+        try
+        {
+            foreach (var (scale, fp16, output) in new[] { (1, false, false), (2, false, false), (4, false, false),
+                (1, true, false), (2, true, false), (1, true, true), (2, true, true) })
+                CheckPresentation(scale, fp16, output);
+            CheckBackgroundDependencies();
+            CheckPanelLifecycle();
+            CheckPonderCloseButtonHoverPartialUpdate();
+            WindowInitializationTests.Run();
+        }
+        finally
+        {
+            GlobalOptions.GlobalSSAA = previousSsaa;
+        }
     }
 
     internal static void Require(bool condition, string message)

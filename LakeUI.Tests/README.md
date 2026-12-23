@@ -1,30 +1,26 @@
 # LakeUI.Tests
 
-需要 Windows、.NET 11 SDK 和可用的 D3D 后端。测试通过 WinForms 消息、原生状态及 GPU 回读验证行为，不截图、不判断实际显示节拍。每条命令启动独立进程。
+需要 Windows、.NET 11 SDK 和可用的 D3D 后端。测试通过 WinForms 消息、原生状态及 GPU 回读验证行为，不截图、不判断实际显示节拍。每个顶层命令在独立进程中运行；`--layout` 与 `--all` 会按需启动隔离子进程，避免 WinForms 进程级 DPI 模式互相污染。
 
 ```powershell
 dotnet build LakeUI.Tests -c Release
-dotnet run --project LakeUI.Tests -c Release --no-build
+dotnet run --project LakeUI.Tests -c Release --no-build -- --help
+dotnet run --project LakeUI.Tests -c Release --no-build -- --all DX12
 ```
 
-无参数执行基础回归：控件布局和输入、GPU 局部呈现与背景依赖、GPU 缓存预算与资源生命周期、跨 STA 刷新队列。其余按功能分组，完整参数见 `--help`：
+## 回归入口
 
-| 参数 | 覆盖 |
+| 参数 | 覆盖范围与关键指标 |
 | --- | --- |
-| `--list-drag DX11` 或 `--list-drag DX12` | 单选、多选下的左右拖拽区域、百分比与固定宽度、四种界面缩放、同组排序和选中状态保持 |
-| `--dialog-layout DX11` 或 `--dialog-layout DX12` | 对话框在高 DPI 和运行时倍率切换下的按钮位置、命中与返回值 |
-| `--dpi-layout DX11` 或 `--dpi-layout DX12` | PerMonitorV2 下对比原生布局、停靠、锚定、边距、尺寸约束、预设倍率、动态挂载及延迟创建页面的面板尺寸和 Padding |
-| `--ui-scale DX11` 或 `--ui-scale DX12` | 全控件逻辑尺寸往返、模拟 WM_DPICHANGED、隐藏页、动态挂载、锚定与标题栏、四种文字质量的 GPU 字节对照 |
-| `--designer-preview default\|DX11\|DX12\|runtime` | 设计器后端选择和首帧 |
-| `--first-display DX11\|DX12\|DX12-layer\|native\|fallback` | 首帧解除隐藏、后端切换与回退 |
-| `--tab-backdrop DX11\|DX12` | 标签页缓存、跨窗背景和脏区 |
-| `--frame-recovery DX11\|DX12` | 批次合并、句柄重建、GPU 帧恢复；DX12 同时验证可选缓存释放及重建、移动文本缓存和串行／并行 Atlas 像素一致性 |
-| `--scroll-chrome DX11\|DX12` | 窗口边框、折行与预取、滚动输入、局部重绘、呈现背压；DX12 含小数滚动装饰和选区 |
-| `--textbox-prefix DX11\|DX12` | 单独验证文本框前缀布局、输入与绘制 |
-| `--render-workers DX11\|DX12` | 后台预算、撤销与过期结果、列表及控件准备、阴影；Markdown 在 DX11 组，图表在 DX12 组 |
-| `--scroll-fractional-selection` | 单独回读 DX12 多行选区：位移、总覆盖、共享像素行与一行脏区 |
+| 无参数 / `--core` | 控件生命周期、GPU 缓存预算、局部更新与跨窗背景传播、批次合并、刷新调度和分配量。关键指标：局部/整帧像素一致，稳定依赖清理 0 B 分配，Ponder 悬停局部更新量小于整窗 1/4 |
+| `--render DX11\|DX12` | 统一渲染质量门禁与 GPU 呈现。校验 `GlobalOptions` 及控件原默认值未漂移；ModernPanel 图片缩放与显式 cubic 参考最大差 0 且与线性采样可区分；文本框静止与平滑滚动帧在 Outline/ClearType/Grayscale/Aliased、x1/x2/x4 下逐字节一致；静态编辑器四种文字模式与 `DrawText` 逐字节一致。还覆盖标签页背景、帧恢复、窗口圆角和阴影、小数滚动光标与选区、呈现背压、Atlas 重建；DX12 含串/并行 Atlas 像素一致和稀疏拷贝候选 1/2/1/1 |
+| `--layout DX11\|DX12` | 逻辑尺寸、WM_DPICHANGED、锚定、停靠、延迟页面、高 DPI 对话框命中与返回值、列表拖拽区、文本框前缀/Markdown 控件。内部以独立进程分别验证常规 UI 缩放和 PerMonitorV2 DPI 布局 |
+| `--workers DX11\|DX12` | 后台预算、取消与过期结果、Markdown 与图片、瓦片、分层阴影、色域图、菜单与图表。关键指标：列表滚动 20 次同步截断调用由约 1080 降至约 278 且最终 GPU 像素一致，图表/瓦片/阴影回读一致 |
+| `--all DX11\|DX12` | 依次在独立进程中运行 core、render、layout、workers |
+| `--startup DX11\|DX12\|DX12-layer\|native\|fallback` | 首帧解除隐藏、后端切换与回退 |
+| `--designer default\|DX11\|DX12\|runtime` | 设计器后端选择和首帧 |
 
-边框用离屏窗口验证应用描边与 DWM 请求。`UseSystemBorder` 仍默认关闭，测试不验证 DWM 最终裁切。
+原先分散的单控件/单项入口已合并：`--list-drag`、`--dialog-layout`、`--dpi-layout`、`--ui-scale` 进入 `--layout`；`--textbox-prefix` 进入 `--layout`；`--tab-backdrop`、`--frame-recovery`、`--scroll-chrome`、`--scroll-fractional-selection` 进入 `--render`；`--render-workers` 进入 `--workers`。文本框移动字形缓存、滚动预取/暂存预算、富文本预取行等低质量优化已移除，对应的小测试项一并退役；文本框滚动质量由统一渲染门禁持续约束。
 
 ## 实际滚动诊断
 

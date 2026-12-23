@@ -4,12 +4,6 @@ Imports System.Numerics
 Partial Public Class ModernTextBox
     Implements ID3D12Renderable
 
-    Friend ReadOnly Property HasSmoothScrollMotion As Boolean
-        Get
-            Return _scrollAnimationRunning
-        End Get
-    End Property
-
     Public Overridable Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
         EnsureDpiCacheCurrent()
         Dim w As Integer = ClientRectangle.Width
@@ -149,7 +143,7 @@ Partial Public Class ModernTextBox
                         If vl.LogicalLine <> lastDrawnLogical Then
                             lastDrawnLogical = vl.LogicalLine
                             Dim numStr As String = (vl.LogicalLine + 1).ToString()
-                            Dim numW As Integer = CInt(Math.Ceiling(MeasureSegmentWidth(numStr, useNumFont, usePreparedLineNumber:=True)))
+                            Dim numW As Integer = CInt(Math.Ceiling(MeasureSegmentWidth(numStr, useNumFont)))
                             Dim numX As Integer
                             Select Case _lineNumAlign
                                 Case TextAlignMode.Left
@@ -160,7 +154,7 @@ Partial Public Class ModernTextBox
                                     numX = gutterLeft + _scaledLineNumPadL + contentW - numW
                             End Select
                             DrawTextSegment_DX12(context, numStr, useNumFont, _lineNumForeColor, numX, lineY, numW, _scaledLineHeight, False,
-                                                 measureAdvance:=False, lineNumber:=True)
+                                                 measureAdvance:=False)
                         End If
                     Next
                 End Using
@@ -338,17 +332,6 @@ Partial Public Class ModernTextBox
             Return
         End If
 
-        If _scrollAnimationRunning AndAlso Not hasLinks AndAlso context.SupportsRichTextRows Then
-            Dim row = GetRichRow(lineIndex, vlStartCol, vlLength, lineStr, runs)
-            If row IsNot Nothing Then
-                Using context.PushClip(New RectangleF(x, lineY, row.Width, _scaledLineHeight))
-                    context.DrawRichTextRow(row, x, lineY,
-                        Sub(upload) UploadRichScrollRow(row, lineIndex, vlStartCol, vlLength, lineStr, runs, False, upload))
-                End Using
-                Return
-            End If
-        End If
-
         Dim drawX = x
         For Each r In runs
             Dim rEnd = r.StartCol + r.Length
@@ -399,24 +382,14 @@ Partial Public Class ModernTextBox
 
     Private Function DrawTextSegment_DX12(context As D3D12_PaintContext, text As String, font As Font, foreColor As Color,
                                          x As Single, y As Single, width As Single, height As Single, underline As Boolean,
-                                         Optional measureAdvance As Boolean = True, Optional lineNumber As Boolean = False) As Single
+                                         Optional measureAdvance As Boolean = True) As Single
         If String.IsNullOrEmpty(text) OrElse foreColor.A = 0 OrElse font Is Nothing Then Return 0.0F
         Dim measuredWidth As Single = If(measureAdvance OrElse underline, MeasureSegmentWidth(text, font), 0.0F)
         Dim layoutWidth As Single = Math.Max(1.0F, width)
         Dim layoutHeight As Single = Math.Max(1.0F, height)
         Dim textBounds As New RectangleF(x, y, layoutWidth, layoutHeight)
-        If Not _scrollAnimationRunning Then
-            ' 静止文字沿用通用 DrawText 的字形栅格相位、ClearType 判定及 SSAA。
-            context.DrawText(text, font, foreColor, textBounds, DpiScale(), Vortice.DirectWrite.TextAlignment.Leading, Vortice.DirectWrite.ParagraphAlignment.Center)
-        Else
-            Dim prepared As Func(Of Action(Of Byte(), Rectangle), Boolean) = Nothing
-            If lineNumber Then
-                If preparedLineNumbers.Count > 0 Then prepared = Function(upload) TryUploadPreparedLineNumber(text, layoutWidth, upload)
-            ElseIf preparedScrollRows.Count > 0 Then
-                prepared = Function(upload) TryUploadPreparedScrollRow(text, font, New SizeF(layoutWidth, layoutHeight), upload)
-            End If
-            context.DrawMovingText(text, font, foreColor, textBounds, DpiScale(), _textFormats, prepared)
-        End If
+        ' 平滑滚动与静止文字共用 DrawText 管线，保持当前的文字质量、字形栅格相位和 SSAA。
+        context.DrawText(text, font, foreColor, textBounds, DpiScale(), Vortice.DirectWrite.TextAlignment.Leading, Vortice.DirectWrite.ParagraphAlignment.Center)
 
         If underline AndAlso measuredWidth > 0.0F Then
             Dim drawWidth = If(width >= Short.MaxValue, measuredWidth, Math.Min(measuredWidth, width))

@@ -293,10 +293,9 @@ Public NotInheritable Class D3D12_PaintContext
         If bounds.Width <= 0 OrElse bounds.Height <= 0 OrElse Not bounds.IntersectsWith(presenter.FrameClip) Then Return
         Dim width = image.Width
         Dim height = image.Height
-        Dim resize = width <> bounds.Width * presenter.SampleScale OrElse height <> bounds.Height * presenter.SampleScale
         Dim key As Object = If(immutable, CObj(ImageCacheKey(image)), Nothing)
         presenter.DrawLinearTile(width, height, Function() DecodeImage(image), bounds, Nothing, False, key,
-                                 Vortice.DXGI.Format.B8G8R8A8_UNorm, cubicSampling:=resize)
+                                 Vortice.DXGI.Format.B8G8R8A8_UNorm, cubicSampling:=True)
     End Sub
 
     Private Shared ReadOnly immutableImageKeys As New ConditionalWeakTable(Of Image, Object)()
@@ -305,15 +304,22 @@ Public NotInheritable Class D3D12_PaintContext
     Friend Sub DrawImmutableImage(image As Image, destination As RectangleF)
         Dim key = ImageCacheKey(image)
         presenter.DrawLinearTile(image.Width, image.Height, Function() DecodeImage(image), Map(destination), Nothing, False, key,
-                                 Vortice.DXGI.Format.B8G8R8A8_UNorm)
+                                 Vortice.DXGI.Format.B8G8R8A8_UNorm, cubicSampling:=True)
     End Sub
 
-    Friend Sub DrawMaskedImage(image As Image, destination As RectangleF, mask As RectangleF, radius As Single, corners As Integer)
+    Friend Sub DrawMaskedImage(image As Image, destination As RectangleF, mask As RectangleF, radius As Single, corners As Integer,
+                               Optional sourceRect As RectangleF? = Nothing, Optional cubicSampling As Boolean = True)
         If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
         If image Is Nothing OrElse destination.Width <= 0 OrElse destination.Height <= 0 Then Return
         Dim mappedDestination = Map(destination)
         If Not mappedDestination.IntersectsWith(presenter.FrameClip) Then Return
-        presenter.DrawPremultipliedImage(image.Width, image.Height, DecodeImage(image), mappedDestination, 1, Map(mask), radius, corners)
+        Dim uv As RectangleF? = Nothing
+        If sourceRect.HasValue Then
+            Dim crop = sourceRect.Value
+            uv = New RectangleF(crop.X / image.Width, crop.Y / image.Height, crop.Width / image.Width, crop.Height / image.Height)
+        End If
+        presenter.DrawPremultipliedImage(image.Width, image.Height, DecodeImage(image), mappedDestination, 1, Map(mask), radius, corners,
+                                         sourceUV:=uv, cubicSampling:=cubicSampling)
     End Sub
 
     Friend Shared Function ImageCacheKey(image As Image) As (Identity As Object, Revision As Integer)
@@ -379,13 +385,13 @@ Public NotInheritable Class D3D12_PaintContext
     ''' <summary>Draws tightly packed premultiplied RGBA16F scRGB pixels from the given normalized source rectangle.</summary>
     Public Sub DrawLinearImage(width As Integer, height As Integer, pixels As Byte(), dest As RectangleF,
                                Optional sourceUV As RectangleF = Nothing, Optional nearest As Boolean = False)
-        DrawLinearTile(width, height, Function() pixels, dest, sourceUV, nearest, Nothing)
+        DrawLinearTile(width, height, Function() pixels, dest, sourceUV, nearest, Nothing, cubicSampling:=Not nearest)
     End Sub
 
     Friend Function DrawLinearTile(width As Integer, height As Integer, getPixels As Func(Of Byte()), dest As RectangleF,
-                              uv As RectangleF, nearest As Boolean, key As Object) As Boolean
+                              uv As RectangleF, nearest As Boolean, key As Object, Optional cubicSampling As Boolean = True) As Boolean
         If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        Return presenter.DrawLinearTile(width, height, getPixels, Map(dest), uv, nearest, key)
+        Return presenter.DrawLinearTile(width, height, getPixels, Map(dest), uv, nearest, key, cubicSampling:=cubicSampling)
     End Function
 
     Friend Sub FillCoverageMask(bounds As Rectangle, color As Drawing.Color, key As Object, rasterize As Func(Of Integer, Byte()))
@@ -397,60 +403,6 @@ Public NotInheritable Class D3D12_PaintContext
         presenter.DrawGlyphBatch(key, ink,
                                  Sub() presenter.DrawGlyphCoverage(bounds.Width * scale, bounds.Height * scale, rasterize(scale), bounds, ink),
                                  bounds.Location)
-    End Sub
-
-    Friend Sub DrawMovingText(text As String, font As Font, color As Drawing.Color, bounds As RectangleF, dpiScale As Single,
-                              Optional formats As D3D_D2DInterop.TextFormatCache = Nothing,
-                              Optional usePrepared As Func(Of Action(Of Byte(), Rectangle), Boolean) = Nothing)
-        If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
-        Dim mapped = Map(bounds)
-        Dim requestedClip = Rectangle.Round(mapped)
-        Dim previous = presenter.FrameClip
-        Dim clip = Rectangle.Intersect(previous, requestedClip)
-        If clip.IsEmpty Then Return
-        Dim previousBackdrop = backdropClip
-        presenter.FrameClip = clip
-        backdropClip = Rectangle.Intersect(previousBackdrop, requestedClip)
-        Try
-            Dim key As Object = presenter.MovingTextCacheKey(text, font, dpiScale, bounds.Size, TextQualityKey())
-            Dim ink = ToColor(color)
-            Dim placement = mapped.Location
-            If Not presenter.TryDrawCachedGlyphBatch(key, ink, placement) Then
-                RecordMovingText(key, text, font, ink, placement, bounds.Size, dpiScale, formats, usePrepared)
-            End If
-        Finally
-            presenter.FrameClip = previous
-            backdropClip = previousBackdrop
-        End Try
-    End Sub
-
-    Private Sub RecordMovingText(key As Object, text As String, font As Font, ink As Color4, placement As PointF,
-                                 size As SizeF, dpiScale As Single, formats As D3D_D2DInterop.TextFormatCache,
-                                 usePrepared As Func(Of Action(Of Byte(), Rectangle), Boolean))
-        presenter.RecordGlyphBatch(key, placement,
-            Sub()
-                Dim upload As Action(Of Byte(), Rectangle) =
-                    Sub(pixels, area)
-                        Dim dest As New RectangleF(placement.X + area.X, placement.Y + area.Y, area.Width, area.Height)
-                        presenter.DrawGlyphCoverage(area.Width, area.Height, pixels, dest, ink)
-                    End Sub
-                If usePrepared Is Nothing OrElse Not usePrepared(upload) Then D3D_MovingText.Rasterize(text, font, size, dpiScale, False, upload, formats)
-            End Sub)
-    End Sub
-
-    Friend ReadOnly Property SupportsRichTextRows As Boolean
-        Get
-            Return Not presenter.FloatTarget
-        End Get
-    End Property
-
-    Friend Sub DrawRichTextRow(row As D3D_RichTextRow, x As Single, y As Single, withPixels As Action(Of Action(Of Byte())))
-        Dim size = row.Size
-        Dim bounds = Map(New RectangleF(x - 1, y - 1, size.Width, size.Height))
-        If Not bounds.IntersectsWith(presenter.FrameClip) Then Return
-        Dim key = (row.CacheKey, TextQualityKey(), D3D_HdrOutput.VectorColorRevision)
-        presenter.DrawGlyphBatch(key, Nothing,
-            Sub() withPixels(Sub(pixels) presenter.DrawPremultipliedImage(size.Width, size.Height, pixels, bounds, 1, textTile:=True)), bounds.Location)
     End Sub
 
     Public Sub DrawText(text As String, font As Font, color As Drawing.Color, bounds As RectangleF, dpiScale As Single,
@@ -516,7 +468,7 @@ Public NotInheritable Class D3D12_PaintContext
     End Sub
 
     Private Shared Function TextQualityKey() As (GlobalOptions.TextQualityMode, Vortice.DirectWrite.RenderingMode, Vortice.DirectWrite.GridFitMode)
-        Return D3D_MovingText.Quality()
+        Return D3D_TextSupport.Quality()
     End Function
 
     Private Sub RasterizeText(text As String, font As Font, color As Drawing.Color, bounds As RectangleF, dpiScale As Single,

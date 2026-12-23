@@ -92,13 +92,7 @@ UI 的 15ms 采样只用于检测卡顿，不能用其观察次数判断 120 FPS
 资源；几何变化仍将表面及背景坐标标脏，同一轮布局不再同步提交每个中间状态。显式
 RequestRender 的同步语义保持不变。
 
-```powershell
-dotnet LakeUI.Tests/bin/Release/net11.0-windows10.0.17763.0/LakeUI.Tests.dll --menu-animation-probe shadow
-dotnet LakeUI.Tests/bin/Release/net11.0-windows10.0.17763.0/LakeUI.Tests.dll --dropdown-animation-probe
-```
-
-两个探针均使用自动关闭及超时保护，不截图。分别验证父菜单焦点持续更新、子菜单裁剪
-完成、Classic/Overlay 裁剪完成、展开时真实内容失效仍生效，以及静态内容不逐帧重建。
+这些场景现合并进 `dotnet LakeUI.Tests/bin/Release/net11.0-windows10.0.17763.0/LakeUI.Tests.dll --render DX12` 与 `--workers DX12` 回归套件，使用自动关闭及超时保护，不截图。
 
 ## 核心整理约束（强制）
 
@@ -255,4 +249,10 @@ D2D 对象必须来自同一个 factory/device context 家族。典型错误是�
 
 ## 文字路线
 
-`D3D_TextRenderer` 是唯一文字绘制入口。每次绘制会话都会通过 `D3D_D2DInterop.ApplyGlobalQuality` 应用 `GlobalOptions.GlobalTextQuality`；Outline 会使用全局缓存的自定义 DirectWrite RenderingParams 强制走字形轮廓。后续文字策略仍必须在 `D3D_TextRenderer` 内扩展，迁移控件不能自建旧文字管线。
+`D3D_TextRenderer` 是唯一文字绘制入口。每次绘制会话都会通过 `D3D_D2DInterop.ApplyGlobalQuality` 应用 `GlobalOptions.GlobalTextQuality`；Outline 会使用全局缓存的自定义 DirectWrite RenderingParams 强制走字形轮廓。文本框的静止与平滑滚动都经过同一通用 `DrawText` 入口，不再使用独立的移动字形遮罩缓存。后续文字策略仍必须在 `D3D_TextRenderer` 内扩展，迁移控件不能自建旧文字管线。
+
+## 图片与抗锯齿质量
+
+- `GlobalOptions` 与控件级的超采样、文字质量、毛玻璃下采样和图表密集跳过选项保持原有默认值，不为质量优化改动默认配置。
+- DX11 的 `D3D_PaintContext.DrawImage` 默认使用 `HighQualityCubic`；DX12 的普通图片、遮罩图片、不可变图标、瓦片与模糊背景缩放使用三次卷积采样。`PixelPictureBox` 在放大检视像素时保留最近邻语义。
+- DX12 的 `D3D12_PaintContext.DrawMaskedImage` 接受可见源矩形，`ModernPanel` 在 Fill/Zoom 裁切时与 DX11 一样按可见目标区域换算源矩形，避免整图重复采样并保持两后端插值策略一致。

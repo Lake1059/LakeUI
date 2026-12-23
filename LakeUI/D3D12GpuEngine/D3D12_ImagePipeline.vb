@@ -53,9 +53,9 @@ Friend NotInheritable Class D3D12_ImagePipeline
                     Optional radius As Single = 0, Optional corners As Integer = 0, Optional tile As Single = 0, Optional scale As Integer = 1, Optional uploadFormat As Format = Format.B8G8R8A8_UNorm,
                     Optional sourceUV As Drawing.RectangleF = Nothing, Optional pointSample As Boolean = False, Optional glyphInk As Color4? = Nothing, Optional subpixel As Boolean = False,
                     Optional uploadArena As D3D12_UploadArena = Nothing, Optional descriptorArena As D3D12_DescriptorArena = Nothing,
-                    Optional imageStorage As Boolean = False)
+                    Optional imageStorage As Boolean = False, Optional cubicSampling As Boolean = False)
         Dim texture = UploadTexture(list, resources, If(retained?.Resources, resources), width, height, pixels, uploadFormat, uploadArena, imageStorage:=imageStorage)
-        DrawTexture(list, resources, rtv, texture, dest, surface, opacity, clip, retained, maskBounds, radius, corners, If(tile > 0, -1, 0), tile, tile, scale:=scale, uv:=sourceUV, pointSample:=pointSample, glyphInk:=glyphInk, subpixel:=subpixel, descriptorArena:=descriptorArena)
+        DrawTexture(list, resources, rtv, texture, dest, surface, opacity, clip, retained, maskBounds, radius, corners, If(tile > 0, -1, 0), tile, tile, scale:=scale, uv:=sourceUV, pointSample:=pointSample, glyphInk:=glyphInk, subpixel:=subpixel, descriptorArena:=descriptorArena, cubicSampling:=cubicSampling)
     End Sub
 
     Friend Function UploadTexture(list As ID3D12GraphicsCommandList, resources As List(Of IDisposable), owners As List(Of IDisposable),

@@ -60,9 +60,9 @@ Public NotInheritable Class D3D_PaintContext
 
     Friend Sub DrawBackdropBitmap(bitmap As ID2D1Bitmap1, destination As Vortice.RawRectF, source As Vortice.RawRectF)
         If BackdropColorTransfer IsNot Nothing Then
-            BackdropColorTransfer.Draw(bitmap, destination, source, InterpolationMode.Linear, UseLinearColors)
+            BackdropColorTransfer.Draw(bitmap, destination, source, InterpolationMode.HighQualityCubic, UseLinearColors)
         Else
-            DeviceContext.DrawBitmap(bitmap, destination, 1.0F, InterpolationMode.Linear, source, New Nullable(Of Matrix4x4)())
+            DeviceContext.DrawBitmap(bitmap, destination, 1.0F, InterpolationMode.HighQualityCubic, source, New Nullable(Of Matrix4x4)())
         End If
     End Sub
     Public ReadOnly Property LocalToWindowTransform As Matrix3x2
@@ -240,7 +240,7 @@ Public NotInheritable Class D3D_PaintContext
                          Optional source As RectangleF? = Nothing,
                          Optional opacity As Single = 1.0F,
                          Optional frameIndex As Integer = 0,
-                         Optional interpolation As InterpolationMode = InterpolationMode.Linear)
+                         Optional interpolation As InterpolationMode = InterpolationMode.HighQualityCubic)
         If image Is Nothing OrElse opacity <= 0.0F OrElse CanCullOutsideDirty(destination) Then Return
         Compositor.ImageCache.DrawImage(Me, image, destination, source, opacity, frameIndex, interpolation)
     End Sub

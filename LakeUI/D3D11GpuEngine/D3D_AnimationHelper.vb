@@ -300,10 +300,6 @@ Friend Class D3D_AnimationHelper
         Return CurrentScheduler().GetFrameDispatchTiming()
     End Function
 
-    Friend Shared Sub QueueAfterFrame(callback As Action(Of Integer))
-        CurrentScheduler().QueueAfterFrame(callback)
-    End Sub
-
     Friend Sub SetFrameLoopNotBefore(ticks As Long)
         If _frameLoopNotBefore = ticks Then Return
         _frameLoopNotBefore = ticks
@@ -462,8 +458,6 @@ Friend Class D3D_AnimationHelper
 
         Private ReadOnly _helpers As New List(Of D3D_AnimationHelper)()
         Private ReadOnly _活动快照 As New List(Of D3D_AnimationHelper)()
-        Private ReadOnly _afterFrame As New List(Of Action(Of Integer))()
-        Private _nextAfterFrameStart As Integer
         Private ReadOnly _timer As New PrecisionTimer()
         Private _idleStop As Global.System.Windows.Forms.Timer
         Private ReadOnly _invalidations As New Dictionary(Of Control, InvalidationBucket)()
@@ -487,10 +481,6 @@ Friend Class D3D_AnimationHelper
         Friend Function GetFrameDispatchTiming() As PrecisionTimer.FrameDispatchTiming
             Return _timer.CurrentFrameDispatch
         End Function
-
-        Friend Sub QueueAfterFrame(callback As Action(Of Integer))
-            If _samplingHelpers Then _afterFrame.Add(callback)
-        End Sub
 
         Friend ReadOnly Property IsSamplingFrame As Boolean
             Get
@@ -602,12 +592,10 @@ Friend Class D3D_AnimationHelper
                 If Not D3D_RenderUpdate.IsActive AndAlso Not D3D_V5Presentation.IsRendering Then
                     OuterToInnerRefreshScheduler.FlushPendingRequests(stageDx12AnimationFrame:=True)
                     D3D_V5Presentation.FlushPendingFrame(retryDx12Atlas:=RenderBackendStartup.Requested = RenderBackend.Direct3D12)
-                    RunAfterFrame()
                 End If
             Finally
                 _samplingHelpers = False
                 OuterToInnerRefreshScheduler.SchedulePendingRequests()
-                _afterFrame.Clear()
                 _活动快照.Clear()
                 _inTick = False
                 If _invalidations.Count > 0 Then FlushInvalidations()
@@ -617,21 +605,6 @@ Friend Class D3D_AnimationHelper
                     UpdateDeadline(Stopwatch.GetTimestamp(), afterTick:=True)
                 End If
             End Try
-        End Sub
-
-        Private Sub RunAfterFrame()
-            Dim count = _afterFrame.Count
-            If count = 0 Then Return
-            ' Rotate first access to speculative worker slots without changing render order.
-            Dim start = _nextAfterFrameStart Mod count
-            If count > 1 Then _nextAfterFrameStart = (start + 1) Mod count
-            For i As Integer = 0 To count - 1
-                Try
-                    _afterFrame((start + i) Mod count).Invoke(count)
-                Catch ex As Exception
-                    Trace.TraceWarning("Animation post-frame work skipped: {0}", ex.Message)
-                End Try
-            Next
         End Sub
 
         Private Sub UpdateDeadline(nowTicks As Long, afterTick As Boolean)
