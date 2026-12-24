@@ -1045,14 +1045,16 @@ Public Class AgentRoom
         End Set
     End Property
 
-    Friend _wheelStep As Integer = 40
-    <Category("滚动"), Description("鼠标滚轮单步像素"), DefaultValue(40)>
+    Private _wheelStep As Integer
+    Private _wheelRemainder As Double
+    <Category("滚动"), Description("鼠标滚轮单步逻辑像素。0 表示按系统滚动行数和当前字体行高滚动。"), DefaultValue(0)>
     Public Property WheelStep As Integer
         Get
             Return _wheelStep
         End Get
         Set(value As Integer)
-            _wheelStep = Math.Max(1, value)
+            _wheelStep = Math.Max(0, value)
+            _wheelRemainder = 0
         End Set
     End Property
 
@@ -2502,7 +2504,7 @@ Public Class AgentRoom
             }
             AddHandler renderer.EmbeddedMouseWheel,
                 Sub(sender, e)
-                    ScrollByPixels(-Math.Sign(e.Delta) * Dpi(_wheelStep), animate:=True)
+                    ScrollByWheel(e.Delta)
                 End Sub
             AddHandler renderer.LinkClicked,
                 Sub(sender, e)
@@ -4342,6 +4344,28 @@ Public Class AgentRoom
         Cursor = Cursors.Default
     End Sub
 
+    Private Function WheelPixels(delta As Integer, pageHeight As Integer) As Integer
+        Dim stepPixels As Integer
+        If _wheelStep > 0 Then
+            stepPixels = Dpi(_wheelStep)
+        Else
+            Dim lines = SystemInformation.MouseWheelScrollLines
+            If lines = 0 Then Return 0
+            stepPixels = If(lines < 0, pageHeight, GetLineHeight(Font) * lines)
+        End If
+
+        ' 高精度滚轮可能分多次发送一格，保留不足一像素的余量。
+        Dim distance = _wheelRemainder - CDbl(delta) * stepPixels / SystemInformation.MouseWheelScrollDelta
+        Dim pixels = CInt(Math.Round(distance))
+        _wheelRemainder = distance - pixels
+        Return pixels
+    End Function
+
+    Private Sub ScrollByWheel(delta As Integer)
+        Dim pixels = WheelPixels(delta, ContentViewportHeight())
+        If pixels <> 0 Then ScrollByPixels(pixels, animate:=True)
+    End Sub
+
     Protected Overrides Sub OnMouseWheel(e As MouseEventArgs)
         If D3D_FrameTimeline.Log.IsEnabled() AndAlso IsHandleCreated Then
             D3D_FrameTimeline.Log.ScrollInput(Handle.ToInt64(), e.Delta, Stopwatch.GetTimestamp())
@@ -4350,15 +4374,15 @@ Public Class AgentRoom
         Dim localPoint As Point
         Dim scrollableTool = HitTestScrollableTool(e.Location, localPoint)
         If scrollableTool IsNot Nothing Then
-            SetToolDetailScrollOffset(scrollableTool,
-                scrollableTool.DetailScrollOffset - Math.Sign(e.Delta) * Dpi(_wheelStep))
+            Dim pixels = WheelPixels(e.Delta, scrollableTool.DetailViewportRect.Height)
+            If pixels <> 0 Then SetToolDetailScrollOffset(scrollableTool, scrollableTool.DetailScrollOffset + pixels)
             Return
         End If
         If D3D_FrameTimeline.Log.IsEnabled() AndAlso IsHandleCreated Then
             EnsureLayout()
             D3D_FrameTimeline.Log.ScrollRangeSample(Handle.ToInt64(), GetMaxScrollOffset(), Stopwatch.GetTimestamp())
         End If
-        ScrollByPixels(-Math.Sign(e.Delta) * Dpi(_wheelStep), animate:=True)
+        ScrollByWheel(e.Delta)
     End Sub
 
     Protected Overrides Sub OnSizeChanged(e As EventArgs)
@@ -4403,7 +4427,7 @@ Public Class AgentRoom
         If e.Control AndAlso e.KeyCode = Keys.A Then
             SelectAllText() : e.Handled = True : Return
         End If
-        Dim wheelStep As Integer = Dpi(_wheelStep)
+        Dim wheelStep As Integer = Dpi(If(_wheelStep > 0, _wheelStep, 40))
         Select Case e.KeyCode
             Case Keys.Up
                 SetScrollOffset(_滚动偏移 - wheelStep)

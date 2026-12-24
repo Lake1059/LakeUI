@@ -2721,6 +2721,8 @@ Public Class ModernTextBox
         If runs Is Nothing OrElse runs.Count = 0 Then
             totalWidth = MeasureWidth(_lines(lineIndex).Substring(startCol, length))
         Else
+            ' 与 DX11/DX12 绘制一样累加浮点字宽，只在最终像素位置取整。
+            Dim advance As Single = 0
             Dim endCol = startCol + length
             Dim lineStr = _lines(lineIndex)
             For Each r In runs
@@ -2730,8 +2732,9 @@ Public Class ModernTextBox
                 If segStart >= segEnd Then Continue For
                 Dim useFont = If(r.RunFont, Font)
                 Dim segText = GetDisplayText(lineStr.Substring(segStart, segEnd - segStart))
-                totalWidth += CInt(Math.Ceiling(D3D_TextMeasureHelper.MeasureTextWidth_D2D(segText, useFont, DpiScale(), GetTextFormatCacheForMeasure())))
+                advance += MeasureSegmentWidth(segText, useFont)
             Next
+            totalWidth = CInt(Math.Ceiling(advance))
         End If
         If _lineWidthCache.Count >= MaxLineWidthCacheEntries Then _lineWidthCache.Clear()
         _lineWidthCache(key) = totalWidth
@@ -2780,7 +2783,7 @@ Public Class ModernTextBox
             Return vlStartCol + FindColFromX(_lines(lineIndex).Substring(vlStartCol, vlLength), x)
         End If
         Dim vlEnd = vlStartCol + vlLength
-        Dim accWidth = 0
+        Dim accWidth As Single = 0
         Dim lineStr = _lines(lineIndex)
         For Each r In runs
             Dim rEnd = r.StartCol + r.Length
@@ -2789,7 +2792,7 @@ Public Class ModernTextBox
             If segStart >= segEnd Then Continue For
             Dim useFont = If(r.RunFont, Font)
             Dim segText = GetDisplayText(lineStr.Substring(segStart, segEnd - segStart))
-            Dim segWidth = MeasureLineWidth(lineIndex, segStart, segEnd - segStart)
+            Dim segWidth = MeasureSegmentWidth(segText, useFont)
             If accWidth + segWidth > x Then
                 Dim localCol = D3D_TextMeasureHelper.FindColFromX_D2D(segText, x - accWidth, useFont, DpiScale(), GetTextFormatCacheForMeasure())
                 Return segStart + localCol
