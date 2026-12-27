@@ -36,13 +36,11 @@ Partial Public Class EasyStatesPanel
         If _cardsViewportRect.Width <= 0 OrElse _cardsViewportRect.Height <= 0 Then Return
         Using context.PushClip(_cardsViewportRect)
             Dim s As Single = DpiScale()
-            For Each l In _layoutCache
-                Dim drawRect As New RectangleF(
-                    _cardsViewportRect.X + l.Bounds.X,
-                    _cardsViewportRect.Y + l.Bounds.Y - _scrollOffset,
-                    l.Bounds.Width,
-                    l.Bounds.Height)
-                If drawRect.Bottom < _cardsViewportRect.Top OrElse drawRect.Top > _cardsViewportRect.Bottom Then Continue For
+            For i = FirstVisibleCard() To _layoutCache.Count - 1
+                Dim bounds = _layoutCache(i)
+                If bounds.Top >= _scrollOffset + _cardsViewportRect.Height Then Exit For
+                Dim drawRect = bounds
+                drawRect.Offset(_cardsViewportRect.X, _cardsViewportRect.Y - _scrollOffset)
 
                 If _cardBorderSize > 0 Then
                     Dim half As Single = _cardBorderSize * s / 2.0F
@@ -65,17 +63,15 @@ Partial Public Class EasyStatesPanel
             Dim lineGap As Single = _mainSubTextSpacing * s
             Dim subFont = GetSubTextFont()
 
-            For Each l In _layoutCache
-                If l.Index < 0 OrElse l.Index >= _items.Count Then Continue For
-                Dim it = _items(l.Index)
+            For i = FirstVisibleCard() To _layoutCache.Count - 1
+                Dim bounds = _layoutCache(i)
+                If bounds.Top >= _scrollOffset + _cardsViewportRect.Height Then Exit For
+                If i >= _items.Count Then Exit For
+                Dim it = _items(i)
                 If it Is Nothing Then Continue For
 
-                Dim drawRect As New RectangleF(
-                    _cardsViewportRect.X + l.Bounds.X,
-                    _cardsViewportRect.Y + l.Bounds.Y - _scrollOffset,
-                    l.Bounds.Width,
-                    l.Bounds.Height)
-                If drawRect.Bottom < _cardsViewportRect.Top OrElse drawRect.Top > _cardsViewportRect.Bottom Then Continue For
+                Dim drawRect = bounds
+                drawRect.Offset(_cardsViewportRect.X, _cardsViewportRect.Y - _scrollOffset)
 
                 Dim textRect As New RectangleF(drawRect.X + padX,
                                                drawRect.Y + padY,
@@ -87,16 +83,17 @@ Partial Public Class EasyStatesPanel
                 Dim subText As String = If(it.SubText, "")
                 If String.IsNullOrEmpty(mainText) AndAlso String.IsNullOrEmpty(subText) Then Continue For
 
-                Dim mainH As Single = GetCachedTextHeight(mainText, Font, "main")
-                Dim subH As Single = GetCachedTextHeight(subText, subFont, "sub")
-                Dim totalH As Single = mainH + If(subH > 0, lineGap + subH, 0.0F)
+                Dim mainH As Single = If(mainText.Length > 0, _mainLineHeight, 0.0F)
+                Dim subH As Single = If(subText.Length > 0, _subLineHeight, 0.0F)
+                Dim gap = If(mainH > 0 AndAlso subH > 0, lineGap, 0.0F)
+                Dim totalH As Single = mainH + gap + subH
                 Dim startY As Single = textRect.Y + Math.Max(0.0F, (textRect.Height - totalH) / 2.0F)
 
                 If Not String.IsNullOrEmpty(mainText) Then
-                    context.DrawText(mainText, Font, If(it.ForeColor.IsEmpty, MyBase.ForeColor, it.ForeColor), New RectangleF(textRect.X, startY, textRect.Width, Math.Max(1.0F, mainH)), DpiScale(), TextAlignment.Leading, ParagraphAlignment.Near)
+                    context.DrawText(mainText, Font, If(it.ForeColor.IsEmpty, MyBase.ForeColor, it.ForeColor), New RectangleF(textRect.X, startY, textRect.Width, Math.Max(1.0F, mainH)), s, TextAlignment.Leading, ParagraphAlignment.Near)
                 End If
                 If Not String.IsNullOrEmpty(subText) Then
-                    context.DrawText(subText, subFont, _subTextForeColor, New RectangleF(textRect.X, startY + mainH + lineGap, textRect.Width, Math.Max(1.0F, subH)), DpiScale(), TextAlignment.Leading, ParagraphAlignment.Near)
+                    context.DrawText(subText, subFont, _subTextForeColor, New RectangleF(textRect.X, startY + mainH + gap, textRect.Width, Math.Max(1.0F, subH)), s, TextAlignment.Leading, ParagraphAlignment.Near)
                 End If
             Next
         End Using

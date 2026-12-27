@@ -15,6 +15,7 @@ Partial Public Class EasyStatesPanel
 
     <TypeConverter(GetType(ExpandableObjectConverter))>
     Public Class StateItem
+        Friend MeasuredWidth As Single = -1
         Private _owner As EasyStatesPanel
         Private _text As String = ""
         Private _subText As String = ""
@@ -34,6 +35,7 @@ Partial Public Class EasyStatesPanel
                 Return _owner
             End Get
             Set(value As EasyStatesPanel)
+                MeasuredWidth = -1
                 _owner = value
             End Set
         End Property
@@ -47,7 +49,8 @@ Partial Public Class EasyStatesPanel
                 Dim v As String = If(value, "")
                 If _text = v Then Return
                 _text = v
-                _owner?.NotifyItemContentChanged()
+                MeasuredWidth = -1
+                _owner?.Items.NotifyChanged()
             End Set
         End Property
 
@@ -60,7 +63,8 @@ Partial Public Class EasyStatesPanel
                 Dim v As String = If(value, "")
                 If _subText = v Then Return
                 _subText = v
-                _owner?.NotifyItemContentChanged()
+                MeasuredWidth = -1
+                _owner?.Items.NotifyChanged()
             End Set
         End Property
 
@@ -72,7 +76,7 @@ Partial Public Class EasyStatesPanel
             Set(value As Color)
                 If _foreColor = value Then Return
                 _foreColor = value
-                _owner?.NotifyItemContentChanged()
+                _owner?.请求GPU渲染()
             End Set
         End Property
 
@@ -123,7 +127,7 @@ Partial Public Class EasyStatesPanel
             End Try
         End Sub
 
-        Private Sub NotifyChanged()
+        Friend Sub NotifyChanged()
             If _suspendCount > 0 Then
                 _dirty = True
                 Return
@@ -169,26 +173,18 @@ Partial Public Class EasyStatesPanel
 
     Private ReadOnly _items As New StateItemCollection(Me)
     Private ReadOnly _scrollBar As New D3D_ScrollBarRenderer()
-    Private ReadOnly _layoutCache As New List(Of CardLayout)
-    Private ReadOnly _scrollAnimationHelper As New D3D_AnimationHelper(Me) With {.Duration = 220, .FPS = 60}
-
-    Private Structure CardLayout
-        Public Index As Integer
-        Public Bounds As RectangleF
-    End Structure
+    Private ReadOnly _layoutCache As New List(Of RectangleF)
+    Private ReadOnly _scrollAnimationHelper As New D3D_SmoothScrollAnimator(Me) With {.Duration = 220, .FPS = 60}
 
     Private _layoutDirty As Boolean = True
     Private _contentHeight As Integer = 0
     Private _scrollOffset As Single = 0.0F
-    Private _scrollTargetOffset As Single = 0.0F
-    Private _scrollAnimationRunning As Boolean = False
-    Private _scrollAnimationLastTicks As Long = 0
-    Private _scrollAnimationFrameNeedsInvalidate As Boolean = False
-    Private _scrollAnimationLastPaintOffset As Single = Single.NaN
+    Private _wheelRemainder As Single
     Private _showVScroll As Boolean = False
     Private _cardsViewportRect As RectangleF = RectangleF.Empty
 
-    Private Const ScrollStopThreshold As Single = 0.45F
+    Private _mainLineHeight As Single
+    Private _subLineHeight As Single
 
 #End Region
 
@@ -196,7 +192,6 @@ Partial Public Class EasyStatesPanel
 
     Public Sub New()
         InitializeComponent()
-        _scrollAnimationHelper.DirtyProvider = AddressOf 滚动动画脏区
         SetStyle(ControlStyles.AllPaintingInWmPaint Or
                  ControlStyles.OptimizedDoubleBuffer Or
                  ControlStyles.UserPaint Or
@@ -236,7 +231,6 @@ Partial Public Class EasyStatesPanel
     End Sub
 
     Friend Sub NotifyItemContentChanged()
-        _textHeightCache.Clear()
         _layoutDirty = True
         ClampScrollOffsets()
         请求GPU渲染()
@@ -253,16 +247,11 @@ Partial Public Class EasyStatesPanel
     End Function
 
     Private _subTextFontCache As Font
-    Private _subTextFontCacheKey As String
-    Private ReadOnly _textHeightCache As New Dictionary(Of String, Integer)(StringComparer.Ordinal)
 
     Private Function GetSubTextFont() As Font
-        Dim size As Single = Math.Max(1.0F, CSng(_subTextSize))
-        Dim key As String = Me.Font.FontFamily.Name & "|" & size.ToString(Globalization.CultureInfo.InvariantCulture)
-        If _subTextFontCache IsNot Nothing AndAlso _subTextFontCacheKey = key Then Return _subTextFontCache
-        ReleaseSubTextFont()
-        _subTextFontCache = New Font(Me.Font.FontFamily, size, System.Drawing.FontStyle.Regular, GraphicsUnit.Point)
-        _subTextFontCacheKey = key
+        If _subTextFontCache Is Nothing Then
+            _subTextFontCache = New Font(Font.FontFamily, Math.Max(1, _subTextSize), System.Drawing.FontStyle.Regular, GraphicsUnit.Point)
+        End If
         Return _subTextFontCache
     End Function
 
@@ -271,20 +260,12 @@ Partial Public Class EasyStatesPanel
             Try : _subTextFontCache.Dispose() : Catch : End Try
             _subTextFontCache = Nothing
         End If
-        _subTextFontCacheKey = Nothing
-        _textHeightCache.Clear()
-    End Sub
-
-    Private Function GetCachedTextHeight(text As String, font As Font, prefix As String) As Single
-        If String.IsNullOrEmpty(text) OrElse font Is Nothing Then Return 0.0F
-        Dim key = prefix & "|" & font.FontFamily.Name & "|" & font.SizeInPoints.ToString(Globalization.CultureInfo.InvariantCulture) & "|" & text
-        Dim height As Integer
-        If Not _textHeightCache.TryGetValue(key, height) Then
-            height = Math.Max(1, D3D_TextInterop.MeasureLineHeight(font, DpiScale()))
-            _textHeightCache(key) = height
+        If Not Disposing AndAlso _items IsNot Nothing Then
+            For Each item In _items
+                item.MeasuredWidth = -1
+            Next
         End If
-        Return height
-    End Function
+    End Sub
 
 #End Region
 
@@ -521,7 +502,7 @@ Partial Public Class EasyStatesPanel
     End Property
 
     Private _cardPreferredWidth As Integer = 176
-    <Category("布局"), Description("状态卡首选宽度。实际宽度会根据可用区域和列数自动填充调整。"), DefaultValue(176), Browsable(True)>
+    <Category("布局"), Description("非空文本无法测量时的备用宽度。正常布局按文本和最小宽度逐行等分。"), DefaultValue(176), Browsable(True)>
     Public Property CardPreferredWidth As Integer
         Get
             Return _cardPreferredWidth
@@ -588,7 +569,7 @@ Partial Public Class EasyStatesPanel
         Set(value As Boolean)
             If _smoothScroll = value Then Return
             _smoothScroll = value
-            If Not _smoothScroll Then SetScrollOffset(_scrollTargetOffset, False)
+            If Not value AndAlso _scrollAnimationHelper.IsRunning Then SetScrollOffset(_scrollAnimationHelper.TargetValue)
         End Set
     End Property
 
@@ -599,6 +580,7 @@ Partial Public Class EasyStatesPanel
         End Get
         Set(value As Integer)
             _scrollAnimationHelper.Duration = Math.Max(0, value)
+            If value <= 0 AndAlso _scrollAnimationHelper.IsRunning Then SetScrollOffset(_scrollAnimationHelper.TargetValue)
         End Set
     End Property
 
@@ -663,6 +645,7 @@ Partial Public Class EasyStatesPanel
 
     Private Sub RebuildLayout()
         _layoutCache.Clear()
+        _wheelRemainder = 0
         _showVScroll = False
         _cardsViewportRect = RectangleF.Empty
         _contentHeight = 0
@@ -670,7 +653,6 @@ Partial Public Class EasyStatesPanel
         If DeviceLayout.Width <= 0 OrElse DeviceLayout.Height <= 0 Then
             StopScrollAnimation()
             _scrollOffset = 0.0F
-            _scrollTargetOffset = 0.0F
             _layoutDirty = False
             Return
         End If
@@ -691,26 +673,22 @@ Partial Public Class EasyStatesPanel
         If _cardsViewportRect.Width <= 0 OrElse _cardsViewportRect.Height <= 0 Then
             StopScrollAnimation()
             _scrollOffset = 0.0F
-            _scrollTargetOffset = 0.0F
             _layoutDirty = False
             Return
         End If
 
-        Dim tempLayout As New List(Of CardLayout)
-        Dim contentH As Integer = BuildCardLayout(_cardsViewportRect.Width, tempLayout)
-        Dim needScroll As Boolean = contentH > _cardsViewportRect.Height
-
-        If needScroll Then
+        _mainLineHeight = Math.Max(1, D3D_TextInterop.MeasureLineHeight(Font, s))
+        _subLineHeight = Math.Max(1, D3D_TextInterop.MeasureLineHeight(GetSubTextFont(), s))
+        Dim textHeight = _mainLineHeight + _subLineHeight + _mainSubTextSpacing * s
+        Dim cardHeight = Math.Max(_cardMinHeight * s, textHeight + _cardVerticalPadding * s * 2 + TextRenderGuard(s))
+        _contentHeight = BuildCardLayout(inner.Width, cardHeight, s, True)
+        If _contentHeight > inner.Height Then
             Dim reserve As Single = CInt(Math.Round(_scrollBarWidth * s)) + D3D_ScrollBarRenderer.Margin * 2 + _cardSpacing * s
-            _cardsViewportRect.Width = Math.Max(0.0F, _cardsViewportRect.Width - reserve)
-            tempLayout.Clear()
-            contentH = BuildCardLayout(_cardsViewportRect.Width, tempLayout)
-            needScroll = contentH > _cardsViewportRect.Height
+            _cardsViewportRect.Width = Math.Max(0.0F, inner.Width - reserve)
+            _layoutCache.Clear()
+            _contentHeight = BuildCardLayout(_cardsViewportRect.Width, cardHeight, s, False)
         End If
-
-        _layoutCache.AddRange(tempLayout)
-        _contentHeight = contentH
-        _showVScroll = needScroll
+        _showVScroll = _contentHeight > inner.Height
         ClampScrollOffsets()
 
         If _showVScroll Then
@@ -718,7 +696,6 @@ Partial Public Class EasyStatesPanel
         Else
             StopScrollAnimation()
             _scrollOffset = 0.0F
-            _scrollTargetOffset = 0.0F
             _scrollBar.TrackRect = Rectangle.Empty
             _scrollBar.ThumbRect = Rectangle.Empty
         End If
@@ -726,49 +703,54 @@ Partial Public Class EasyStatesPanel
         _layoutDirty = False
     End Sub
 
-    Private Function BuildCardLayout(layoutWidth As Single, target As List(Of CardLayout)) As Integer
-        If target Is Nothing Then Throw New ArgumentNullException(NameOf(target))
+    Private Function BuildCardLayout(layoutWidth As Single, cardHeight As Single, s As Single, probeOverflow As Boolean) As Integer
         If layoutWidth <= 0 OrElse _items.Count = 0 Then Return 0
-
-        Dim s As Single = DpiScale()
-        Dim spacing As Single = _cardSpacing * s
-        Dim minW As Single = Math.Max(1.0F, _cardMinWidth * s)
-        Dim preferredW As Single = Math.Max(minW, _cardPreferredWidth * s)
-        Dim cardH As Single = CalculateCardHeight(s)
-        Dim columns As Integer = Math.Max(1, CInt(Math.Floor((layoutWidth + spacing) / (preferredW + spacing))))
-
-        Do While columns > 1
-            Dim testW As Single = (layoutWidth - spacing * (columns - 1)) / columns
-            If testW >= minW Then Exit Do
-            columns -= 1
-        Loop
-
-        Dim cardW As Single = Math.Max(1.0F, (layoutWidth - spacing * (columns - 1)) / columns)
-        If columns = 1 Then cardW = Math.Min(layoutWidth, Math.Max(minW, cardW))
-
-        For i As Integer = 0 To _items.Count - 1
-            Dim col As Integer = i Mod columns
-            Dim row As Integer = i \ columns
-            Dim x As Single = col * (cardW + spacing)
-            Dim y As Single = row * (cardH + spacing)
-            target.Add(New CardLayout With {
-                .Index = i,
-                .Bounds = New RectangleF(x, y, cardW, cardH)
-            })
-        Next
-
-        Dim rows As Integer = CInt(Math.Ceiling(_items.Count / CDbl(columns)))
-        Return CInt(Math.Ceiling(rows * cardH + Math.Max(0, rows - 1) * spacing))
+        Dim spacing = _cardSpacing * s
+        Dim paddingX = _cardHorizontalPadding * s * 2
+        Dim minWidth = _cardMinWidth * s
+        Dim subFont = GetSubTextFont()
+        Dim first = 0
+        Dim row = 0
+        While first < _items.Count
+            Dim y = row * (cardHeight + spacing)
+            ' 首次布局只需确认溢出，预留滚动条后再排完整内容。
+            If probeOverflow AndAlso y + cardHeight > _cardsViewportRect.Height Then Return CInt(Math.Ceiling(y + cardHeight))
+            Dim widest = minWidth
+            Dim count = 0
+            While first + count < _items.Count
+                Dim item = _items(first + count)
+                If item.MeasuredWidth < 0 Then
+                    item.MeasuredWidth = Math.Max(D3D_TextInterop.MeasureSize(item.Text, Font, s).Width,
+                                                  D3D_TextInterop.MeasureSize(item.SubText, subFont, s).Width)
+                End If
+                Dim required = item.MeasuredWidth + paddingX
+                If item.MeasuredWidth = 0 AndAlso (item.Text.Length > 0 OrElse item.SubText.Length > 0) Then required = _cardPreferredWidth * s
+                ' 新项可能撑宽整行；单项超宽时仍独占一行，交由视口裁剪。
+                widest = Math.Max(widest, required)
+                If count > 0 AndAlso widest * (count + 1) + spacing * count > layoutWidth Then Exit While
+                count += 1
+            End While
+            Dim width = (layoutWidth - spacing * (count - 1)) / count
+            For column = 0 To count - 1
+                _layoutCache.Add(New RectangleF(column * (width + spacing), y, width, cardHeight))
+            Next
+            first += count
+            row += 1
+        End While
+        Return CInt(Math.Ceiling(_layoutCache(_layoutCache.Count - 1).Bottom))
     End Function
 
-    Private Function CalculateCardHeight(s As Single) As Single
-        Dim flags As TextFormatFlags = TextFormatFlags.Left Or TextFormatFlags.Top Or TextFormatFlags.NoPadding Or TextFormatFlags.SingleLine
-        Dim mainH As Single = Math.Max(1, D3D_TextInterop.MeasureText("Ag", Font, New Size(Integer.MaxValue, Integer.MaxValue), flags, DpiScale()).Height)
-        Dim subH As Single
-        Dim subFont = GetSubTextFont()
-        subH = Math.Max(1, D3D_TextInterop.MeasureText("Ag", subFont, New Size(Integer.MaxValue, Integer.MaxValue), flags, DpiScale()).Height)
-        Dim totalTextH As Single = mainH + subH + _mainSubTextSpacing * s
-        Return Math.Max(_cardMinHeight * s, totalTextH + _cardVerticalPadding * s * 2.0F + TextRenderGuard(s))
+    Private Function FirstVisibleCard() As Integer
+        Dim low = 0, high = _layoutCache.Count
+        While low < high
+            Dim mid = low + ((high - low) \ 2)
+            If _layoutCache(mid).Bottom <= _scrollOffset Then
+                low = mid + 1
+            Else
+                high = mid
+            End If
+        End While
+        Return low
     End Function
 
     Private Sub ComputeScrollBarLayout(borderPx As Integer, radiusPx As Integer, inset As Single)
@@ -802,7 +784,7 @@ Partial Public Class EasyStatesPanel
     Private Sub ClampScrollOffsets()
         Dim maxOff As Single = MaxScrollOffset()
         _scrollOffset = Math.Max(0.0F, Math.Min(maxOff, _scrollOffset))
-        _scrollTargetOffset = Math.Max(0.0F, Math.Min(maxOff, _scrollTargetOffset))
+        If _scrollAnimationHelper.IsRunning AndAlso _scrollAnimationHelper.TargetValue > maxOff Then StopScrollAnimation()
     End Sub
 
 #End Region
@@ -854,13 +836,11 @@ Partial Public Class EasyStatesPanel
         If _cardsViewportRect.Width <= 0 OrElse _cardsViewportRect.Height <= 0 Then Return
         Using context.PushClip(_cardsViewportRect)
             Dim s As Single = DpiScale()
-            For Each l In _layoutCache
-                Dim drawRect As New RectangleF(
-                    _cardsViewportRect.X + l.Bounds.X,
-                    _cardsViewportRect.Y + l.Bounds.Y - _scrollOffset,
-                    l.Bounds.Width,
-                    l.Bounds.Height)
-                If drawRect.Bottom < _cardsViewportRect.Top OrElse drawRect.Top > _cardsViewportRect.Bottom Then Continue For
+            For i = FirstVisibleCard() To _layoutCache.Count - 1
+                Dim bounds = _layoutCache(i)
+                If bounds.Top >= _scrollOffset + _cardsViewportRect.Height Then Exit For
+                Dim drawRect = bounds
+                drawRect.Offset(_cardsViewportRect.X, _cardsViewportRect.Y - _scrollOffset)
 
                 If _cardBorderSize > 0 Then
                     Dim half As Single = _cardBorderSize * s / 2.0F
@@ -883,17 +863,15 @@ Partial Public Class EasyStatesPanel
             Dim lineGap As Single = _mainSubTextSpacing * s
             Dim subFont = GetSubTextFont()
 
-            For Each l In _layoutCache
-                If l.Index < 0 OrElse l.Index >= _items.Count Then Continue For
-                Dim it = _items(l.Index)
+            For i = FirstVisibleCard() To _layoutCache.Count - 1
+                Dim bounds = _layoutCache(i)
+                If bounds.Top >= _scrollOffset + _cardsViewportRect.Height Then Exit For
+                If i >= _items.Count Then Exit For
+                Dim it = _items(i)
                 If it Is Nothing Then Continue For
 
-                Dim drawRect As New RectangleF(
-                    _cardsViewportRect.X + l.Bounds.X,
-                    _cardsViewportRect.Y + l.Bounds.Y - _scrollOffset,
-                    l.Bounds.Width,
-                    l.Bounds.Height)
-                If drawRect.Bottom < _cardsViewportRect.Top OrElse drawRect.Top > _cardsViewportRect.Bottom Then Continue For
+                Dim drawRect = bounds
+                drawRect.Offset(_cardsViewportRect.X, _cardsViewportRect.Y - _scrollOffset)
 
                 Dim textRect As New RectangleF(drawRect.X + padX,
                                                drawRect.Y + padY,
@@ -905,16 +883,17 @@ Partial Public Class EasyStatesPanel
                 Dim subText As String = If(it.SubText, "")
                 If String.IsNullOrEmpty(mainText) AndAlso String.IsNullOrEmpty(subText) Then Continue For
 
-                Dim mainH As Single = GetCachedTextHeight(mainText, Font, "main")
-                Dim subH As Single = GetCachedTextHeight(subText, subFont, "sub")
-                Dim totalH As Single = mainH + If(subH > 0, lineGap + subH, 0.0F)
+                Dim mainH As Single = If(mainText.Length > 0, _mainLineHeight, 0.0F)
+                Dim subH As Single = If(subText.Length > 0, _subLineHeight, 0.0F)
+                Dim gap = If(mainH > 0 AndAlso subH > 0, lineGap, 0.0F)
+                Dim totalH As Single = mainH + gap + subH
                 Dim startY As Single = textRect.Y + Math.Max(0.0F, (textRect.Height - totalH) / 2.0F)
 
                 If Not String.IsNullOrEmpty(mainText) Then
                     context.DrawText(mainText, Font, If(it.ForeColor.IsEmpty, MyBase.ForeColor, it.ForeColor), New RectangleF(textRect.X, startY, textRect.Width, Math.Max(1.0F, mainH)), TextAlignment.Leading, ParagraphAlignment.Near)
                 End If
                 If Not String.IsNullOrEmpty(subText) Then
-                    context.DrawText(subText, subFont, _subTextForeColor, New RectangleF(textRect.X, startY + mainH + lineGap, textRect.Width, Math.Max(1.0F, subH)), TextAlignment.Leading, ParagraphAlignment.Near)
+                    context.DrawText(subText, subFont, _subTextForeColor, New RectangleF(textRect.X, startY + mainH + gap, textRect.Width, Math.Max(1.0F, subH)), TextAlignment.Leading, ParagraphAlignment.Near)
                 End If
             Next
         End Using
@@ -966,92 +945,29 @@ Partial Public Class EasyStatesPanel
 
 #Region "滚动"
 
-    Private Function ScrollSmoothCoefficient() As Single
-        If _scrollAnimationHelper.Duration <= 0 Then Return Single.MaxValue
-        Return Math.Max(1.0F, 4200.0F / _scrollAnimationHelper.Duration)
-    End Function
-
     Private Sub SetScrollOffset(value As Single, Optional animate As Boolean = False)
         EnsureLayout()
-        Dim target As Single = ClampScrollOffsetValue(value)
-        Dim useAnimation As Boolean = animate AndAlso
-                                      _smoothScroll AndAlso
-                                      IsHandleCreated AndAlso
-                                      _scrollAnimationHelper.Duration > 0 AndAlso
-                                      Math.Abs(target - _scrollOffset) >= ScrollStopThreshold
-        If useAnimation Then
-            _scrollTargetOffset = target
-            If Not _scrollAnimationRunning Then
-                _scrollAnimationRunning = True
-                _scrollAnimationLastTicks = Stopwatch.GetTimestamp()
-                _scrollAnimationFrameNeedsInvalidate = True
-                _scrollAnimationLastPaintOffset = Single.NaN
-                _scrollAnimationHelper.StartFrameLoop(AddressOf ScrollAnimationTick)
-            End If
+        Dim target = CInt(Math.Round(ClampScrollOffsetValue(value)))
+        If animate AndAlso _smoothScroll AndAlso IsHandleCreated AndAlso _scrollAnimationHelper.Duration > 0 Then
+            If _scrollAnimationHelper.IsRunning AndAlso target = _scrollAnimationHelper.TargetValue Then Return
+            _scrollAnimationHelper.Start(CInt(_scrollOffset), target, AddressOf ApplyScrollOffset)
         Else
             StopScrollAnimation()
-            _scrollOffset = target
-            _scrollTargetOffset = target
+            ApplyScrollOffset(target)
         End If
-        UpdateScrollBarForCurrentOffset()
-        If Not useAnimation Then RequestScrollRender()
     End Sub
 
     Private Sub StopScrollAnimation()
-        If Not _scrollAnimationRunning Then Return
-        _scrollAnimationRunning = False
-        _scrollAnimationLastTicks = 0
-        _scrollAnimationHelper.StopFrameLoop()
+        If _scrollAnimationHelper.IsRunning Then _scrollAnimationHelper.StopAnimation()
     End Sub
 
-    Private Sub ScrollAnimationTick(sender As Object, e As EventArgs)
-        Dim nowTicks As Long = Stopwatch.GetTimestamp()
-        Dim dt As Single
-        If _scrollAnimationLastTicks = 0 Then
-            dt = 1.0F / Math.Max(1, If(_scrollAnimationHelper.FPS > 0, _scrollAnimationHelper.FPS, 60))
-        Else
-            dt = CSng((nowTicks - _scrollAnimationLastTicks) / Stopwatch.Frequency)
-        End If
-        If dt < 0.001F Then dt = 0.001F
-        If dt > 0.05F Then dt = 0.05F
-        _scrollAnimationLastTicks = nowTicks
-
-        _scrollTargetOffset = ClampScrollOffsetValue(_scrollTargetOffset)
-        Dim diff As Single = _scrollTargetOffset - _scrollOffset
-        Dim alpha As Single = 1.0F - CSng(Math.Exp(-ScrollSmoothCoefficient() * dt))
-        _scrollOffset += diff * alpha
-        Dim stopAfterThisTick As Boolean = Math.Abs(diff) < ScrollStopThreshold
-        If stopAfterThisTick Then
-            _scrollOffset = _scrollTargetOffset
-        End If
-        ClampScrollOffsets()
+    Private Sub ApplyScrollOffset(value As Integer)
+        Dim offset = ClampScrollOffsetValue(value)
+        If offset = _scrollOffset Then Return
+        _scrollOffset = offset
         UpdateScrollBarForCurrentOffset()
-        _scrollAnimationFrameNeedsInvalidate = ShouldInvalidateScrollAnimationFrame(stopAfterThisTick)
-        If stopAfterThisTick Then StopScrollAnimation()
+        RequestScrollRender()
     End Sub
-
-    Private Sub 滚动动画脏区(helper As D3D_AnimationHelper, owner As Control, sink As D3D_AnimationHelper.InvalidateRegionSink)
-        If Not _scrollAnimationFrameNeedsInvalidate Then
-            sink.SuppressInvalidate()
-            Return
-        End If
-
-        Dim dirty = GetScrollDirtyRect()
-        If dirty.Width > 0 AndAlso dirty.Height > 0 Then
-            sink.Add(dirty)
-        Else
-            sink.InvalidateAll()
-        End If
-    End Sub
-
-    Private Function ShouldInvalidateScrollAnimationFrame(force As Boolean) As Boolean
-        If force OrElse Single.IsNaN(_scrollAnimationLastPaintOffset) OrElse
-           Math.Abs(_scrollOffset - _scrollAnimationLastPaintOffset) >= ScrollStopThreshold Then
-            _scrollAnimationLastPaintOffset = _scrollOffset
-            Return True
-        End If
-        Return False
-    End Function
 
     Private Sub RequestScrollRender()
         Dim dirty = GetScrollDirtyRect()
@@ -1104,6 +1020,7 @@ Partial Public Class EasyStatesPanel
         Focus()
         EnsureLayout()
 
+        _wheelRemainder = 0
         If _showVScroll AndAlso _scrollBar.BeginDrag(e.Location, CInt(Math.Round(_scrollOffset))) Then
             StopScrollAnimation()
             请求GPU渲染()
@@ -1136,9 +1053,12 @@ Partial Public Class EasyStatesPanel
         MyBase.OnMouseWheel(e)
         EnsureLayout()
         If Not _showVScroll Then Return
-        Dim baseOffset As Single = If(_scrollAnimationRunning, _scrollTargetOffset, _scrollOffset)
-        Dim newOff As Single = baseOffset - Math.Sign(e.Delta) * _scrollStep
-        SetScrollOffset(newOff, _smoothScroll)
+        Dim baseOffset As Single = If(_scrollAnimationHelper.IsRunning, _scrollAnimationHelper.TargetValue, _scrollOffset)
+        ' 高精度滚轮每次可能不足一个像素，保留余量直到下一次输入。
+        Dim desired = ClampScrollOffsetValue(baseOffset + _wheelRemainder - (e.Delta / 120.0F) * _scrollStep)
+        Dim target = CInt(Math.Round(desired))
+        _wheelRemainder = desired - target
+        If target <> baseOffset Then SetScrollOffset(target, _smoothScroll)
     End Sub
 
 #End Region
@@ -1170,6 +1090,11 @@ Partial Public Class EasyStatesPanel
         ReleaseSubTextFont()
         _layoutDirty = True
         请求GPU渲染()
+    End Sub
+
+    Protected Overrides Sub OnHandleDestroyed(e As EventArgs)
+        StopScrollAnimation()
+        MyBase.OnHandleDestroyed(e)
     End Sub
 
     Protected Overrides Sub OnEnabledChanged(e As EventArgs)

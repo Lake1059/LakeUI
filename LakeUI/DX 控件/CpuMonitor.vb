@@ -6,7 +6,7 @@ Imports Vortice.Direct2D1
 Imports Vortice.DirectWrite
 
 ''' <summary>
-''' 任务管理器风格的 CPU 占用监视器（仅逻辑核心显示模式）。
+''' 任务管理器风格的 CPU 占用监视器（逻辑处理器监控与核心选择）。
 ''' 使用 NtQuerySystemInformation(SystemProcessorPerformanceInformation) 获取实时数据，
 ''' 通过枚举处理器组兼容 64 核以上多处理器高端主板。
 ''' </summary>
@@ -64,6 +64,8 @@ Public Class CpuMonitor
                     ControlStyles.ResizeRedraw, True)
         If components Is Nothing Then components = New Container()
         components.Add(采样定时器)
+        components.Add(长按计时器)
+        AddHandler 长按计时器.Tick, AddressOf 长按到期
         AddHandler 采样定时器.Tick, AddressOf 采样定时器_Tick
     End Sub
 
@@ -389,11 +391,11 @@ Public Class CpuMonitor
     End Sub
 
     Private Sub 绘制常规核心图形_GPU(context As D3D_PaintContext, item As 核心布局项, hist As Single(), historyStart As Integer, s As Single)
-        绘制核心背景与边框_GPU(context, item.CellRect, s)
+        绘制核心背景与边框_GPU(context, item, s)
         If item.InnerRect.Width <= 0 OrElse item.InnerRect.Height <= 0 Then Return
 
         If 显示历史图表 AndAlso hist IsNot Nothing AndAlso hist.Length >= 2 AndAlso item.GraphRect.Height >= 2 Then
-            Using context.PushClip(item.CellRect)
+            Using context.PushClip(If(允许选择 AndAlso 已选核心.Contains(item.GlobalIndex), item.InnerRect, item.CellRect))
                 绘制历史图表_GPU(context, item.GraphRect, hist, historyStart, s)
             End Using
         End If
@@ -403,11 +405,11 @@ Public Class CpuMonitor
         If item.TextRect.Width <= 0 OrElse item.TextRect.Height <= 0 Then Return
         Dim 文本 As String = 构造核心文字(item.GlobalIndex, usage)
         If String.IsNullOrEmpty(文本) Then Return
-        绘制文字_GPU(context, item.TextRect, 文本, s)
+        绘制文字_GPU(context, item.GlobalIndex, item.TextRect, 文本, s)
     End Sub
 
     Private Sub 绘制简化核心_GPU(context As D3D_PaintContext, item As 核心布局项, usage As Single, s As Single)
-        绘制核心背景与边框_GPU(context, item.CellRect, s)
+        绘制核心背景与边框_GPU(context, item, s)
         If item.InnerRect.Width > 0 AndAlso item.InnerRect.Height > 0 Then
             Dim fillH As Single = item.InnerRect.Height * 限制占用值(usage)
             If fillH > 0 Then
@@ -421,11 +423,11 @@ Public Class CpuMonitor
 
     Private Sub 绘制简化核心文字_GPU(context As D3D_PaintContext, item As 核心布局项, usage As Single, s As Single)
         If item.TextRect.Width > 0 AndAlso item.TextRect.Height > 0 Then
-            绘制文字_GPU(context, item.TextRect, 百分比文本(usage), s)
+            绘制文字_GPU(context, item.GlobalIndex, item.TextRect, 百分比文本(usage), s)
         End If
     End Sub
 
-    Private Sub 绘制文字_GPU(context As D3D_PaintContext, inner As RectangleF, text As String, s As Single)
+    Private Sub 绘制文字_GPU(context As D3D_PaintContext, index As Integer, inner As RectangleF, text As String, s As Single)
         Dim tp As Padding = 文字内边距值
         Dim textRect As New RectangleF(
             inner.X + tp.Left * s,
@@ -434,22 +436,26 @@ Public Class CpuMonitor
             Math.Max(0, inner.Height - (tp.Top + tp.Bottom) * s))
         If textRect.Width <= 0 OrElse textRect.Height <= 0 Then Return
 
-        context.DrawText(If(text, ""), Me.Font, Me.ForeColor, textRect, 转文本水平对齐(文字对齐值), 转文本垂直对齐(文字对齐值))
+        context.DrawText(If(text, ""), Me.Font, If(允许选择 AndAlso 已选核心.Contains(index), SelectedCellForeColor, Me.ForeColor), textRect, 转文本水平对齐(文字对齐值), 转文本垂直对齐(文字对齐值))
     End Sub
 
-    Private Sub 绘制核心背景与边框_GPU(context As D3D_PaintContext, rect As RectangleF, s As Single)
-        Dim bw As Single = 核心边框粗细值 * s
+    Private Sub 绘制核心背景与边框_GPU(context As D3D_PaintContext, item As 核心布局项, s As Single)
+        Dim rect = item.CellRect
+        Dim selected = 允许选择 AndAlso 已选核心.Contains(item.GlobalIndex)
+        Dim back = If(selected, SelectedCellBackColor, 核心背景颜色值)
+        Dim border = If(selected, SelectedCellBorderColor, 核心边框颜色值)
+        Dim bw = Math.Min(If(selected, SelectedCellBorderThickness, 核心边框粗细值) * s, Math.Min(rect.Width, rect.Height))
         Dim r As Single = 圆角半径值 * s
-        Dim hasBorder As Boolean = 核心边框颜色值.A > 0 AndAlso bw > 0
+        Dim hasBorder As Boolean = border.A > 0 AndAlso bw > 0
 
-        If 核心背景颜色值.A > 0 Then
-            填充圆角矩形_GPU(context, rect, r, 核心背景颜色值)
+        If back.A > 0 Then
+            填充圆角矩形_GPU(context, rect, r, back)
         End If
 
         If hasBorder Then
             Dim half As Single = bw * 0.5F
             Dim bRect As RectangleF = RectangleF.Inflate(rect, -half, -half)
-            绘制圆角边框_GPU(context, bRect, Math.Max(0, r - half), 核心边框颜色值, bw)
+            绘制圆角边框_GPU(context, bRect, Math.Max(0, r - half), border, bw)
         End If
     End Sub
 
@@ -591,7 +597,7 @@ Public Class CpuMonitor
             Dim x As Single = pad.Left * s + (slot Mod cols) * (cellW + gap)
             Dim y As Single = pad.Top * s + (slot \ cols) * (cellH + gap)
             Dim cellRect As New RectangleF(x, y, cellW, cellH)
-            Dim inner As RectangleF = 计算内部矩形(cellRect, s)
+            Dim inner As RectangleF = 计算内部矩形(cellRect, s, i)
             Dim item As New 核心布局项 With {
                 .GlobalIndex = i,
                 .CellRect = cellRect,
@@ -659,8 +665,9 @@ Public Class CpuMonitor
     End Function
 
     ''' <summary>计算核心内部可绘制区域：同时考虑 CellPadding 与边框厚度，确保内容不会覆盖边框。</summary>
-    Private Function 计算内部矩形(rect As RectangleF, s As Single) As RectangleF
-        Dim pad As Single = Math.Max(核心内边距值, 核心边框粗细值) * s
+    Private Function 计算内部矩形(rect As RectangleF, s As Single, index As Integer) As RectangleF
+        Dim border = If(允许选择 AndAlso 已选核心.Contains(index), SelectedCellBorderThickness, 核心边框粗细值)
+        Dim pad As Single = Math.Max(核心内边距值, border) * s
         Return New RectangleF(rect.X + pad, rect.Y + pad,
                               Math.Max(0, rect.Width - pad * 2),
                               Math.Max(0, rect.Height - pad * 2))
@@ -1034,6 +1041,7 @@ Public Class CpuMonitor
     End Sub
 
     Protected Overrides Sub OnHandleDestroyed(e As EventArgs)
+        结束拖动()
         采样定时器.Stop()
         MyBase.OnHandleDestroyed(e)
     End Sub
@@ -1041,7 +1049,10 @@ Public Class CpuMonitor
     Protected Overrides Sub OnVisibleChanged(e As EventArgs)
         MyBase.OnVisibleChanged(e)
         清除布局缓存()
-        If Not Me.Visible Then _挂起期间需要采样 = True
+        If Not Me.Visible Then
+            结束拖动()
+            _挂起期间需要采样 = True
+        End If
         更新采样定时器状态()
     End Sub
 
@@ -1053,6 +1064,7 @@ Public Class CpuMonitor
 
     Protected Overrides Sub OnEnabledChanged(e As EventArgs)
         MyBase.OnEnabledChanged(e)
+        If Not Enabled Then 结束拖动()
         请求GPU渲染()
     End Sub
 

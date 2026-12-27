@@ -1,4 +1,4 @@
-Imports System.Numerics
+﻿Imports System.Numerics
 Imports Vortice.DirectWrite
 Partial Public Class CpuMonitor
     Implements ID3D12Renderable
@@ -60,11 +60,11 @@ Partial Public Class CpuMonitor
     End Sub
 
     Private Sub 绘制常规核心图形_DX12(context As D3D12_PaintContext, item As 核心布局项, hist As Single(), historyStart As Integer, s As Single)
-        绘制核心背景与边框_DX12(context, item.CellRect, s)
+        绘制核心背景与边框_DX12(context, item, s)
         If item.InnerRect.Width <= 0 OrElse item.InnerRect.Height <= 0 Then Return
 
         If 显示历史图表 AndAlso hist IsNot Nothing AndAlso hist.Length >= 2 AndAlso item.GraphRect.Height >= 2 Then
-            Using context.PushClip(item.CellRect)
+            Using context.PushClip(If(允许选择 AndAlso 已选核心.Contains(item.GlobalIndex), item.InnerRect, item.CellRect))
                 绘制历史图表_DX12(context, item.GraphRect, hist, historyStart, s)
             End Using
         End If
@@ -74,11 +74,11 @@ Partial Public Class CpuMonitor
         If item.TextRect.Width <= 0 OrElse item.TextRect.Height <= 0 Then Return
         Dim 文本 As String = 构造核心文字(item.GlobalIndex, usage)
         If String.IsNullOrEmpty(文本) Then Return
-        绘制文字_DX12(context, item.TextRect, 文本, s)
+        绘制文字_DX12(context, item.GlobalIndex, item.TextRect, 文本, s)
     End Sub
 
     Private Sub 绘制简化核心_DX12(context As D3D12_PaintContext, item As 核心布局项, usage As Single, s As Single)
-        绘制核心背景与边框_DX12(context, item.CellRect, s)
+        绘制核心背景与边框_DX12(context, item, s)
         If item.InnerRect.Width > 0 AndAlso item.InnerRect.Height > 0 Then
             Dim fillH As Single = item.InnerRect.Height * 限制占用值(usage)
             If fillH > 0 Then
@@ -92,11 +92,11 @@ Partial Public Class CpuMonitor
 
     Private Sub 绘制简化核心文字_DX12(context As D3D12_PaintContext, item As 核心布局项, usage As Single, s As Single)
         If item.TextRect.Width > 0 AndAlso item.TextRect.Height > 0 Then
-            绘制文字_DX12(context, item.TextRect, 百分比文本(usage), s)
+            绘制文字_DX12(context, item.GlobalIndex, item.TextRect, 百分比文本(usage), s)
         End If
     End Sub
 
-    Private Sub 绘制文字_DX12(context As D3D12_PaintContext, inner As RectangleF, text As String, s As Single)
+    Private Sub 绘制文字_DX12(context As D3D12_PaintContext, index As Integer, inner As RectangleF, text As String, s As Single)
         Dim tp As Padding = 文字内边距值
         Dim textRect As New RectangleF(
             inner.X + tp.Left * s,
@@ -105,22 +105,26 @@ Partial Public Class CpuMonitor
             Math.Max(0, inner.Height - (tp.Top + tp.Bottom) * s))
         If textRect.Width <= 0 OrElse textRect.Height <= 0 Then Return
 
-        context.DrawText(If(text, ""), Me.Font, Me.ForeColor, textRect, s, 转文本水平对齐(文字对齐值), 转文本垂直对齐(文字对齐值))
+        context.DrawText(If(text, ""), Me.Font, If(允许选择 AndAlso 已选核心.Contains(index), SelectedCellForeColor, Me.ForeColor), textRect, s, 转文本水平对齐(文字对齐值), 转文本垂直对齐(文字对齐值))
     End Sub
 
-    Private Sub 绘制核心背景与边框_DX12(context As D3D12_PaintContext, rect As RectangleF, s As Single)
-        Dim bw As Single = 核心边框粗细值 * s
+    Private Sub 绘制核心背景与边框_DX12(context As D3D12_PaintContext, item As 核心布局项, s As Single)
+        Dim rect = item.CellRect
+        Dim selected = 允许选择 AndAlso 已选核心.Contains(item.GlobalIndex)
+        Dim back = If(selected, SelectedCellBackColor, 核心背景颜色值)
+        Dim border = If(selected, SelectedCellBorderColor, 核心边框颜色值)
+        Dim bw = Math.Min(If(selected, SelectedCellBorderThickness, 核心边框粗细值) * s, Math.Min(rect.Width, rect.Height))
         Dim r As Single = 圆角半径值 * s
-        Dim hasBorder As Boolean = 核心边框颜色值.A > 0 AndAlso bw > 0
+        Dim hasBorder As Boolean = border.A > 0 AndAlso bw > 0
 
-        If 核心背景颜色值.A > 0 Then
-            context.FillRoundedRectangle(rect, r, 核心背景颜色值)
+        If back.A > 0 Then
+            context.FillRoundedRectangle(rect, r, back)
         End If
 
         If hasBorder Then
             Dim half As Single = bw * 0.5F
             Dim bRect As RectangleF = RectangleF.Inflate(rect, -half, -half)
-            context.StrokeRoundedRectangle(bRect, Math.Max(0, r - half), 核心边框颜色值, bw)
+            context.StrokeRoundedRectangle(bRect, Math.Max(0, r - half), border, bw)
         End If
     End Sub
 
