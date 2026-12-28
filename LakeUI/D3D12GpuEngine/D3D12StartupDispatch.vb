@@ -362,7 +362,9 @@ Friend Module D3D12StartupDispatch
             Dim chromeKey = chrome?.ChromeCacheKey()
             Dim damage = presenter.PendingDamage
             presenter.PendingDamage = Rectangle.Empty
-            If Not designerPreview AndAlso presenter.RetainedContent IsNot Nothing AndAlso
+            If visible AndAlso Not designerPreview AndAlso TypeOf owner Is ID3D12ParentView AndAlso presenter.TryShareParent(damage) Then
+                ' The parent supplies both the retained pixels and the composition visual's bounds.
+            ElseIf Not designerPreview AndAlso presenter.ViewParent Is Nothing AndAlso presenter.RetainedContent IsNot Nothing AndAlso
                (damage.IsEmpty OrElse (chromeKey IsNot Nothing AndAlso Equals(chromeKey, presenter.ChromeKey))) Then
                 If visible AndAlso Not presenter.HasPublishedFrame AndAlso Not presenter.Atlas.HasPublicationFor(presenter) Then
                     presenter.StageRetainedContent()

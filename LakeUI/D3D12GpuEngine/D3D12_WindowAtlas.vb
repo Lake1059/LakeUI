@@ -16,6 +16,7 @@ Friend NotInheritable Class D3D12_WindowAtlas
         Public ReadOnly CandidatePositions As Integer() = {-1, -1}
         Public Bounds As Rectangle
         Public NeedsBinding As Boolean = True
+        Public SharedRegion As Boolean
         Public Revision As Long
     End Class
 
@@ -23,13 +24,15 @@ Friend NotInheritable Class D3D12_WindowAtlas
         Public ReadOnly Slots As Slot()
         Public ReadOnly Bounds As Rectangle()
         Public ReadOnly Capacity As Size
+        Public ReadOnly ProducerCount As Integer
         Public ReadOnly OutputFormat As Format
 
-        Public Sub New(slots As Slot(), bounds As Rectangle(), capacity As Size, outputFormat As Format)
+        Public Sub New(slots As Slot(), bounds As Rectangle(), capacity As Size, outputFormat As Format, producerCount As Integer)
             Me.Slots = slots
             Me.Bounds = bounds
             Me.Capacity = capacity
             Me.OutputFormat = outputFormat
+            Me.ProducerCount = producerCount
         End Sub
 
         Public Function Matches(requested As Format) As Boolean
@@ -227,6 +230,23 @@ Friend NotInheritable Class D3D12_WindowAtlas
         End If
     End Sub
 
+    Friend ReadOnly Property CanCompositeOverlay As Boolean
+        Get
+            Return floatOutputs.Count = 0 AndAlso Not GlobalOptions.HDR.Enabled
+        End Get
+    End Property
+
+    Friend Function GetSlotBounds(presenter As D3D12_CompositionPresenter) As Rectangle
+        Return slots(presenter).Bounds
+    End Function
+
+    Friend Sub ViewChanged(presenter As D3D12_CompositionPresenter)
+        slots(presenter).NeedsBinding = True
+        deferredLayout = Nothing
+        layoutDirty = True
+        InvalidatePreparedCopies()
+    End Sub
+
     Friend Sub Stage(presenter As D3D12_CompositionPresenter, region As Rectangle)
         Dim slot = slots(presenter)
         If slot.Bounds.Size <> presenter.OwnerControl.ClientSize Then layoutDirty = True
@@ -265,12 +285,46 @@ Friend NotInheritable Class D3D12_WindowAtlas
         Dim plan = deferredLayout
         deferredLayout = Nothing
         If plan Is Nothing OrElse Not plan.Matches(requested) Then
-            Dim ordered = slots.Values.ToArray()
+            ' A transparent content host still needs a visual for its HWND, but not
+            ' a second pair of swap-chain rectangles. Pack only the producers.
+            Dim views As New List(Of Slot)()
+            Dim producers As New List(Of Slot)()
+            For Each candidate In slots.Values
+                Dim parent = candidate.Presenter.ViewParent
+                If parent IsNot Nothing AndAlso parent.ViewParent Is Nothing AndAlso candidate.Presenter.ViewOverlay.Ink.A = 0 AndAlso
+                   slots.ContainsKey(parent) AndAlso parent.RetainedContent IsNot Nothing AndAlso
+                   parent.RetainedContent.NativePointer = candidate.Presenter.RetainedContent.NativePointer Then
+                    views.Add(candidate)
+                Else
+                    producers.Add(candidate)
+                End If
+            Next
+            Dim ordered = producers.ToArray()
             Dim sizes = Array.ConvertAll(ordered, Function(slot) New Size(slot.Presenter.BufferSize.Width, slot.Presenter.BufferSize.Height))
+            ' fwidth in the rounded-corner shader is evaluated in 2x2 pixel quads.
+            ' Preserve the original local quad phase when blending into the atlas.
+            For i = 0 To ordered.Length - 1
+                If ordered(i).Presenter.ViewOverlay.Radius > 0 Then sizes(i) = New Size(sizes(i).Width + 1, sizes(i).Height + 1)
+            Next
             Dim bounds As Rectangle() = Nothing
             Dim packed = PackSlots(sizes, bounds)
+            For i = 0 To ordered.Length - 1
+                If ordered(i).Presenter.ViewOverlay.Radius <= 0 Then Continue For
+                Dim r = bounds(i)
+                bounds(i) = New Rectangle(r.X + (r.X And 1), r.Y + (r.Y And 1), r.Width - 1, r.Height - 1)
+            Next
+            If views.Count > 0 Then
+                ReDim Preserve bounds(ordered.Length + views.Count - 1)
+                For i = 0 To views.Count - 1
+                    Dim view = views(i).Presenter
+                    Dim origin = bounds(Array.IndexOf(ordered, slots(view.ViewParent))).Location
+                    origin.Offset(view.ViewOffset)
+                    bounds(ordered.Length + i) = New Rectangle(origin, New Size(view.BufferSize.Width, view.BufferSize.Height))
+                Next
+                ordered = ordered.Concat(views).ToArray()
+            End If
             Dim capacity = ChooseBufferSize(packed, If(requested = Format.R16G16B16A16_Float, 8, 4))
-            plan = New LayoutPlan(ordered, bounds, capacity, requested)
+            plan = New LayoutPlan(ordered, bounds, capacity, requested, producers.Count)
         End If
         Dim rebuild = plan.Capacity <> atlasSize OrElse requested <> activeFormat OrElse chain Is Nothing
         If rebuild Then
@@ -283,7 +337,9 @@ Friend NotInheritable Class D3D12_WindowAtlas
         For i = 0 To plan.Slots.Length - 1
             Dim slot = plan.Slots(i)
             Dim r = plan.Bounds(i)
-            If Not slot.NeedsBinding AndAlso slot.Bounds = r Then Continue For
+            Dim sharedView = i >= plan.ProducerCount
+            If Not slot.NeedsBinding AndAlso slot.Bounds = r AndAlso slot.SharedRegion = sharedView Then Continue For
+            slot.SharedRegion = sharedView
             If slot.NeedsBinding Then slot.Visual.SetContent(chain).CheckError()
             slot.Visual.SetClip(New Vortice.RawRectF(r.Left, r.Top, r.Right, r.Bottom)).CheckError()
             slot.Visual.SetOffsetX(CSng(-r.Left)).CheckError()
@@ -291,6 +347,13 @@ Friend NotInheritable Class D3D12_WindowAtlas
             slot.Bounds = r
             slot.NeedsBinding = False
             Dim damage As New Rectangle(Point.Empty, r.Size)
+            If sharedView Then
+                ' A new visual can be the only dirty member. Publish its producer to
+                ' preserve the normal Present/Commit acknowledgement sequence.
+                Dim producer = slots(slot.Presenter.ViewParent)
+                Stage(producer.Presenter, New Rectangle(slot.Presenter.ViewOffset, r.Size))
+                damage = Rectangle.Empty
+            End If
             For index = 0 To copyCandidates.Length - 1
                 SetCopyDamage(slot, index, damage)
             Next
@@ -329,6 +392,18 @@ Friend NotInheritable Class D3D12_WindowAtlas
                 Next
                 If widths.Count >= 128 Then Exit For
             Next
+            ' A few tall panels mixed with short strips leave holes between shelves.
+            ' Bound the extra search; large trees still use the linear shelf pass below.
+            If sizes.Length <= 48 Then
+                For Each width In widths.Take(8)
+                    Dim packed = PackBottomLeft(sizes, ordered, positions, width, transpose)
+                    Dim candidateArea = CLng(packed.Width) * packed.Height
+                    If packed.Width > maxDimension OrElse packed.Height > maxDimension OrElse candidateArea >= area Then Continue For
+                    area = candidateArea
+                    atlas = packed
+                    Array.Copy(positions, bounds, positions.Length)
+                Next
+            End If
             widths.Add(widthLimit)
             For Each width In widths
                 Dim x As Integer = 0, y As Integer = 0, row As Integer = 0, usedWidth As Integer = 0
@@ -356,6 +431,41 @@ Friend NotInheritable Class D3D12_WindowAtlas
         Next
         If atlas.IsEmpty Then Throw New NotSupportedException("Visible HWND textures exceed the DX12 atlas dimensions.")
         Return atlas
+    End Function
+
+    Private Shared Function PackBottomLeft(sizes As Size(), ordered As Integer(), positions As Rectangle(), limit As Integer, transpose As Boolean) As Size
+        Dim usedWidth = 0, usedHeight = 0
+        For index = 0 To ordered.Length - 1
+            Dim i = ordered(index)
+            Dim w = If(transpose, sizes(i).Height, sizes(i).Width)
+            Dim h = If(transpose, sizes(i).Width, sizes(i).Height)
+            Dim bestX = 0, bestY = Integer.MaxValue
+            ' Try the left edge and every previously placed right edge. For each x,
+            ' the highest occupied bottom across the entire span is a safe placement.
+            For edge As Integer = -1 To index - 1
+                Dim x = If(edge < 0, 0, positions(ordered(edge)).Right)
+                If x + w > limit Then Continue For
+                Dim y = 0
+                For j = 0 To index - 1
+                    Dim other = positions(ordered(j))
+                    If x < other.Right AndAlso x + w > other.Left Then y = Math.Max(y, other.Bottom)
+                    If y > bestY Then Exit For
+                Next
+                If y < bestY OrElse (y = bestY AndAlso x < bestX) Then
+                    bestX = x
+                    bestY = y
+                End If
+            Next
+            positions(i) = New Rectangle(bestX, bestY, w, h)
+            usedWidth = Math.Max(usedWidth, bestX + w)
+            usedHeight = Math.Max(usedHeight, bestY + h)
+        Next
+        If Not transpose Then Return New Size(usedWidth, usedHeight)
+        For i = 0 To positions.Length - 1
+            Dim r = positions(i)
+            positions(i) = New Rectangle(r.Y, r.X, r.Height, r.Width)
+        Next
+        Return New Size(usedHeight, usedWidth)
     End Function
 
     Private Function ChooseBufferSize(content As Size, pixelBytes As Integer) As Size
@@ -397,12 +507,7 @@ Friend NotInheritable Class D3D12_WindowAtlas
             For i = 0 To 1
                 nextBuffers(i) = nextChain.GetBuffer(Of ID3D12Resource)(CUInt(i))
             Next
-            If format = Format.R16G16B16A16_Float Then
-                nextHeap = manager.Device.CreateDescriptorHeap(New DescriptorHeapDescription(DescriptorHeapType.RenderTargetView, 2))
-                For i = 0 To 1
-                    manager.Device.CreateRenderTargetView(nextBuffers(i), Nothing, RenderView(nextHeap, i))
-                Next
-            End If
+            If format = Format.R16G16B16A16_Float Then nextHeap = CreateAtlasViews(nextBuffers)
         Catch
             nextHeap?.Dispose()
             For Each buffer In nextBuffers
@@ -597,7 +702,7 @@ Friend NotInheritable Class D3D12_WindowAtlas
         Dim candidates = copyCandidates(index)
         lastCopyCandidateCountValue = candidates.Count
         For Each slot In candidates
-            If slot.PendingRegions(index).IsEmpty OrElse slot.Presenter.RetainedContent Is Nothing Then Continue For
+            If slot.SharedRegion OrElse slot.PendingRegions(index).IsEmpty OrElse slot.Presenter.RetainedContent Is Nothing Then Continue For
             If Not layoutNeedsCommit AndAlso Not slot.Presenter.OwnerControl.Visible AndAlso Not pending.Contains(slot.Presenter) Then Continue For
             Dim previous As Long
             If preparedSlots.TryGetValue(slot, previous) AndAlso previous = slot.Revision Then Continue For
@@ -628,6 +733,8 @@ Friend NotInheritable Class D3D12_WindowAtlas
                 Dim destRegion = dirty
                 destRegion.Offset(slot.Bounds.Location)
                 copied.Add(New Vortice.RawRect(destRegion.Left, destRegion.Top, destRegion.Right, destRegion.Bottom))
+                dirty.Offset(slot.Presenter.ViewOffset)
+                Dim overlay = slot.Presenter.ViewOverlay
                 If source.Description.Format <> activeFormat Then
                     ' SDR content is decoded into the same scRGB atlas when a host contains both kinds of slot.
                     If rtvHeap Is Nothing Then Throw New InvalidOperationException("The atlas format does not support this slot conversion.")
@@ -635,7 +742,13 @@ Friend NotInheritable Class D3D12_WindowAtlas
                     Dim rtv = RenderView(rtvHeap, index)
                     commands.ClearRenderTargetView(rtv, New Vortice.Mathematics.Color4(0, 0, 0, 0), {copied.Last()})
                     Dim area As New Vortice.Mathematics.Size(atlasSize.Width, atlasSize.Height)
-                    manager.GetImages(True).DrawTexture(commands, conversions(index), rtv, source, slot.Bounds, area, 1, destRegion, pointSample:=True, descriptorArena:=descriptors(index))
+                    Dim destination = slot.Bounds
+                    If slot.Presenter.ViewParent IsNot Nothing Then
+                        destination.Offset(-slot.Presenter.ViewOffset.X, -slot.Presenter.ViewOffset.Y)
+                        destination.Size = New Size(CInt(source.Description.Width), CInt(source.Description.Height))
+                    End If
+                    manager.GetImages(True).DrawTexture(commands, conversions(index), rtv, source, destination, area, 1, destRegion, pointSample:=True, descriptorArena:=descriptors(index))
+                    If overlay.Ink.A > 0 Then overlay.Draw(manager.GetShapes(True), commands, rtv, area, slot.Bounds, destRegion, 1)
                     commands.ResourceBarrierTransition(dst, ResourceStates.RenderTarget, ResourceStates.CopyDest)
                     Continue For
                 End If
@@ -644,6 +757,13 @@ Friend NotInheritable Class D3D12_WindowAtlas
                 commands.CopyTextureRegion(New TextureCopyLocation(dst, 0UI), CUInt(destRegion.X), CUInt(destRegion.Y), 0,
                                            New TextureCopyLocation(source, 0UI), sourceRegion)
                 commands.ResourceBarrierTransition(source, ResourceStates.CopySource, ResourceStates.PixelShaderResource)
+                If overlay.Ink.A > 0 Then
+                    If rtvHeap Is Nothing Then rtvHeap = CreateAtlasViews(buffers)
+                    commands.ResourceBarrierTransition(dst, ResourceStates.CopyDest, ResourceStates.RenderTarget)
+                    overlay.Draw(manager.GetShapes(), commands, RenderView(rtvHeap, index),
+                                 New Vortice.Mathematics.Size(atlasSize.Width, atlasSize.Height), slot.Bounds, destRegion, 1)
+                    commands.ResourceBarrierTransition(dst, ResourceStates.RenderTarget, ResourceStates.CopyDest)
+                End If
             Next
             commands.ResourceBarrierTransition(dst, ResourceStates.CopyDest, ResourceStates.Present)
             If timeCopy Then copyTiming.EndSample(commands, index)
@@ -690,10 +810,11 @@ Friend NotInheritable Class D3D12_WindowAtlas
         Dim sources As New HashSet(Of IntPtr)()
         For Each slot In copiedSlots
             Dim source = slot.Presenter.RetainedContent
-            If source.Description.Format <> activeFormat OrElse Not sources.Add(source.NativePointer) Then Return False
+            If slot.Presenter.ViewOverlay.Ink.A > 0 OrElse source.Description.Format <> activeFormat OrElse Not sources.Add(source.NativePointer) Then Return False
             Dim dirty = slot.PendingRegions(index)
             Dim dest = dirty
             dest.Offset(slot.Bounds.Location)
+            dirty.Offset(slot.Presenter.ViewOffset)
             packets.Add(New D3D12_AtlasCopyRecorder.CopyPacket(source, dirty, dest.Location))
         Next
         If parallelCopies(index) Is Nothing Then parallelCopies(index) = New D3D12_AtlasCopyRecorder(manager.Device)
@@ -740,6 +861,19 @@ Friend NotInheritable Class D3D12_WindowAtlas
         preparedOutdated = False
         preparedSlots.Clear()
     End Sub
+
+    Private Function CreateAtlasViews(targets As ID3D12Resource()) As ID3D12DescriptorHeap
+        Dim heap = manager.Device.CreateDescriptorHeap(New DescriptorHeapDescription(DescriptorHeapType.RenderTargetView, 2))
+        Try
+            For i = 0 To 1
+                manager.Device.CreateRenderTargetView(targets(i), Nothing, RenderView(heap, i))
+            Next
+            Return heap
+        Catch
+            heap.Dispose()
+            Throw
+        End Try
+    End Function
 
     Private Function RenderView(heap As ID3D12DescriptorHeap, index As Integer) As CpuDescriptorHandle
         Dim handle = heap.GetCPUDescriptorHandleForHeapStart()

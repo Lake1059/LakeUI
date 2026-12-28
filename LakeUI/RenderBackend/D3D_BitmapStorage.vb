@@ -4,6 +4,59 @@ Imports Vortice.DXGI
 Friend Module D3D_BitmapStorage
     Private ReadOnly Rgb10 As UInteger() = CreateRgb10Table()
 
+    Friend Function DecodeImage(image As Image, Optional destination As Byte() = Nothing, Optional frameSize As Size = Nothing) As Byte()
+        SyncLock image
+            If frameSize.IsEmpty Then frameSize = image.Size
+            Dim source = TryCast(image, Bitmap)
+            If source IsNot Nothing AndAlso source.Size = frameSize AndAlso source.PixelFormat = Imaging.PixelFormat.Format32bppPArgb AndAlso Not D3D_HdrOutput.ShouldMapImages Then
+                Return ReadPArgb(source, destination)
+            End If
+            Using bitmap As New Bitmap(frameSize.Width, frameSize.Height, Imaging.PixelFormat.Format32bppPArgb)
+                Using graphics = Drawing.Graphics.FromImage(bitmap)
+                    graphics.CompositingMode = Drawing2D.CompositingMode.SourceCopy
+                    graphics.DrawImage(image, New Rectangle(0, 0, bitmap.Width, bitmap.Height), 0, 0, image.Width, image.Height, GraphicsUnit.Pixel)
+                End Using
+                D3D_HdrOutput.MapBitmapForImageUpload(bitmap)
+                Return ReadPArgb(bitmap, destination)
+            End Using
+        End SyncLock
+    End Function
+
+    ' Only used for one-to-one source crops. Keep GDI+ conversion and premultiplication
+    ' identical to DecodeImage without materializing the entire desktop wallpaper.
+    Friend Sub DecodeRegion(image As Image, region As Rectangle, destination As Byte())
+        SyncLock image
+            Using bitmap As New Bitmap(region.Width, region.Height, Imaging.PixelFormat.Format32bppPArgb)
+                Using graphics = Drawing.Graphics.FromImage(bitmap)
+                    graphics.CompositingMode = Drawing2D.CompositingMode.SourceCopy
+                    graphics.DrawImage(image, New Rectangle(Point.Empty, region.Size), region, GraphicsUnit.Pixel)
+                End Using
+                ReadPArgb(bitmap, destination)
+            End Using
+        End SyncLock
+    End Sub
+
+    Private Function ReadPArgb(bitmap As Bitmap, bytes As Byte()) As Byte()
+        Dim width = bitmap.Width
+        Dim height = bitmap.Height
+        Dim data = bitmap.LockBits(New Rectangle(0, 0, width, height), Imaging.ImageLockMode.ReadOnly, Imaging.PixelFormat.Format32bppPArgb)
+        Try
+            Dim stride = width * 4
+            Dim length = stride * height
+            If bytes Is Nothing Then bytes = New Byte(length - 1) {}
+            If data.Stride = stride Then
+                Runtime.InteropServices.Marshal.Copy(data.Scan0, bytes, 0, length)
+            Else
+                For y = 0 To height - 1
+                    Runtime.InteropServices.Marshal.Copy(data.Scan0 + y * data.Stride, bytes, y * stride, stride)
+                Next
+            End If
+            Return bytes
+        Finally
+            bitmap.UnlockBits(data)
+        End Try
+    End Function
+
     Friend Structure BgraAnalysis
         Public Opaque As Boolean
         Public Gray As Boolean

@@ -16,7 +16,23 @@ Friend NotInheritable Class D3D12_TextureCache
     Private ReadOnly entries As New Dictionary(Of Object, LinkedListNode(Of Entry))()
     Private ReadOnly variants As New Dictionary(Of Object, LinkedListNode(Of Entry))()
     Private ReadOnly byAge As New LinkedList(Of Entry)()
+    ' A scrolling list of one-shot images must not flush repeatedly sampled sources.
+    ' Promotion needs an actual hit. Both lists count against the same global budget.
+    Private ReadOnly reused As New LinkedList(Of Entry)()
+    Private reusedBytes As Long
     Private cacheSize As Long
+
+    Private Function ReuseLimit() As Long
+        Return Math.Min(16L * 1024 * 1024, GlobalOptions.GpuCacheBudgetBytes \ 4)
+    End Function
+
+    Private Function Victim() As LinkedListNode(Of Entry)
+        If reusedBytes > ReuseLimit() Then Return reused.First
+        ' Do not protect a once-hot source forever when the working set changes.
+        If reused.First IsNot Nothing AndAlso byAge.First IsNot Nothing AndAlso
+           byAge.First.Value.LastUse - reused.First.Value.LastUse > 256 Then Return reused.First
+        Return If(byAge.First, reused.First)
+    End Function
 
     Friend Shared Function CanCacheVariant(textureBytes As Long, budgetBytes As Long) As Boolean
         Return textureBytes > 0 AndAlso textureBytes <= Math.Max(0L, budgetBytes)
@@ -39,8 +55,19 @@ Friend NotInheritable Class D3D12_TextureCache
             Dim node As LinkedListNode(Of Entry) = Nothing
             If Not entries.TryGetValue(key, node) Then Return Nothing
             node.Value.LastUse = D3D_GpuCache.NextTick()
-            byAge.Remove(node)
-            byAge.AddLast(node)
+            Dim limit = ReuseLimit()
+            Unlink(node)
+            If node.Value.Bytes <= limit Then
+                While reusedBytes > limit - node.Value.Bytes
+                    Dim prior = reused.First
+                    Unlink(prior)
+                    byAge.AddFirst(prior)
+                End While
+                reused.AddLast(node)
+                reusedBytes += node.Value.Bytes
+            Else
+                byAge.AddLast(node)
+            End If
             Return node.Value.Texture.QueryInterface(Of ID3D12Resource)()
         End SyncLock
     End Function
@@ -62,9 +89,14 @@ Friend NotInheritable Class D3D12_TextureCache
         End SyncLock
     End Sub
 
+    Private Sub Unlink(node As LinkedListNode(Of Entry))
+        If node.List Is reused Then reusedBytes -= node.Value.Bytes
+        node.List.Remove(node)
+    End Sub
+
     Private Sub Remove(node As LinkedListNode(Of Entry))
         Dim entry = node.Value
-        byAge.Remove(node)
+        Unlink(node)
         entries.Remove(entry.Key)
         If entry.Family IsNot Nothing Then variants.Remove(entry.Family)
         cacheSize -= entry.Bytes
@@ -82,15 +114,17 @@ Friend NotInheritable Class D3D12_TextureCache
     Private ReadOnly Property OldestUseTick As Long Implements D3D_IRenderCacheOwner.OldestUseTick
         Get
             SyncLock gate
-                Return If(byAge.First Is Nothing, Long.MaxValue, byAge.First.Value.LastUse)
+                Dim oldest = Victim()
+                Return If(oldest Is Nothing, Long.MaxValue, oldest.Value.LastUse)
             End SyncLock
         End Get
     End Property
 
     Private Function TrimOldest() As Boolean Implements D3D_IRenderCacheOwner.TrimOldest
         SyncLock gate
-            If byAge.First Is Nothing Then Return False
-            Remove(byAge.First)
+            Dim oldest = Victim()
+            If oldest Is Nothing Then Return False
+            Remove(oldest)
             Return True
         End SyncLock
     End Function
@@ -107,6 +141,8 @@ Friend NotInheritable Class D3D12_TextureCache
             entries.Clear()
             variants.Clear()
             byAge.Clear()
+            reused.Clear()
+            reusedBytes = 0
             cacheSize = 0
         End SyncLock
     End Sub

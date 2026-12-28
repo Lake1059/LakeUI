@@ -1,5 +1,24 @@
 Partial Public Class ModernPanel
-    Implements ID3D12Renderable
+    Implements ID3D12Renderable, ID3D12ParentView
+
+    ' Only the built-in, decoration-free panel can be represented by a parent crop.
+    ' Derived renderers, scrollbars and explicit background mappings keep their own surface.
+    Private ReadOnly Property CanShareParent As Boolean Implements ID3D12ParentView.CanShareParent
+        Get
+            Return GetType(ModernPanel) Is Me.GetType() AndAlso Not UseNativeTransparentPresentation AndAlso
+                _backgroundSource Is Nothing AndAlso MyBase.BackColor.A = 0 AndAlso 背景颜色.A = 0 AndAlso
+                边框宽度 = 0 AndAlso _image Is Nothing AndAlso 滚动模式 = ScrollMode.None AndAlso
+                Not _showVScroll AndAlso Not _showHScroll AndAlso 遮罩颜色.A < 255 AndAlso Not GlobalOptions.HDR.Enabled
+        End Get
+    End Property
+
+    Friend Function GetViewOverlay() As D3D12_PanelOverlay
+        If 遮罩颜色.A = 0 Then Return Nothing
+        Dim radius = Math.Clamp(边框圆角半径 * D3D_DpiContext.FromControl(Me).Scale, 0.0F, Math.Min(ClientSize.Width, ClientSize.Height) / 2.0F)
+        Dim mask = If(圆角位置.TopLeft, 1, 0) Or If(圆角位置.TopRight, 2, 0) Or
+                   If(圆角位置.BottomLeft, 4, 0) Or If(圆角位置.BottomRight, 8, 0)
+        Return New D3D12_PanelOverlay With {.Ink = D3D_HdrOutput.MapColor4(遮罩颜色), .Radius = radius, .Corners = If(radius > 0, mask, 0)}
+    End Function
 
     Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
         If UseNativeTransparentPresentation OrElse DeviceLayout.Width < 1 OrElse DeviceLayout.Height < 1 Then Return
@@ -23,11 +42,8 @@ Partial Public Class ModernPanel
                 Dim source = 计算可见源矩形(dest, visibleDest, dest.Width / _image.Width, _image.Width, _image.Height)
                 If Not source.IsEmpty Then
                     Using context.PushClip(area)
-                        If _animatedImage IsNot Nothing AndAlso _animationFrameDimension IsNot Nothing AndAlso _animationFrameCount > 1 Then
-                            SyncLock _animatedImage
-                                _animatedImage.SelectActiveFrame(_animationFrameDimension, _animationFrameIndex)
-                                context.DrawMaskedImage(_animatedImage, visibleDest, area, radius, corners, source)
-                            End SyncLock
+                        If _animationDecoder?.Pixels IsNot Nothing Then
+                            context.DrawAnimationFrame(_animationDecoder, visibleDest, area, radius, corners, source)
                         Else
                             context.DrawMaskedImage(_image, visibleDest, area, radius, corners, source)
                         End If

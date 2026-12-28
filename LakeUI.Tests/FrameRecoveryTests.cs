@@ -47,6 +47,8 @@ internal static class FrameRecoveryTests
         {
             VerifyAtlasPacking();
             VerifySharedTextureBudget(first, second);
+            VerifyTexturePromotion();
+            VerifyGlyphHeaps();
             VerifyImmutableCubicReuse(first);
             VerifyGlyphBudgetReuse(first);
             VerifyWideGlyphCoverage(first);
@@ -54,6 +56,7 @@ internal static class FrameRecoveryTests
             VerifyRendererRetry(first, second);
             VerifyHandleRecreationDuringDraw(first);
             VerifyChromeImages();
+            VerifyTitleRestore();
         }
 
         if (backend == RenderBackend.Direct3D11) VerifyDx11ImageStorage(first);
@@ -297,16 +300,78 @@ internal static class FrameRecoveryTests
 
     private static void VerifyAtlasPacking()
     {
-        Size[] slots = [new(8, 8), new(6, 2), new(5, 2), new(3, 2), new(2, 2)];
+        CheckPacking([new(8, 8), new(6, 2), new(5, 2), new(3, 2), new(2, 2)], 112);
+        // Mixed full-height panels, thin chrome and short strips from a 1870 x 1080 host.
+        CheckPacking([
+            new(1866, 1010), new(1870, 68), new(1870, 15), new(2, 997), new(2, 997), new(281, 47),
+            new(1554, 1010), new(1554, 1010), new(1524, 980), new(492, 807), new(17, 807), new(17, 807),
+            new(491, 807), new(491, 807), new(1508, 17), new(1508, 140), new(454, 468), new(454, 88),
+            new(454, 205), new(1, 761), new(1, 761), new(460, 712), new(460, 49), new(445, 712),
+            new(445, 49), new(1462, 1), new(1055, 94), new(313, 94), new(94, 94), new(446, 78),
+            new(446, 78), new(446, 49), new(313, 50), new(313, 94)
+        ], 10_240_000);
+    }
+
+    private static void CheckPacking(Size[] slots, int maxArea)
+    {
         Rectangle[] bounds = null!;
         var atlas = D3D12_WindowAtlas.PackSlots(slots, ref bounds);
         var area = new Rectangle(Point.Empty, atlas);
-        Require(atlas.Width * atlas.Height <= 112, $"Atlas packing wasted space: {atlas}.");
+        Require(atlas.Width * atlas.Height <= maxArea, $"Atlas packing wasted space: {atlas}.");
         for (var i = 0; i < slots.Length; i++)
         {
             Require(bounds[i].Size == slots[i] && area.Contains(bounds[i]), "Atlas slot bounds must fit the original texture.");
             for (var j = 0; j < i; j++)
                 Require(!bounds[i].IntersectsWith(bounds[j]), "Atlas slots must not overlap.");
+        }
+    }
+
+    private static void VerifyTexturePromotion()
+    {
+        var cache = new D3D12_TextureCache();
+        var owner = (D3D_IRenderCacheOwner)cache;
+        var device = D3D12StartupDispatch.CurrentGroup.Device;
+        var desc = ResourceDescription.Texture2D(Format.B8G8R8A8_UNorm, 16, 16, 1, 1);
+        using var hot = device.CreateCommittedResource(HeapType.Default, desc, ResourceStates.PixelShaderResource);
+        using var cold = device.CreateCommittedResource(HeapType.Default, desc, ResourceStates.PixelShaderResource);
+        var family = new object();
+        try
+        {
+            cache.Publish("hot", hot, device, family);
+            cache.Acquire("hot")!.Dispose();
+            var one = owner.CacheBytes;
+            cache.Publish("cold", cold, device);
+            Require(owner.TrimOldest() && cache.Acquire("cold") == null && owner.CacheBytes == one,
+                "A one-shot texture should be evicted before a reused texture.");
+            cache.Publish("replacement", cold, device, family);
+            Require(cache.Acquire("hot") == null && owner.CacheBytes == one, "Promotion must not pin replaced variants.");
+            cache.Acquire("replacement")!.Dispose();
+            Require(owner.TrimOldest() && owner.CacheBytes == 0 && !owner.TrimOldest(), "Promoted textures must remain evictable.");
+        }
+        finally { cache.ReleaseAll(); }
+    }
+
+    private static void VerifyGlyphHeaps()
+    {
+        var pool = new D3D12_GlyphHeapPool();
+        var device = D3D12StartupDispatch.CurrentGroup.Device;
+        var desc = ResourceDescription.Texture2D(Format.R8_UNorm, 512, 64, 1, 1);
+        ID3D12Heap? a = null, b = null, c = null;
+        try
+        {
+            using var first = pool.TryCreate(device, desc, ref a);
+            if (first == null) { Console.WriteLine("Small alignment unavailable; committed glyph fallback."); return; }
+            using var second = pool.TryCreate(device, desc, ref b);
+            using var third = pool.TryCreate(device, desc, ref c);
+            Require(second != null && third != null && a!.NativePointer == b!.NativePointer && b.NativePointer != c!.NativePointer,
+                "Two glyph pages must share a heap, never a third.");
+            Console.WriteLine("DX12 paired glyph heaps: two 32 KiB pages per 64 KiB heap.");
+        }
+        finally
+        {
+            if (a != null) pool.Release(a);
+            if (b != null) pool.Release(b);
+            if (c != null) pool.Release(c);
         }
     }
 
@@ -455,6 +520,86 @@ internal static class FrameRecoveryTests
             D3D_V5Presentation.RequestRender(surface);
             PumpUntil(() => surface.NextDraw12 is null && HasFrame(surface, backend), "Image storage readback");
             return TabBackdropRegressionTests.ReadDx12Pixels(surface, sample);
+        }
+
+        using (var solidImage = new Bitmap(16, 16))
+        {
+            using (var graphics = Graphics.FromImage(solidImage)) graphics.Clear(Color.FromArgb(128, 0, 0, 255));
+            var actual = Draw(ctx => ctx.DrawImmutableImage(solidImage, sample));
+            var cached = Draw(_ => D3D12StartupDispatch.FindPresenter(surface)!.DrawLinearTile(16, 16,
+                () => throw new InvalidOperationException("Solid image was decoded twice."), sample, uv, false,
+                D3D12_PaintContext.ImageCacheKey(solidImage), Format.B8G8R8A8_UNorm));
+            Require(actual.AsSpan().SequenceEqual(cached), "Cached solid color changed the rendered pixels.");
+            var blurred = Draw(ctx => ctx.DrawBlurredBackdrop(solidImage, sample, 8, 3, 4));
+            Require(actual.AsSpan().SequenceEqual(blurred) && actual[0] is > 180 and < 190,
+                "Constant backdrop must preserve premultiplied alpha without blur intermediates.");
+            using var unused = manager.Textures.Acquire((D3D12_TextureCache.TextureKind.Image,
+                (object)D3D12_PaintContext.ImageCacheKey(solidImage), 16, 16, Format.B8G8R8A8_UNorm));
+            Require(unused is null, "Solid image must not allocate a cached texture.");
+        }
+        using (var translucent = new Bitmap(64, 45))
+        {
+            using (var g = Graphics.FromImage(translucent)) g.Clear(Color.FromArgb(128, 0, 0, 255));
+            translucent.SetPixel(0, 0, Color.Red); // Force both blur passes; center stays half-transparent.
+            var blurred = Draw(ctx => ctx.DrawBlurredBackdrop(translucent, sample, 2, 1, 1));
+            Require(blurred[(22 * 64 + 32) * 4] is > 180 and < 190, "Reused blur target was not cleared before blending.");
+        }
+        using (var wallpaper = new Bitmap(160, 100))
+        {
+            for (var y = 0; y < wallpaper.Height; y++)
+                for (var x = 0; x < wallpaper.Width; x++)
+                    wallpaper.SetPixel(x, y, Color.FromArgb(x, y, (x + y) % 256));
+            RectangleF bounds = new(-21, -15, 200, 125);
+            void Background(D3D12_PaintContext ctx) => ctx.DrawBlurredBackdrop(wallpaper, bounds, 0, 0, 1);
+            var expected = Draw(Background);
+            D3D12StartupDispatch.ReleaseOptionalCaches();
+            var strip = new Rectangle(7, 9, 49, 12);
+            var fullUv = new RectangleF(0, 0, 1, 1);
+            var crop = D3D12_CompositionPresenter.BackdropCrop(wallpaper.Size, bounds, strip, ref fullUv);
+            Require(crop.Width * crop.Height is > 0 and < 4000, "Expected a small source crop including cubic filter guards.");
+            var sourceKey = (D3D12_PaintContext.ImageCacheKey(wallpaper), 0, (object?)null);
+            var key = (D3D12_TextureCache.TextureKind.BackdropSource, (object)sourceKey, crop);
+            void DrawStrip()
+            {
+                surface.NextDraw12 = Background;
+                D3D_V5Presentation.RequestRender(surface, strip);
+                PumpUntil(() => surface.NextDraw12 is null && HasFrame(surface, backend), "Wallpaper strip redraw");
+                var partial = TabBackdropRegressionTests.ReadDx12Pixels(surface, sample);
+                Require(partial.Zip(expected, (a, b) => Math.Abs(a - b)).Max() <= 1, "Partial backdrop changed filter phase or crop edges.");
+            }
+            DrawStrip();
+            using var first = manager.Textures.Acquire(key);
+            Require(first?.Description.Format == Format.R10G10B10A2_UNorm, "SDR color wallpaper strip must retain RGB10.");
+            DrawStrip();
+            using var again = manager.Textures.Acquire(key);
+            Require(again?.NativePointer == first!.NativePointer, "Repeated damage must reuse the same strip texture.");
+        }
+
+        // Exercise both fence slots repeatedly, including the >128 KiB upload path.
+        var pixels = new byte[224 * 224 * 4];
+        for (var frame = 0; frame < 6; frame++)
+        {
+            var blue = (byte)(frame * 40);
+            for (var i = 0; i < pixels.Length; i += 4)
+            {
+                pixels[i] = blue;
+                pixels[i + 3] = 255;
+            }
+            pixels[0] ^= 1; // Keep this test on the streaming path, not the solid shortcut.
+            var result = Draw(_ => D3D12StartupDispatch.FindPresenter(surface)!.DrawLinearTile(224, 224, () => pixels,
+                destination, uv, false, null, Format.B8G8R8A8_UNorm, imageStorage: false, streaming: true));
+            Require(Math.Abs(result[(20 * 64 + 30) * 4] - blue) <= 1, "Reused animation texture showed a stale frame.");
+        }
+        using (var backdrop = new Bitmap(120, 40))
+        {
+            using (var g = Graphics.FromImage(backdrop))
+            {
+                g.Clear(Color.Red);
+                g.FillRectangle(Brushes.Blue, 40, 0, 40, 40);
+            }
+            var crop = Draw(ctx => ctx.DrawBlurredBackdrop(backdrop, new RectangleF(4, 2, 40, 40), 24, 0, 4));
+            foreach (var x in new[] { 8, 39 })
+                Require(crop[(20 * 64 + x) * 4] > 245, "Unblurred backdrop must preserve the centered cover crop.");
         }
 
         foreach (var (scale, fp16) in new[] { (1, false), (2, true) })
@@ -677,6 +822,51 @@ internal static class FrameRecoveryTests
         PumpUntil(() => first.Handle != previousHandle && first.Draws >= before + 2 && HasFrame(first, RenderBackend.Direct3D12),
             "HWND recreation during recording");
         TabBackdropRegressionTests.ExpectPixel(first, 4, 4, Color.SteelBlue);
+    }
+
+    private static void VerifyTitleRestore()
+    {
+        using var form = RenderingRegression.Host();
+        using var wallpaper = new Bitmap(600, 220);
+        using (var g = Graphics.FromImage(wallpaper))
+        {
+            g.Clear(Color.DarkBlue);
+            g.FillRectangle(Brushes.DarkRed, 130, 0, 80, 150);
+        }
+        using var chrome = new ThisIsYourWindow
+        {
+            ShowAnimation = ThisIsYourWindow.WindowShowAnimationMode.None,
+            BackdropMode = ThisIsYourWindow.BackdropModeEnum.Image, BackdropImage = wallpaper,
+            BackdropBlurPasses = 0, BackdropTintColor = Color.Transparent, BackdropNoiseOpacity = 0,
+            IconSource = ThisIsYourWindow.IconSourceEnum.None
+        };
+        form.Text = "";
+        form.ClientSize = wallpaper.Size;
+        chrome.Attach(form);
+        form.Show();
+        var overlay = form.Controls.OfType<ThisIsYourWindow.ChromeOverlayControl>().First();
+        PumpUntil(() => HasFrame(overlay, RenderBackend.Direct3D12), "Initial chrome");
+        var p = D3D12StartupDispatch.FindPresenter(overlay)!;
+        byte[] ReadTitle(string value)
+        {
+            var before = p.RenderCount;
+            chrome.TitleTextPrivateProtocol = value;
+            D3D_V5Presentation.FlushPendingFrame();
+            PumpUntil(() => p.RenderCount > before && HasFrame(overlay, RenderBackend.Direct3D12), "Changing title");
+            return TabBackdropRegressionTests.ReadDx12Pixels(overlay, overlay.ClientRectangle);
+        }
+        var empty = TabBackdropRegressionTests.ReadDx12Pixels(overlay, overlay.ClientRectangle);
+        var longText = ReadTitle("1234 title with several words");
+        var shortText = ReadTitle("X");
+        Require(!longText.AsSpan().SequenceEqual(shortText), "Text update did not alter pixels.");
+        Require(ReadTitle("").AsSpan().SequenceEqual(empty), "Erasing the title left stale text or background.");
+        chrome.BackdropTintColor = Color.FromArgb(150, 11, 22, 33);
+        D3D_V5Presentation.FlushPendingFrame();
+        PumpUntil(() => HasFrame(overlay, RenderBackend.Direct3D12), "Tint change");
+        var tinted = TabBackdropRegressionTests.ReadDx12Pixels(overlay, overlay.ClientRectangle);
+        Require(!empty.AsSpan().SequenceEqual(tinted), "Tint update was ignored.");
+        ReadTitle("Changed");
+        Require(ReadTitle("").AsSpan().SequenceEqual(tinted), "Old static background survived a style change.");
     }
 
     private static void VerifyChromeImages()

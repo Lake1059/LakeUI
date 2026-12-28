@@ -35,6 +35,7 @@ Friend NotInheritable Class D3D12_DeviceManager
     Private _lastWaitRegistration As Long
     Private Const WarmCommandAllocators As Integer = 4
     Friend ReadOnly Textures As New D3D12_TextureCache()
+    Friend ReadOnly GlyphHeaps As New D3D12_GlyphHeapPool()
     Private _disposed As Boolean
 
     Friend Sub New()

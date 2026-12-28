@@ -3,6 +3,25 @@ Imports Vortice.Direct3D12
 Imports Vortice.DXGI
 Imports Vortice.Mathematics
 
+' A view stores only a crop of its producer and an optional analytic tint.
+Friend Structure D3D12_PanelOverlay
+    Friend Ink As Color4
+    Friend Radius As Single
+    Friend Corners As Integer
+
+    Friend Sub Draw(pipeline As D3D12_RectanglePipeline, list As ID3D12GraphicsCommandList, rtv As CpuDescriptorHandle,
+                    size As Size, bounds As Rectangle, clip As Rectangle, scale As Integer)
+        Dim count As Integer
+        Dim quad = pipeline.RectangleVertices(count)
+        pipeline.RecordDraw(list, quad, count, size, clip, bounds, rtv, Ink, Ink, 0, 1, Radius, 0, False, Corners,
+                            False, 0, Nothing, Nothing, scale, D3D12_GeometryKind.Legacy, Nothing, Nothing)
+    End Sub
+End Structure
+
+Friend Interface ID3D12ParentView
+    ReadOnly Property CanShareParent As Boolean
+End Interface
+
 ''' <summary>Retains a DX12 control surface for a slot in its host window atlas.</summary>
 Friend NotInheritable Class D3D12_CompositionPresenter
     Implements IDisposable, D3D_IRenderCacheOwner, D3D_IRenderCachePriority, D3D_IOptionalRenderCacheOwner
@@ -44,6 +63,10 @@ Friend NotInheritable Class D3D12_CompositionPresenter
 
     Private ReadOnly stagedTextures As New Dictionary(Of Object, (Texture As ID3D12Resource, Family As Object))()
     Private ReadOnly backdropOutputFamily As New Object()
+    Private ReadOnly backdropCropFamily As New Object()
+    ' One color value per presenter, never an image, byte array or device allocation.
+    Private lastSolidImage As (Identity As Object, Revision As Integer)
+    Private lastSolidColor As Color4
     Private ReadOnly _ownerThread As Integer = Environment.CurrentManagedThreadId
     Private targetBytes As Long
     Private resolvedBytes As Long
@@ -51,6 +74,7 @@ Friend NotInheritable Class D3D12_CompositionPresenter
     Private lastSurfaceUse As Long
     Private lastGlyphUse As Long
     Private glyphPageBytes As Long
+    Private submittedPageCount As Integer
     Private Const BufferCount As Integer = 2
     Private ReadOnly _owner As Control
     Private ReadOnly _deviceManager As D3D12_DeviceManager
@@ -83,6 +107,11 @@ Friend NotInheritable Class D3D12_CompositionPresenter
     Friend Property PendingDamage As Rectangle
     Private parkedContent As ID3D12Resource
     Friend Property ChromeKey As Object
+    Private titleBase As ID3D12Resource
+    Private titleBaseKey As Object
+    Private pendingTitleKey As Object
+    Private titleRegion, titleOpaque As Rectangle
+    Private titleBytes As Long
     Private _renderCount As Long
     Private _framePublishedToAtlas As Boolean
     Friend Property Atlas As D3D12_WindowAtlas
@@ -184,8 +213,58 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         Return True
     End Function
 
+    Friend Property ViewParent As D3D12_CompositionPresenter
+    Friend Property ViewOffset As Point
+    Friend Property ViewOverlay As D3D12_PanelOverlay
+
+    ' The extra COM reference keeps the previous crop valid until a resize or rebind
+    ' is submitted. Never use a mutable view as an independently parked snapshot.
+    Friend Function TryShareParent(damage As Rectangle) As Boolean
+        If Atlas Is Nothing OrElse SampleScale <> 1 OrElse FloatTarget OrElse Not DirectCast(_owner, ID3D12ParentView).CanShareParent Then Return False
+        Dim parent = D3D12StartupDispatch.FindPresenter(_owner.Parent)
+        If parent Is Nothing OrElse parent.Atlas IsNot Atlas OrElse parent.ViewParent IsNot Nothing OrElse
+           parent.FloatTarget OrElse parent.SampleScale <> 1 OrElse Not parent.MatchesOwner() OrElse
+           parent.RetainedContent Is Nothing OrElse Not D3D12_BackgroundDependencies.Accept(_owner, _owner.Parent) Then Return False
+        Dim offset = _owner.Parent.PointToClient(_owner.PointToScreen(Point.Empty))
+        Dim region As New Rectangle(offset, _owner.ClientSize)
+        If Not _owner.Parent.ClientRectangle.Contains(region) Then Return False
+        Dim panel = TryCast(_owner, ModernPanel)
+        Dim overlay As D3D12_PanelOverlay = If(panel Is Nothing, Nothing, panel.GetViewOverlay())
+        If overlay.Ink.A > 0 AndAlso Not Atlas.CanCompositeOverlay Then Return False
+        Dim frame = D3D12_BackgroundDependencies.NextFrame()
+        D3D12_BackgroundDependencies.Sample(_owner, _owner.Parent, frame, region, New Point(-offset.X, -offset.Y), True)
+        D3D12_BackgroundDependencies.EndFrame(_owner, frame, True)
+        Dim changedMode = (overlay.Ink.A > 0) <> (ViewOverlay.Ink.A > 0) OrElse
+                          (overlay.Radius > 0) <> (ViewOverlay.Radius > 0)
+        If changedMode OrElse ViewParent IsNot parent OrElse ViewOffset <> offset OrElse parkedContent Is Nothing OrElse
+           parkedContent.NativePointer <> parent.RetainedContent.NativePointer Then
+            If _frames IsNot Nothing Then _deviceManager.RetireSubmittedResources(TakeFrameResources())
+            ReleaseParkedContent()
+            parkedContent = parent.RetainedContent.QueryInterface(Of ID3D12Resource)()
+            ViewParent = parent
+            ViewOffset = offset
+            Atlas.ViewChanged(Me)
+            damage = _owner.ClientRectangle
+            InvalidatePublication()
+        End If
+        ViewOverlay = overlay
+        If Not HasPublishedFrame Then
+            StageRetainedContent()
+        ElseIf overlay.Ink.A > 0 AndAlso Not damage.IsEmpty Then
+            ' The base comes from the producer, but this visual owns its blended atlas area.
+            Atlas.Stage(Me, damage)
+        End If
+        _renderCount += 1
+        If Not damage.IsEmpty Then D3D12_BackgroundDependencies.SourceChanged(_owner, damage)
+        Return True
+    End Function
+
     Friend Sub Park(retirements As List(Of Action))
         _framePublishedToAtlas = False
+        If ViewParent IsNot Nothing AndAlso Not D3D12_BackgroundDependencies.HasVisibleConsumers(_owner) Then
+            ReleaseParkedContent()
+            PendingDamage = _owner.ClientRectangle
+        End If
         If _frames Is Nothing Then Return ' Already snapshot-only (or never drew).
         If contentPublished Then
             parkedContent = RetainedContent.QueryInterface(Of ID3D12Resource)()
@@ -203,6 +282,12 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         Dim texture = parkedContent
         If texture Is Nothing Then Return
         parkedContent = Nothing
+        If ViewParent IsNot Nothing Then
+            ViewParent = Nothing
+            ViewOffset = Point.Empty
+            ViewOverlay = Nothing
+            Atlas?.ViewChanged(Me)
+        End If
         parkedBytes = 0
         _deviceManager.RetireSubmittedResources(AddressOf texture.Dispose)
     End Sub
@@ -324,7 +409,58 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         D3D_FrameTimeline.Log.TextBoxGpuStartDelay(hwnd, start.Value - execute, recordedQpc)
     End Sub
 
+    ' One bounded, unlabelled caption strip, captured after static chrome and before text.
+    ' Both copies run on the same direct queue. A cancelled capture must never become a hit.
+    Friend Function TryRestoreTitle(key As Object, ByRef opaque As Rectangle) As Boolean
+        If key Is Nothing OrElse FloatTarget OrElse SampleScale <> 1 OrElse GlobalOptions.HDR.Enabled OrElse
+           titleBytes > GlobalOptions.GpuCacheBudgetBytes \ 64 OrElse RenderBackendStartup.IsDesignerPreview Then
+            If titleBase IsNot Nothing Then DropTitleBase()
+            Return False
+        End If
+        If titleBase Is Nothing Then Return False
+        If Not Equals(titleBaseKey, key) OrElse titleRegion <> FrameClip Then
+            DropTitleBase()
+            Return False
+        End If
+        Dim target = recordingFrame.Resource
+        _commandList.ResourceBarrierTransition(target, ResourceStates.RenderTarget, ResourceStates.CopyDest)
+        _commandList.CopyTextureRegion(New TextureCopyLocation(target, 0UI), CUInt(FrameClip.X), CUInt(FrameClip.Y), 0,
+                                       New TextureCopyLocation(titleBase, 0UI), Nothing)
+        _commandList.ResourceBarrierTransition(target, ResourceStates.CopyDest, ResourceStates.RenderTarget)
+        opaque = titleOpaque
+        Return True
+    End Function
+
+    Friend Sub CaptureTitleBase(key As Object, opaque As Rectangle)
+        If FloatTarget OrElse SampleScale <> 1 OrElse GlobalOptions.HDR.Enabled OrElse RenderBackendStartup.IsDesignerPreview Then Return
+        Dim desc = ResourceDescription.Texture2D(Format.B8G8R8A8_UNorm, CUInt(FrameClip.Width), CUInt(FrameClip.Height), 1, 1)
+        Dim bytes = CLng(_deviceManager.Device.GetResourceAllocationInfo(0UI, desc).SizeInBytes)
+        If bytes > Math.Min(1024L * 1024, GlobalOptions.GpuCacheBudgetBytes \ 64) Then Return
+        FlushSolidRectangles()
+        Dim target = recordingFrame.Resource
+        titleBase = _deviceManager.Device.CreateCommittedResource(HeapType.Default, desc, ResourceStates.CopyDest)
+        titleBytes = bytes
+        titleRegion = FrameClip
+        titleOpaque = opaque
+        _commandList.ResourceBarrierTransition(target, ResourceStates.RenderTarget, ResourceStates.CopySource)
+        Dim box As New Vortice.Mathematics.Box(FrameClip.Left, FrameClip.Top, 0, FrameClip.Right, FrameClip.Bottom, 1)
+        _commandList.CopyTextureRegion(New TextureCopyLocation(titleBase, 0UI), 0, 0, 0, New TextureCopyLocation(target, 0UI), box)
+        _commandList.ResourceBarrierTransition(target, ResourceStates.CopySource, ResourceStates.RenderTarget)
+        _commandList.ResourceBarrierTransition(titleBase, ResourceStates.CopyDest, ResourceStates.CopySource)
+        pendingTitleKey = key
+    End Sub
+
+    Private Sub DropTitleBase()
+        Dim old = titleBase
+        titleBase = Nothing
+        titleBytes = 0
+        titleBaseKey = Nothing
+        pendingTitleKey = Nothing
+        If old IsNot Nothing Then _deviceManager.RetireSubmittedResources(AddressOf old.Dispose)
+    End Sub
+
     Private Sub CancelRecording()
+        pendingTitleKey = Nothing
         recordingTiming = False
         solidCount = 0
         If recordingFrame Is Nothing Then
@@ -356,6 +492,13 @@ Friend NotInheritable Class D3D12_CompositionPresenter
             End If
         Next
         unpublishedGlyphs.Clear()
+        ' The placed-page activation was recorded on the abandoned command list.
+        For i = glyphPages.Count - 1 To submittedPageCount Step -1
+            Dim page = glyphPages(i)
+            glyphPageBytes -= page.CacheBytes
+            glyphPages.RemoveAt(i)
+            page.Dispose()
+        Next
         ReleaseFrameUpload(recordingFrame)
         recordingFrame = Nothing
     End Sub
@@ -386,6 +529,11 @@ Friend NotInheritable Class D3D12_CompositionPresenter
             stagedTextures.Clear()
             Throw
         End Try
+        If pendingTitleKey IsNot Nothing Then
+            titleBaseKey = pendingTitleKey
+            pendingTitleKey = Nothing
+        End If
+        submittedPageCount = glyphPages.Count
         _deviceManager.CompleteCommandAllocator(frame.FenceValue)
         frame.LastUse = Environment.TickCount64
         If frame.Uploads.Count > 0 OrElse frame.UploadArena.HasPages OrElse frame.DescriptorArena.HasPages Then
@@ -504,12 +652,20 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         If source._deviceManager IsNot _deviceManager OrElse source.recordingFrame IsNot Nothing Then Return
         clip = Rectangle.Intersect(clip, FrameClip)
         If clip.Width <= 0 OrElse clip.Height <= 0 Then Return
+        Dim panelBounds = dest
+        If source.ViewParent IsNot Nothing Then
+            dest.Offset(-source.ViewOffset.X, -source.ViewOffset.Y)
+            dest.Size = New Drawing.Size(CInt(source.RetainedContent.Description.Width), CInt(source.RetainedContent.Description.Height))
+        End If
         Dim texture = source.RetainedContent.QueryInterface(Of ID3D12Resource)()
         recordingFrame.Uploads.Add(texture)
         If imagePipeline Is Nothing Then imagePipeline = _deviceManager.GetImages(FloatTarget)
         imagePipeline.DrawTexture(_commandList, recordingFrame.Uploads, recordingFrame.Rtv, texture, dest, _size, 1.0F, clip, scale:=SampleScale,
                                   encode:=Not FloatTarget AndAlso texture.Description.Format = Format.R16G16B16A16_Float,
                                   descriptorArena:=recordingFrame.DescriptorArena, cubicSampling:=True)
+        If source.ViewOverlay.Ink.A > 0 Then
+            source.ViewOverlay.Draw(_deviceManager.GetShapes(FloatTarget), _commandList, recordingFrame.Rtv, _size, panelBounds, clip, SampleScale)
+        End If
     End Sub
 
     Friend Sub DrawPremultipliedImage(width As Integer, height As Integer, bgra As Byte(), dest As RectangleF, opacity As Single,
@@ -558,9 +714,10 @@ Friend NotInheritable Class D3D12_CompositionPresenter
             If Not packed Then
                 Dim pageHeight = If(Not hasPage AndAlso height <= D3D12_GlyphPage.InitialHeight,
                                     D3D12_GlyphPage.InitialHeight, D3D12_GlyphPage.MaxHeight)
-                page = New D3D12_GlyphPage(_deviceManager.Device, pageFormat, glyphPageWidth, pageHeight)
+                page = New D3D12_GlyphPage(_deviceManager, pageFormat, glyphPageWidth, pageHeight)
                 glyphPages.Add(page)
                 glyphPageBytes += page.CacheBytes
+                page.Activate(_commandList)
                 packed = page.Pack(_deviceManager.Device, _commandList, width, height, bgra, recordingFrame.UploadArena, recordingFrame.Uploads, uv)
             End If
             If packed Then
@@ -575,8 +732,8 @@ Friend NotInheritable Class D3D12_CompositionPresenter
                            imageStorage:=Not glyphInk.HasValue AndAlso Not textTile, cubicSampling:=cubicSampling)
     End Sub
 
-    Private Shared Function TryGetSolidBgra(pixels As Byte(), ByRef color As Color4) As Boolean
-        Dim texels = System.Runtime.InteropServices.MemoryMarshal.Cast(Of Byte, UInteger)(pixels.AsSpan())
+    Private Shared Function TryGetSolidBgra(pixels As Byte(), ByRef color As Color4, Optional length As Integer = 0) As Boolean
+        Dim texels = System.Runtime.InteropServices.MemoryMarshal.Cast(Of Byte, UInteger)(pixels.AsSpan(0, If(length = 0, pixels.Length, length)))
         Dim first = texels(0)
         For i = 1 To texels.Length - 1
             If texels(i) <> first Then Return False
@@ -591,7 +748,8 @@ Friend NotInheritable Class D3D12_CompositionPresenter
 
     Friend Function DrawLinearTile(width As Integer, height As Integer, getPixels As Func(Of Byte()), dest As RectangleF,
                               uv As RectangleF, nearest As Boolean, key As Object, Optional sourceFormat As Format = Format.R16G16B16A16_Float,
-                              Optional cubicSampling As Boolean = False, Optional imageStorage As Boolean = True) As Boolean
+                              Optional cubicSampling As Boolean = False, Optional imageStorage As Boolean = True,
+                              Optional maskBounds As RectangleF = Nothing, Optional radius As Single = 0, Optional corners As Integer = 0, Optional streaming As Boolean = False) As Boolean
         FlushSolidRectangles()
         If recordingFrame Is Nothing Then Throw New InvalidOperationException("Drawing requires an open frame.")
         If dest.Width <= 0 OrElse dest.Height <= 0 OrElse Not dest.IntersectsWith(FrameClip) Then Return False
@@ -601,20 +759,41 @@ Friend NotInheritable Class D3D12_CompositionPresenter
             cacheKey = (If(sourceFormat = Format.R16G16B16A16_Float, D3D12_TextureCache.TextureKind.Tile, D3D12_TextureCache.TextureKind.Image),
                         key, width, height, sourceFormat)
         End If
+        Dim immutableKey = If(imageStorage AndAlso sourceFormat = Format.B8G8R8A8_UNorm AndAlso TypeOf key Is ValueTuple(Of Object, Integer),
+                              DirectCast(key, ValueTuple(Of Object, Integer)), Nothing)
+        If immutableKey.Item1 IsNot Nothing AndAlso lastSolidImage.Equals(immutableKey) Then
+            DrawConstantImage(lastSolidColor, dest, maskBounds, radius, corners)
+            Return True
+        End If
         Dim texture = AcquireTexture(cacheKey)
         If texture Is Nothing Then
             Dim expectedBytes = CLng(width) * height * If(sourceFormat = Format.R16G16B16A16_Float, 8, 4)
             Dim pixels = getPixels()
             If width <= 0 OrElse height <= 0 OrElse pixels Is Nothing OrElse pixels.LongLength <> expectedBytes Then Throw New ArgumentException("Unexpected cached texture size.")
+            Dim solid As Color4
+            If sourceFormat = Format.B8G8R8A8_UNorm AndAlso TryGetSolidBgra(pixels, solid) Then
+                If immutableKey.Item1 IsNot Nothing Then
+                    lastSolidImage = immutableKey
+                    lastSolidColor = solid
+                End If
+                DrawConstantImage(solid, dest, maskBounds, radius, corners)
+                Return True
+            End If
             texture = imagePipeline.UploadTexture(_commandList, recordingFrame.Uploads, recordingFrame.Uploads, width, height, pixels, sourceFormat,
-                                                  recordingFrame.UploadArena, packGray:=cacheKey IsNot Nothing, imageStorage:=imageStorage)
+                                                  recordingFrame.UploadArena, packGray:=imageStorage AndAlso cacheKey IsNot Nothing, imageStorage:=imageStorage, streaming:=streaming)
             If cacheKey IsNot Nothing Then stagedTextures.Add(cacheKey, (texture, Nothing))
         End If
         imagePipeline.DrawTexture(_commandList, recordingFrame.Uploads, recordingFrame.Rtv, texture, dest, _size, 1, FrameClip,
+                                  maskBounds:=maskBounds, radius:=radius, corners:=corners,
                                   scale:=SampleScale, encode:=Not FloatTarget AndAlso sourceFormat = Format.R16G16B16A16_Float,
                                   uv:=uv, pointSample:=nearest, descriptorArena:=recordingFrame.DescriptorArena, cubicSampling:=cubicSampling)
         Return True
     End Function
+
+    Private Sub DrawConstantImage(color As Color4, dest As RectangleF, mask As RectangleF, radius As Single, corners As Integer)
+        If color.A > 0 Then imagePipeline.DrawSolid(_commandList, recordingFrame.Rtv, color, dest, _size, 1, FrameClip,
+                                                   mask, radius, corners, SampleScale)
+    End Sub
 
     Private Function AcquireTexture(key As Object) As ID3D12Resource
         If key Is Nothing Then Return Nothing
@@ -660,7 +839,7 @@ Friend NotInheritable Class D3D12_CompositionPresenter
                                     Optional sourceVersion As Integer = 0, Optional sourceIdentity As Object = Nothing)
         FlushSolidRectangles()
         If recordingFrame Is Nothing Then Throw New InvalidOperationException("Drawing requires an open frame.")
-        If dest.Width <= 0 OrElse dest.Height <= 0 OrElse image Is Nothing Then Return
+        If dest.Width <= 0 OrElse dest.Height <= 0 OrElse image Is Nothing OrElse Not dest.IntersectsWith(FrameClip) Then Return
         Dim down = If(radius > 0 AndAlso passes > 0, Math.Max(1, downsample), 1)
         Dim size As New Size(Math.Max(1, CInt(Math.Ceiling(dest.Width / down))), Math.Max(1, CInt(Math.Ceiling(dest.Height / down))))
         Dim target As New Rectangle(0, 0, size.Width, size.Height)
@@ -669,27 +848,44 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         Dim cover As New RectangleF((size.Width - scaled.Width) / 2, (size.Height - scaled.Height) / 2, scaled.Width, scaled.Height)
         If imagePipeline Is Nothing Then imagePipeline = _deviceManager.GetImages(FloatTarget)
         Dim imageKey = D3D12_PaintContext.ImageCacheKey(image)
+        If sourceIdentity Is Nothing AndAlso sourceVersion = 0 AndAlso lastSolidImage.Equals(imageKey) Then
+            DrawConstantImage(lastSolidColor, dest, Nothing, 0, 0)
+            Return
+        End If
         Dim sourceKey As Object = (imageKey, sourceVersion, sourceIdentity)
         Dim sourceFamily = If(sourceIdentity, imageKey.Identity)
+        If radius <= 0 OrElse passes <= 0 Then
+            ' Sample the cover crop directly instead of resampling a window-sized intermediate.
+            Dim uv As New RectangleF(-cover.X / cover.Width, -cover.Y / cover.Height, size.Width / cover.Width, size.Height / cover.Height)
+            Dim texture = GetBackdropSource(image, sourceKey, sourceFamily, recordingFrame, dest, sourceIdentity Is Nothing AndAlso sourceVersion = 0, uv)
+            If texture Is Nothing Then Return
+            imagePipeline.DrawTexture(_commandList, recordingFrame.Uploads, recordingFrame.Rtv, texture, dest, _size, 1, FrameClip,
+                                      scale:=SampleScale, uv:=uv, descriptorArena:=recordingFrame.DescriptorArena, cubicSampling:=True)
+            Return
+        End If
         Dim key = (D3D12_TextureCache.TextureKind.Backdrop, sourceKey, size, radius, passes, down)
         Dim frame = recordingFrame
         Dim output = AcquireTexture(key)
         If output Is Nothing Then
+            Dim source = GetBackdropSource(image, sourceKey, sourceFamily, frame, dest, sourceIdentity Is Nothing AndAlso sourceVersion = 0)
+            If source Is Nothing Then Return
             Dim rtv As CpuDescriptorHandle
             output = CreateEffectTarget(size, rtv)
-            Dim source = GetBackdropSource(image, sourceKey, sourceFamily, frame)
             _deviceManager.GetImages().DrawTexture(_commandList, frame.Uploads, rtv, source, cover, size, 1, target, descriptorArena:=frame.DescriptorArena, cubicSampling:=True)
             _commandList.ResourceBarrierTransition(output, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource)
-            If radius > 0 AndAlso passes > 0 Then
-                Dim sigma = CSng(Math.Sqrt(passes / 3.0R) * radius / down)
-                For axis = 0 To 1
-                    Dim nextTarget = CreateEffectTarget(size, rtv)
-                    _deviceManager.GetImages().DrawTexture(_commandList, frame.Uploads, rtv, output, target, size, 1, target,
-                                              sigma:=sigma, stepX:=If(axis = 0, 1.0F / size.Width, 0), stepY:=If(axis = 1, 1.0F / size.Height, 0), descriptorArena:=frame.DescriptorArena)
-                    _commandList.ResourceBarrierTransition(nextTarget, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource)
-                    output = nextTarget
-                Next
-            End If
+            ' The horizontal pass consumes the cover. Reuse the cover for the final pass;
+            ' clear it first because the image pipeline uses premultiplied alpha blending.
+            Dim sigma = CSng(Math.Sqrt(passes / 3.0R) * radius / down)
+            Dim scratchView As CpuDescriptorHandle
+            Dim scratch = CreateEffectTarget(size, scratchView)
+            _deviceManager.GetImages().DrawTexture(_commandList, frame.Uploads, scratchView, output, target, size, 1, target,
+                sigma:=sigma, stepX:=1.0F / size.Width, descriptorArena:=frame.DescriptorArena)
+            _commandList.ResourceBarrierTransition(scratch, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource)
+            _commandList.ResourceBarrierTransition(output, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget)
+            _commandList.ClearRenderTargetView(rtv, New Color4(0, 0, 0, 0))
+            _deviceManager.GetImages().DrawTexture(_commandList, frame.Uploads, rtv, scratch, target, size, 1, target,
+                sigma:=sigma, stepY:=1.0F / size.Height, descriptorArena:=frame.DescriptorArena)
+            _commandList.ResourceBarrierTransition(output, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource)
             ' Keep the latest result produced by this presenter. Other presenters can reuse
             ' this result by exact key, and GPU work has its own reference to the prior size.
             stagedTextures.Add(key, (output, backdropOutputFamily))
@@ -697,23 +893,70 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         imagePipeline.DrawTexture(_commandList, frame.Uploads, frame.Rtv, output, dest, _size, 1, FrameClip, scale:=SampleScale, descriptorArena:=frame.DescriptorArena, cubicSampling:=True)
     End Sub
 
-    Private Function GetBackdropSource(image As Image, key As Object, family As Object, frame As BackBufferFrame) As ID3D12Resource
-        Dim cacheKey = (D3D12_TextureCache.TextureKind.BackdropSource, key)
+    ' Nothing means the solid fallback has already painted the destination.
+    Private Function GetBackdropSource(image As Image, key As Object, family As Object, frame As BackBufferFrame,
+                                       dest As RectangleF, immutable As Boolean, Optional ByRef uv As RectangleF = Nothing) As ID3D12Resource
+        Dim cacheKey As Object = (D3D12_TextureCache.TextureKind.BackdropSource, key)
         Dim source = AcquireTexture(cacheKey)
         If source Is Nothing Then
+            Dim region = New Rectangle(Point.Empty, image.Size)
+            If Not uv.IsEmpty AndAlso FrameClip <> _owner.ClientRectangle AndAlso TypeOf image Is Bitmap AndAlso Not GlobalOptions.HDR.Enabled Then
+                Dim crop = BackdropCrop(image.Size, dest, FrameClip, uv)
+                If Not crop.IsEmpty Then
+                    region = crop
+                    cacheKey = (D3D12_TextureCache.TextureKind.BackdropSource, key, region)
+                    source = AcquireTexture(cacheKey)
+                    If source IsNot Nothing Then Return source
+                End If
+            End If
             ' UploadTexture copies into fence-owned upload memory synchronously. Reuse the
             ' CPU staging buffer instead of allocating a full wallpaper on the LOH per miss.
-            Dim pixels = System.Buffers.ArrayPool(Of Byte).Shared.Rent(image.Width * image.Height * 4)
+            Dim pixels = System.Buffers.ArrayPool(Of Byte).Shared.Rent(region.Width * region.Height * 4)
             Try
-                D3D12_PaintContext.DecodeImage(image, pixels)
-                source = _deviceManager.GetImages().UploadTexture(_commandList, frame.Uploads, frame.Uploads, image.Width, image.Height,
+                If region.Size = image.Size Then
+                    D3D_BitmapStorage.DecodeImage(image, pixels)
+                Else
+                    D3D_BitmapStorage.DecodeRegion(image, region, pixels)
+                End If
+                ' A constant stays constant under cover sampling and both blur passes.
+                ' The rented array may contain unrelated bytes beyond the decoded region.
+                Dim solid As Color4
+                If TryGetSolidBgra(pixels, solid, region.Width * region.Height * 4) Then
+                    If immutable AndAlso region.Size = image.Size Then
+                        lastSolidImage = D3D12_PaintContext.ImageCacheKey(image)
+                        lastSolidColor = solid
+                    End If
+                    DrawConstantImage(solid, dest, Nothing, 0, 0)
+                    Return Nothing
+                End If
+                source = _deviceManager.GetImages().UploadTexture(_commandList, frame.Uploads, frame.Uploads, region.Width, region.Height,
                     pixels, Format.B8G8R8A8_UNorm, frame.UploadArena, packGray:=True, imageStorage:=True)
             Finally
                 System.Buffers.ArrayPool(Of Byte).Shared.Return(pixels)
             End Try
-            stagedTextures.Add(cacheKey, (source, (D3D12_TextureCache.TextureKind.BackdropSource, family)))
+            ' A caption strip must not evict the full wallpaper used by other presenters.
+            Dim cacheFamily As Object = If(region.Size = image.Size, CObj((D3D12_TextureCache.TextureKind.BackdropSource, family)), backdropCropFamily)
+            stagedTextures.Add(cacheKey, (source, cacheFamily))
         End If
         Return source
+    End Function
+
+    Friend Shared Function BackdropCrop(size As Drawing.Size, dest As RectangleF, clip As Rectangle, ByRef uv As RectangleF) As Rectangle
+        Dim visible = RectangleF.Intersect(dest, clip)
+        If visible.Width <= 0 OrElse visible.Height <= 0 Then Return Rectangle.Empty
+        Dim dx = uv.Width * size.Width / dest.Width, dy = uv.Height * size.Height / dest.Height
+        ' Image.hlsl switches to fractional tap spacing above 2 texels per output pixel.
+        ' Keep the original sampling grid in that case. Otherwise four taps plus a guard suffice.
+        If dx > 2 OrElse dy > 2 Then Return Rectangle.Empty
+        Dim x = uv.X * size.Width, y = uv.Y * size.Height
+        Dim crop = Rectangle.FromLTRB(Math.Max(0, CInt(Math.Floor(x + (visible.Left - dest.Left) * dx)) - 5),
+                                      Math.Max(0, CInt(Math.Floor(y + (visible.Top - dest.Top) * dy)) - 5),
+                                      Math.Min(size.Width, CInt(Math.Ceiling(x + (visible.Right - dest.Left) * dx)) + 5),
+                                      Math.Min(size.Height, CInt(Math.Ceiling(y + (visible.Bottom - dest.Top) * dy)) + 5))
+        If crop.Width <= 0 OrElse crop.Height <= 0 OrElse CLng(crop.Width) * crop.Height * 2 >= CLng(size.Width) * size.Height Then Return Rectangle.Empty
+        uv = New RectangleF((x - crop.X) / crop.Width, (y - crop.Y) / crop.Height,
+                            uv.Width * size.Width / crop.Width, uv.Height * size.Height / crop.Height)
+        Return crop
     End Function
 
     Private Function CreateEffectTarget(size As Size, ByRef rtv As CpuDescriptorHandle) As ID3D12Resource
@@ -1252,6 +1495,7 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         glyphPages = New List(Of D3D12_GlyphPage)()
         glyphBytes = 0
         glyphPageBytes = 0
+        submittedPageCount = 0
         unpublishedGlyphs.Clear()
         Return Sub()
                    For Each batch In retiredBatches.Values
@@ -1276,6 +1520,11 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         Dim resolveRtv = resolveHeap
         Dim resolvedTexture = resolved
         Dim readback = designerReadback
+        Dim retiredTitle = titleBase
+        titleBase = Nothing
+        titleBaseKey = Nothing
+        pendingTitleKey = Nothing
+        titleBytes = 0
         designerReadback = Nothing
         _frames = Nothing
         _commandList = Nothing
@@ -1306,13 +1555,14 @@ Friend NotInheritable Class D3D12_CompositionPresenter
                    resolveRtv?.Dispose()
                    resolvedTexture?.Dispose()
                    readback?.Dispose()
+                   retiredTitle?.Dispose()
                    rtv?.Dispose()
                End Sub
     End Function
 
     Private ReadOnly Property CacheBytes As Long Implements D3D_IRenderCacheOwner.CacheBytes
         Get
-            Return targetBytes + resolvedBytes + parkedBytes + glyphBytes + glyphPageBytes
+            Return targetBytes + resolvedBytes + parkedBytes + glyphBytes + glyphPageBytes + titleBytes
         End Get
     End Property
 
@@ -1328,6 +1578,10 @@ Friend NotInheritable Class D3D12_CompositionPresenter
             recordingFrame Is Nothing AndAlso Not D3D_V5Presentation.IsRendering
     End Function
 
+    Private Function TitleOverBudget() As Boolean
+        Return titleBytes > GlobalOptions.GpuCacheBudgetBytes \ 64
+    End Function
+
     Private Function CanEvictParked() As Boolean
         Return parkedContent IsNot Nothing AndAlso Not D3D_ControlTreeWalker.IsEffectivelyVisible(_owner) AndAlso
             Not D3D12_BackgroundDependencies.HasVisibleConsumers(_owner)
@@ -1336,6 +1590,7 @@ Friend NotInheritable Class D3D12_CompositionPresenter
     Private ReadOnly Property OldestUseTick As Long Implements D3D_IRenderCacheOwner.OldestUseTick
         Get
             If Not CanTrim() Then Return Long.MaxValue
+            If TitleOverBudget() Then Return 0
             If CanEvictParked() Then Return lastSurfaceUse
             Return If(glyphs.Count > 0 OrElse glyphPages.Count > 0, lastGlyphUse, Long.MaxValue)
         End Get
@@ -1343,6 +1598,10 @@ Friend NotInheritable Class D3D12_CompositionPresenter
 
     Private Function TrimOldest() As Boolean Implements D3D_IRenderCacheOwner.TrimOldest
         If Not CanTrim() Then Return False
+        If TitleOverBudget() Then
+            DropTitleBase()
+            Return True
+        End If
         If CanEvictParked() Then
             D3D12StartupDispatch.SuspendPresentation(_owner)
             Return True
@@ -1359,6 +1618,8 @@ Friend NotInheritable Class D3D12_CompositionPresenter
 
     Friend Sub ReleaseOptionalCaches() Implements D3D_IOptionalRenderCacheOwner.ReleaseOptionalCaches
         If Not CanTrim() Then Return
+        lastSolidImage = Nothing
+        DropTitleBase()
         If CanEvictParked() Then
             D3D12StartupDispatch.SuspendPresentation(_owner)
             Return

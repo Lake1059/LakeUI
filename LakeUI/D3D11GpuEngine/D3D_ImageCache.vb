@@ -10,7 +10,7 @@ Imports Vortice.Mathematics
 ''' <summary>
 ''' D3D_ImageCache 将 Image/Icon/Bitmap 上传为 GPU bitmap，并按 source identity、尺寸、frame index、device generation 建 key。
 ''' 它缓存 GPU bitmap，不缓存预缩放 CPU bitmap；图片缩放由 GPU sampler 完成。
-''' CPU 解码只允许短生命周期 staging；GIF/多帧图只按 frame index 缓存当前帧，源 Image 所有权仍属于调用方。
+''' CPU 解码只允许短生命周期 staging；动图纹理按帧索引复用并受全局缓存预算约束，源 Image 所有权仍属于调用方。
 ''' </summary>
 Public NotInheritable Class D3D_ImageCache
     Implements IDisposable
@@ -77,6 +77,23 @@ Public NotInheritable Class D3D_ImageCache
             End Try
         End SyncLock
     End Function
+
+    Friend Sub DrawAnimationFrame(context As D3D_PaintContext, frame As D3D_AnimationFrameDecoder, dest As RectangleF, source As RectangleF)
+        context.BeginTextureUse()
+        Dim dc = context.DeviceContext
+        Dim texture = _textureCache.AcquireTexture(frame.CacheKey, context.DeviceGeneration, frame.Pixels.LongLength,
+            Function()
+                Dim props As New BitmapProperties1(New Vortice.DCommon.PixelFormat(Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), 96, 96, BitmapOptions.None)
+                Dim pinned = GCHandle.Alloc(frame.Pixels, GCHandleType.Pinned)
+                Try
+                    Return dc.CreateBitmap(New SizeI(frame.Width, frame.Height), pinned.AddrOfPinnedObject(), CUInt(frame.Width * 4), props)
+                Finally
+                    pinned.Free()
+                End Try
+            End Function)
+        Dim region As Vortice.RawRectF? = D3D_PaintContext.ToRawRect(source)
+        dc.DrawBitmap(texture, D3D_PaintContext.ToRawRect(dest), 1.0F, InterpolationMode.HighQualityCubic, region, Nothing)
+    End Sub
 
     Public Sub DrawImage(context As D3D_PaintContext,
                          image As Image,

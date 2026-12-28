@@ -309,6 +309,7 @@ Public Class ThisIsYourWindow
     ''' <summary>每个被附加窗体的独立运行时状态。</summary>
     Friend Class PerFormState
         Public Dx12ChromeRevision As Long
+        Public Dx12TextRevision As Long
         Public SystemBorderRequested As Boolean
         Public HostUsesColorKey As Boolean
         Public ReadOnly HostForm As Form
@@ -1307,6 +1308,7 @@ Public Class ThisIsYourWindow
     Private Sub InvalidateTitleText(s As PerFormState, Optional immediate As Boolean = False)
         If s Is Nothing OrElse s.HostForm Is Nothing OrElse s.HostForm.IsDisposed OrElse Not s.HostForm.IsHandleCreated Then Return
         s.Dx12ChromeRevision += 1
+        s.Dx12TextRevision += 1
         RecalculateButtonBounds(s)
         Dim newDirty As Rectangle = 获取标题文字脏区(s)
         Dim dirty As Rectangle = 合并脏区(s.LastTitleTextDirtyRect, newDirty)
@@ -3863,7 +3865,7 @@ Public Class ThisIsYourWindow
         End Sub
 
         Public Function CoversDirtyRegion(dirtyRegion As Rectangle) As Boolean Implements D3D_IGpuDirtyRegionCoverage.CoversDirtyRegion
-            ' 每次均在 clip 内从背景到文字重建，标题栏和边框不依赖上一帧像素。
+            ' 文字脏区可先恢复无文字的底图；其余情况在 clip 内重建。
             Return True
         End Function
 

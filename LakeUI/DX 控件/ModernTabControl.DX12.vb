@@ -5,7 +5,14 @@ Partial Public Class ModernTabControl
     Implements ID3D12Renderable
 
     Partial Private Class 透明内容面板
-        Implements ID3D12Renderable
+        Implements ID3D12Renderable, ID3D12ParentView
+
+        Private ReadOnly Property CanShareParent As Boolean Implements ID3D12ParentView.CanShareParent
+            Get
+                Return _backgroundSource Is Nothing AndAlso BackColor.A = 0 AndAlso Parent Is _ownerControl
+            End Get
+        End Property
+
         Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
             If _backgroundSource IsNot Nothing Then
                 context.DrawBackgroundSource(_backgroundSource, ClientRectangle)

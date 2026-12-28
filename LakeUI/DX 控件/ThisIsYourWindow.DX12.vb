@@ -17,17 +17,36 @@ Partial Public Class ThisIsYourWindow
             If state IsNot Nothing AndAlso 获取CaptionOverlay(state) Is Me Then _owner.RecalculateButtonBounds(state)
         End Sub
 
-        Friend Function ChromeCacheKey() As Object
+        Friend Function ChromeCacheKey(Optional backgroundOnly As Boolean = False) As Object
             Dim state = _owner.查找状态(_form)
             If state Is Nothing OrElse (_owner.BackdropMode <> BackdropModeEnum.None AndAlso _owner.BackdropMode <> BackdropModeEnum.Image) Then Return Nothing
-            Return (state.Dx12ChromeRevision, _viewportOrigin, _viewportSize, Size, D3D_DpiContext.FromControl(_form).Scale, _form.WindowState,
-                    _form.Text, _form.Icon, _form.ShowIcon, _form.MaximizeBox, _form.MinimizeBox, _form.Font,
+            Dim revision = If(backgroundOnly, state.Dx12ChromeRevision - state.Dx12TextRevision, state.Dx12ChromeRevision)
+            Return (revision, _viewportOrigin, _viewportSize, Size, D3D_DpiContext.FromControl(_form).Scale, _form.WindowState,
+                    If(backgroundOnly, String.Empty, _form.Text), _form.Icon, _form.ShowIcon, _form.MaximizeBox, _form.MinimizeBox, _form.Font,
                     state.IsFullScreen, _owner.当前使用圆角模式(state), state.Activated, state.HoverHit, state.PressedHit, state.LayoutSignature,
                     GlobalOptions.GlobalTextQuality, D3D_HdrOutput.ImageRevision)
         End Function
 
         Public Sub RenderGpu12(context As D3D12_PaintContext) Implements ID3D12Renderable.RenderGpu12
-            context.AtOffset(New Point(-_viewportOrigin.X, -_viewportOrigin.Y), Sub() _owner.RenderWindowDX12(context, _form, _viewportSize, layoutPrepared:=True))
+            Dim state = _owner.查找状态(_form)
+            Dim key As Object = Nothing
+            If state IsNot Nothing AndAlso 获取CaptionOverlay(state) Is Me AndAlso state.Dx12TextRevision > 0 AndAlso
+               _owner.BackdropMode = BackdropModeEnum.Image AndAlso _owner._标题栏背景图片 Is Nothing AndAlso
+               _owner._图标来源 <> IconSourceEnum.Custom Then
+                Dim textArea = _owner.获取标题文字脏区(state)
+                textArea.Offset(-_viewportOrigin.X, -_viewportOrigin.Y)
+                textArea.Intersect(ClientRectangle)
+                If textArea = context.DirtyRectangle AndAlso textArea <> ClientRectangle Then key = ChromeCacheKey(True)
+            End If
+            Dim restored = context.TryRestoreTitle(key)
+            context.AtOffset(New Point(-_viewportOrigin.X, -_viewportOrigin.Y),
+                Sub()
+                    If restored Then
+                        _owner.绘制标题文字_DX12(context, state)
+                    Else
+                        _owner.RenderWindowDX12(context, _form, _viewportSize, layoutPrepared:=True, titleKey:=key)
+                    End If
+                End Sub)
         End Sub
     End Class
 
@@ -87,7 +106,7 @@ Partial Public Class ThisIsYourWindow
     Private Sub RenderWindowDX12(context As D3D12_PaintContext,
                                     targetForm As Form,
                                     viewportSize As Size,
-                                    Optional layoutPrepared As Boolean = False)
+                                    Optional layoutPrepared As Boolean = False, Optional titleKey As Object = Nothing)
         Dim s = 查找状态(targetForm)
         If context Is Nothing OrElse s Is Nothing Then Return
         ' 标题栏布局必须使用整窗的真实客户区尺寸，不能使用 overlay 自身的裁剪尺寸。
@@ -136,7 +155,10 @@ Partial Public Class ThisIsYourWindow
             If s.HostForm.MinimizeBox Then 绘制控制按钮_DX12(context, s, s.MinRect, HTMINBUTTON)
         End If
         绘制窗口边框_DX12(context, s, w, h, active)
-        If drawCaption Then 绘制标题文字_DX12(context, s)
+        If drawCaption Then
+            If titleKey IsNot Nothing Then context.CaptureTitleBase(titleKey)
+            绘制标题文字_DX12(context, s)
+        End If
     End Sub
 
     Private Function 绘制毛玻璃背景_DX12(context As D3D12_PaintContext,

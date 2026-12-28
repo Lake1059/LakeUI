@@ -60,7 +60,7 @@ Friend NotInheritable Class D3D12_ImagePipeline
 
     Friend Function UploadTexture(list As ID3D12GraphicsCommandList, resources As List(Of IDisposable), owners As List(Of IDisposable),
                                   width As Integer, height As Integer, pixels As Byte(), uploadFormat As Format, Optional arena As D3D12_UploadArena = Nothing,
-                                  Optional packGray As Boolean = False, Optional imageStorage As Boolean = False) As ID3D12Resource
+                                  Optional packGray As Boolean = False, Optional imageStorage As Boolean = False, Optional streaming As Boolean = False) As ID3D12Resource
         Dim format = uploadFormat
         Dim grayFormat = Format.Unknown
         If (imageStorage OrElse packGray) AndAlso uploadFormat = Format.B8G8R8A8_UNorm Then
@@ -76,7 +76,13 @@ Friend NotInheritable Class D3D12_ImagePipeline
         Dim stride = D3D_BitmapStorage.PixelBytes(desc.Format)
         Dim rowBytes = width * stride
         Dim pack = desc.Format <> uploadFormat
-        Dim texture = device.CreateCommittedResource(HeapType.Default, desc, ResourceStates.CopyDest)
+        Dim texture As ID3D12Resource = Nothing
+        If streaming AndAlso arena IsNot Nothing Then texture = arena.AcquireStreamTexture(device, desc)
+        If texture Is Nothing Then
+            texture = device.CreateCommittedResource(HeapType.Default, desc, ResourceStates.CopyDest)
+        Else
+            list.ResourceBarrierTransition(texture, ResourceStates.PixelShaderResource, ResourceStates.CopyDest)
+        End If
         owners.Add(texture)
         Dim layout(0) As PlacedSubresourceFootPrint
         Dim rows(0) As UInteger
@@ -86,7 +92,7 @@ Friend NotInheritable Class D3D12_ImagePipeline
         Dim upload As ID3D12Resource
         Dim baseOffset As Integer
         If arena IsNot Nothing Then
-            Dim allocation = arena.Allocate(device, CInt(total), 512, resources)
+            Dim allocation = arena.Allocate(device, CInt(total), 512, resources, streaming)
             upload = allocation.Resource
             baseOffset = allocation.Offset
         Else

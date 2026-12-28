@@ -294,7 +294,7 @@ Public NotInheritable Class D3D12_PaintContext
         Dim width = image.Width
         Dim height = image.Height
         Dim key As Object = If(immutable, CObj(ImageCacheKey(image)), Nothing)
-        presenter.DrawLinearTile(width, height, Function() DecodeImage(image), bounds, Nothing, False, key,
+        presenter.DrawLinearTile(width, height, Function() D3D_BitmapStorage.DecodeImage(image), bounds, Nothing, False, key,
                                  Vortice.DXGI.Format.B8G8R8A8_UNorm, cubicSampling:=True)
     End Sub
 
@@ -303,8 +303,15 @@ Public NotInheritable Class D3D12_PaintContext
     ' For decoder-owned images whose contents do not change during their lifetime.
     Friend Sub DrawImmutableImage(image As Image, destination As RectangleF)
         Dim key = ImageCacheKey(image)
-        presenter.DrawLinearTile(image.Width, image.Height, Function() DecodeImage(image), Map(destination), Nothing, False, key,
+        presenter.DrawLinearTile(image.Width, image.Height, Function() D3D_BitmapStorage.DecodeImage(image), Map(destination), Nothing, False, key,
                                  Vortice.DXGI.Format.B8G8R8A8_UNorm, cubicSampling:=True)
+    End Sub
+
+    Friend Sub DrawAnimationFrame(frame As D3D_AnimationFrameDecoder, dest As RectangleF, mask As RectangleF, radius As Single, corners As Integer, source As RectangleF)
+        Dim uv As New RectangleF(source.X / frame.Width, source.Y / frame.Height, source.Width / frame.Width, source.Height / frame.Height)
+        presenter.DrawLinearTile(frame.Width, frame.Height, Function() frame.Pixels, Map(dest), uv, False, If(frame.StreamFrames, Nothing, frame.CacheKey),
+                                 Vortice.DXGI.Format.B8G8R8A8_UNorm, cubicSampling:=True, imageStorage:=False, streaming:=frame.StreamFrames,
+                                 maskBounds:=Map(mask), radius:=radius, corners:=corners)
     End Sub
 
     Friend Sub DrawMaskedImage(image As Image, destination As RectangleF, mask As RectangleF, radius As Single, corners As Integer,
@@ -318,50 +325,12 @@ Public NotInheritable Class D3D12_PaintContext
             Dim crop = sourceRect.Value
             uv = New RectangleF(crop.X / image.Width, crop.Y / image.Height, crop.Width / image.Width, crop.Height / image.Height)
         End If
-        presenter.DrawPremultipliedImage(image.Width, image.Height, DecodeImage(image), mappedDestination, 1, Map(mask), radius, corners,
+        presenter.DrawPremultipliedImage(image.Width, image.Height, D3D_BitmapStorage.DecodeImage(image), mappedDestination, 1, Map(mask), radius, corners,
                                          sourceUV:=uv, cubicSampling:=cubicSampling)
     End Sub
 
     Friend Shared Function ImageCacheKey(image As Image) As (Identity As Object, Revision As Integer)
         Return (immutableImageKeys.GetValue(image, Function(source) New Object()), D3D_HdrOutput.ImageRevision)
-    End Function
-
-    Friend Shared Function DecodeImage(image As Image, Optional destination As Byte() = Nothing) As Byte()
-        SyncLock image
-            Dim source = TryCast(image, Bitmap)
-            If source IsNot Nothing AndAlso source.PixelFormat = Imaging.PixelFormat.Format32bppPArgb AndAlso Not D3D_HdrOutput.ShouldMapImages Then
-                Return ReadPArgb(source, destination)
-            End If
-            Using bitmap As New Bitmap(image.Width, image.Height, Imaging.PixelFormat.Format32bppPArgb)
-                Using graphics = Drawing.Graphics.FromImage(bitmap)
-                    graphics.CompositingMode = Drawing2D.CompositingMode.SourceCopy
-                    graphics.DrawImage(image, New Rectangle(0, 0, bitmap.Width, bitmap.Height), 0, 0, image.Width, image.Height, GraphicsUnit.Pixel)
-                End Using
-                D3D_HdrOutput.MapBitmapForImageUpload(bitmap)
-                Return ReadPArgb(bitmap, destination)
-            End Using
-        End SyncLock
-    End Function
-
-    Private Shared Function ReadPArgb(bitmap As Bitmap, bytes As Byte()) As Byte()
-        Dim width = bitmap.Width
-        Dim height = bitmap.Height
-        Dim data = bitmap.LockBits(New Rectangle(0, 0, width, height), Imaging.ImageLockMode.ReadOnly, Imaging.PixelFormat.Format32bppPArgb)
-        Try
-            Dim stride = width * 4
-            Dim length = stride * height
-            If bytes Is Nothing Then bytes = New Byte(length - 1) {}
-            If data.Stride = stride Then
-                Runtime.InteropServices.Marshal.Copy(data.Scan0, bytes, 0, length)
-            Else
-                For y = 0 To height - 1
-                    Runtime.InteropServices.Marshal.Copy(data.Scan0 + y * data.Stride, bytes, y * stride, stride)
-                Next
-            End If
-            Return bytes
-        Finally
-            bitmap.UnlockBits(data)
-        End Try
     End Function
 
     Friend Sub DrawBlurredBackdrop(image As Image, bounds As RectangleF, radius As Integer, passes As Integer, downsample As Integer,
@@ -633,6 +602,14 @@ Public NotInheritable Class D3D12_PaintContext
         ' Lay down the fallback first so premultiplied pixels on the explicit surface
         ' also blend correctly where a partially overlapping source is translucent.
         DrawInherited(clip, presenter.OwnerControl.Parent, source, fillOwnerColor:=True)
+    End Sub
+
+    Friend Function TryRestoreTitle(key As Object) As Boolean
+        Return presenter.TryRestoreTitle(key, opaqueRect)
+    End Function
+
+    Friend Sub CaptureTitleBase(key As Object)
+        presenter.CaptureTitleBase(key, opaqueRect)
     End Sub
 
     Friend Sub EndFrame(success As Boolean)

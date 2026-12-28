@@ -9,6 +9,21 @@ Friend NotInheritable Class D3D12_UploadArena
     Private ReadOnly pages As New List(Of ID3D12Resource)()
     Private pageIndex As Integer
     Private cursor As Integer
+    Private streamUpload As ID3D12Resource
+    Private streamTexture As ID3D12Resource
+    Private streamUsed As Boolean
+
+    ' One small animated icon per fence slot. Start and end in the same state so an
+    ' abandoned command list never changes the state expected by the next recording.
+    Friend Function AcquireStreamTexture(device As ID3D12Device, desc As ResourceDescription) As ID3D12Resource
+        If desc.Width > 256 OrElse desc.Height > 256 Then Return Nothing
+        If streamTexture Is Nothing Then
+            streamTexture = device.CreateCommittedResource(HeapType.Default, desc, ResourceStates.PixelShaderResource)
+        End If
+        Dim prior = streamTexture.Description
+        If prior.Width <> desc.Width OrElse prior.Height <> desc.Height OrElse prior.Format <> desc.Format Then Return Nothing
+        Return streamTexture.QueryInterface(Of ID3D12Resource)()
+    End Function
 
     Friend Structure Allocation
         Public ReadOnly Resource As ID3D12Resource
@@ -22,16 +37,17 @@ Friend NotInheritable Class D3D12_UploadArena
 
     Friend ReadOnly Property HasPages As Boolean
         Get
-            Return pages.Count > 0
+            Return pages.Count > 0 OrElse streamUpload IsNot Nothing OrElse streamTexture IsNot Nothing
         End Get
     End Property
 
     Friend Sub Reset()
+        streamUsed = False
         pageIndex = 0
         cursor = 0
     End Sub
 
-    Friend Function Allocate(device As ID3D12Device, size As Integer, alignment As Integer, overflow As List(Of IDisposable)) As Allocation
+    Friend Function Allocate(device As ID3D12Device, size As Integer, alignment As Integer, overflow As List(Of IDisposable), Optional streaming As Boolean = False) As Allocation
         If size <= 0 Then Throw New ArgumentOutOfRangeException(NameOf(size))
         If alignment <= 0 OrElse (alignment And (alignment - 1)) <> 0 Then Throw New ArgumentOutOfRangeException(NameOf(alignment))
         If size <= PageSize Then
@@ -49,6 +65,11 @@ Friend NotInheritable Class D3D12_UploadArena
                 Return New Allocation(pages(pageIndex), start)
             End If
         End If
+        If streaming AndAlso Not streamUsed AndAlso size <= 256 * 1024 Then
+            If streamUpload Is Nothing Then streamUpload = CreateUpload(device, 256 * 1024)
+            streamUsed = True
+            Return New Allocation(streamUpload, 0)
+        End If
         Dim dedicated = CreateUpload(device, size)
         overflow.Add(dedicated)
         Return New Allocation(dedicated, 0)
@@ -63,6 +84,10 @@ Friend NotInheritable Class D3D12_UploadArena
             page.Dispose()
         Next
         pages.Clear()
+        streamUpload?.Dispose()
+        streamUpload = Nothing
+        streamTexture?.Dispose()
+        streamTexture = Nothing
         Reset()
     End Sub
 End Class

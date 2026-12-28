@@ -31,6 +31,9 @@ internal static class TabBackdropRegressionTests
         CheckForwardedBackground(selected);
         if (selected == RenderBackend.Direct3D12)
         {
+            CheckPanelOverlay();
+            CheckSharedContent(true);
+            CheckSharedContent(false);
             CheckBackgroundMapping();
             CheckAttachedWindowBackground();
             CheckBackgroundBeforeCommit();
@@ -38,6 +41,157 @@ internal static class TabBackdropRegressionTests
         CheckBoundPages(selected, vertical: true);
         CheckBoundPages(selected, vertical: false);
         Console.WriteLine($"Bound-page reuse and background regression ({backend}) passed.");
+    }
+
+    private static void CheckPanelOverlay()
+    {
+        using var host = RenderingRegression.Host();
+        using var source = new Surface { Bounds = new Rectangle(0, 0, 180, 125), Fill = Color.FromArgb(90, 136, 215) };
+        using var panel = new ModernPanel { Bounds = new Rectangle(18, 11, 98, 62), BorderSize = 0,
+            BackColor = Color.Transparent, BackColor1 = Color.Transparent, BorderRadius = 12 };
+        using var child = new Surface { Dock = DockStyle.Fill };
+        panel.Controls.Add(child);
+        source.Controls.Add(panel);
+        host.Controls.Add(source);
+        host.Show();
+        Drain();
+        var p = D3D12StartupDispatch.FindPresenter(panel)!;
+        var parent = D3D12StartupDispatch.FindPresenter(source)!;
+        var atlas = p.Atlas;
+        RenderingRegression.Require(p.ViewParent == parent && atlas.GetSlotBounds(parent).Contains(atlas.GetSlotBounds(p)),
+            "Transparent ModernPanel should share its parent's pixels and atlas slot.");
+        var tint = Color.FromArgb(125, 79, 21, 61);
+        panel.BackgroundSource = source; // Reference path: render a real surface.
+        panel.OverlayColor = tint;
+        Drain();
+        RenderingRegression.Require(p.ViewParent == null, "Explicit source must use its own surface.");
+        var expected = ReadDx12Pixels(panel, panel.ClientRectangle);
+        byte[]? captured = null;
+        atlas.CopyProbe = (texture, regions) =>
+        {
+            var bounds = atlas.GetSlotBounds(p);
+            if (p.ViewParent != null && regions.Any(r => r.Left == bounds.Left && r.Top == bounds.Top))
+                captured = ReadDx12Texture(texture, bounds, ResourceStates.Present);
+        };
+        try
+        {
+            panel.BackgroundSource = null;
+            D3D_V5Presentation.RequestRender(panel);
+            Drain();
+        }
+        finally { atlas.CopyProbe = null; }
+        RenderingRegression.Require(p.ViewParent == parent && !atlas.GetSlotBounds(parent).IntersectsWith(atlas.GetSlotBounds(p)),
+            "Tinted panels must use an independent output region, not an independent source texture.");
+        RenderingRegression.Require(captured != null && captured.AsSpan().SequenceEqual(expected), "Tinted atlas differs from reference pixels.");
+        var actual = ReadDx12Pixels(child, child.ClientRectangle);
+        RenderingRegression.Require(actual.AsSpan().SequenceEqual(RenderingRegression.Crop(expected, panel.Width, child.Bounds)), "Inherited tint differs from reference pixels.");
+        source.UpdatePatch(new Rectangle(34, 28, 28, 20), Color.Red);
+        Drain();
+        var updated = ReadDx12Pixels(child, child.ClientRectangle);
+        RenderingRegression.Require(!updated.AsSpan().SequenceEqual(actual), "Source damage did not propagate through the tint.");
+        panel.OverlayColor = Color.Transparent;
+        Drain();
+        ExpectPixel(child, 25, 25, Color.Red);
+        panel.BorderSize = 2;
+        Drain();
+        RenderingRegression.Require(p.ViewParent == null, "Adding a border must restore independent rendering.");
+        panel.BorderSize = 0;
+        panel.Left = 64;
+        Drain();
+        ExpectPixel(child, 25, 25, source.Fill);
+        panel.Left = 100;
+        Drain();
+        RenderingRegression.Require(p.ViewParent == null, "Out-of-bounds panels cannot share partial crops.");
+    }
+
+    private static void CheckSharedContent(bool vertical)
+    {
+        using var host = RenderingRegression.Host();
+        using Control tabs = vertical ? new ModernTabListControl { TabStripWidth = 85 } : new ModernTabControl();
+        using var page = new Surface { Fill = Color.Transparent };
+        tabs.BackColor = Color.Navy;
+        tabs.Dock = DockStyle.Fill;
+        host.Controls.Add(tabs);
+        void SetContent(Color color)
+        {
+            if (tabs is ModernTabListControl list) list.ContentBackColor = color;
+            else ((ModernTabControl)tabs).ContentBackColor = color;
+        }
+        SetContent(Color.Transparent);
+        if (tabs is ModernTabListControl list)
+        {
+            list.Items.Add(new ModernTabListControl.ModernTabPage { Text = "A", BoundControl = page });
+            list.RefreshItems();
+            list.SelectedIndex = 0;
+        }
+        else
+        {
+            var strip = (ModernTabControl)tabs;
+            strip.Items.Add(new ModernTabControl.ModernTab { Text = "A", BoundControl = page });
+            strip.RefreshItems();
+            strip.SelectedIndex = 0;
+        }
+        host.Show();
+        Drain();
+        var panel = page.Parent!;
+        void Check(bool shared, Color color)
+        {
+            Drain();
+            RequireFrame(panel, RenderBackend.Direct3D12);
+            var parent = D3D12StartupDispatch.FindPresenter(tabs)!;
+            var child = D3D12StartupDispatch.FindPresenter(panel)!;
+            RenderingRegression.Require((child.ViewParent == parent) == shared &&
+                (parent.RetainedContent.NativePointer == child.RetainedContent.NativePointer) == shared,
+                $"{tabs.GetType().Name}: incorrect content sharing, expected {shared}.");
+            if (shared)
+            {
+                var relative = tabs.PointToClient(panel.PointToScreen(Point.Empty));
+                RenderingRegression.Require(child.ViewOffset == relative && relative != Point.Empty, "Missing tab strip offset.");
+                var atlas = parent.Atlas;
+                var parentBounds = atlas.GetSlotBounds(parent);
+                var viewBounds = atlas.GetSlotBounds(child);
+                relative.Offset(parentBounds.Location);
+                RenderingRegression.Require(viewBounds == new Rectangle(relative, panel.ClientSize) && parentBounds.Contains(viewBounds),
+                    "The child HWND must sample the producer's atlas rectangle.");
+            }
+            ExpectPixel(page, 12, 14, color);
+        }
+        Check(true, Color.Navy);
+        host.ClientSize = new Size(host.ClientSize.Width + 51, host.ClientSize.Height + 20);
+        tabs.BackColor = Color.Green;
+        D3D_V5Presentation.RequestRender(tabs);
+        Check(true, Color.Green);
+        SetContent(Color.Orange);
+        Check(false, Color.Orange);
+        SetContent(Color.Transparent);
+        Check(true, Color.Green);
+        host.BackColor = Color.Maroon;
+        void SetSource(Control? source)
+        {
+            if (tabs is ModernTabListControl v) v.BackgroundSource = source;
+            else ((ModernTabControl)tabs).BackgroundSource = source;
+        }
+        SetSource(host);
+        Check(false, Color.Maroon);
+        SetSource(null);
+        Check(true, Color.Green);
+        tabs.Hide();
+        Drain();
+        tabs.Show();
+        Check(true, Color.Green);
+        if (vertical)
+        {
+            foreach (var backend in new[] { RenderBackend.Direct3D11, RenderBackend.Direct3D12 })
+            {
+                var change = GlobalOptions.SetRenderBackendAsync(backend);
+                var start = Stopwatch.GetTimestamp();
+                while (!change.IsCompleted && Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(10)) Application.DoEvents();
+                RenderingRegression.Require(change.IsCompletedSuccessfully && change.Result == BackendSelectionResult.Switched,
+                    $"Transparent tab failed to switch to {backend}: {GlobalOptions.LastBackendSwitch?.Cause}");
+                RequireFrame(page, backend);
+            }
+            Check(true, Color.Green);
+        }
     }
 
     private static void CheckBoundPages(RenderBackend backend, bool vertical)
@@ -367,8 +521,10 @@ internal static class TabBackdropRegressionTests
 
     internal static byte[] ReadDx12Pixels(Control control, Rectangle region)
     {
-        var texture = D3D12StartupDispatch.FindPresenter(control)?.RetainedContent
+        var presenter = D3D12StartupDispatch.FindPresenter(control);
+        var texture = presenter?.RetainedContent
             ?? throw new InvalidOperationException($"No retained surface for {control.GetType().Name}.");
+        region.Offset(presenter!.ViewOffset);
         return ReadDx12Texture(texture, region, ResourceStates.PixelShaderResource);
     }
 

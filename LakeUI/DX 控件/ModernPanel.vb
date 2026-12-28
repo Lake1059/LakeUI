@@ -130,7 +130,7 @@ Public Class ModernPanel
             停止图片动画计时器(False)
             Return
         End If
-        If _animatedImage IsNot Nothing Then 更新图片动画运行状态()
+        If _animationDecoder IsNot Nothing Then 更新图片动画运行状态()
         D3D_InvalidationRouter.RequestRender(Me, dirtyRect)
     End Sub
 
@@ -349,9 +349,8 @@ Public Class ModernPanel
     Private Const DefaultAnimationFrameDelayMs As Integer = 100
     Private Const MinimumAnimationFrameDelayMs As Integer = 10
 
-    Private _animatedImage As Image = Nothing
+    Private _animationDecoder As D3D_AnimationFrameDecoder = Nothing
     Private _animationScheduler As D3D_AnimationHelper = Nothing
-    Private _animationFrameDimension As FrameDimension = Nothing
     Private _animationFrameDelays As Integer() = Array.Empty(Of Integer)()
     Private _animationFrameCount As Integer = 0
     Private _animationFrameIndex As Integer = 0
@@ -360,7 +359,6 @@ Public Class ModernPanel
     Private _animationCompletedLoops As Integer = 0
     Private _animationHostForm As Form = Nothing
     Private ReadOnly _animationVisibilitySources As New List(Of Control)()
-    Private _animationFrameDirty As Boolean
 
     Private Sub 启动图片动画()
         If Not 准备图片动画(_image) Then Return
@@ -371,11 +369,8 @@ Public Class ModernPanel
         停止图片动画计时器(True)
         更新图片动画宿主窗体订阅(Nothing)
         清除图片动画可见性订阅()
-        If _animatedImage IsNot Nothing AndAlso _animatedImage IsNot _image Then
-            Try : _animatedImage.Dispose() : Catch : End Try
-        End If
-        _animatedImage = Nothing
-        _animationFrameDimension = Nothing
+        _animationDecoder?.Dispose()
+        _animationDecoder = Nothing
         _animationFrameDelays = Array.Empty(Of Integer)()
         _animationFrameCount = 0
         _animationFrameIndex = 0
@@ -384,15 +379,6 @@ Public Class ModernPanel
     End Sub
 
     Private Function 准备图片动画(img As Image) As Boolean
-        _animatedImage = Nothing
-        _animationFrameDimension = Nothing
-        _animationFrameDelays = Array.Empty(Of Integer)()
-        _animationFrameCount = 0
-        _animationFrameIndex = 0
-        _animationLoopLimit = 0
-        _animationCompletedLoops = 0
-        _animationNextFrameTicks = 0
-
         If img Is Nothing Then Return False
 
         Dim dimension As FrameDimension = 获取图片动画维度(img)
@@ -417,8 +403,7 @@ Public Class ModernPanel
             Return False
         End Try
 
-        _animatedImage = animationImage
-        _animationFrameDimension = dimension
+        _animationDecoder = New D3D_AnimationFrameDecoder(animationImage, dimension)
         _animationFrameCount = frameCount
         _animationFrameDelays = 读取图片动画帧延迟(img, frameCount)
         _animationLoopLimit = 读取图片动画循环次数(img)
@@ -477,8 +462,7 @@ Public Class ModernPanel
     Private Sub 更新图片动画运行状态()
         更新图片动画宿主窗体订阅(If(Me.IsHandleCreated, Me.FindForm(), Nothing))
 
-        Dim img = _animatedImage
-        If img Is Nothing OrElse _animationFrameCount <= 1 Then
+        If _animationDecoder Is Nothing OrElse _animationFrameCount <= 1 Then
             停止图片动画计时器(False)
             Return
         End If
@@ -511,16 +495,13 @@ Public Class ModernPanel
 
     Private Sub 恢复图片动画渲染()
         If _animationScheduler Is Nothing Then
-            _animationScheduler = New D3D_AnimationHelper(Me) With {.FPS = 0}
-            _animationScheduler.SetDirtyRectProvider(
-                Function()
-                    If Not _animationFrameDirty Then Return Rectangle.Empty
-                    _animationFrameDirty = False
-                    Return 获取背景图片刷新区域()
-                End Function)
+            _animationScheduler = New D3D_AnimationHelper(Me) With {.FPS = 0, .FrameLoopUsesExternalDeadline = True, .FrameLoopRequestsInvalidate = False}
+            _animationScheduler.SetDirtyRectProvider(AddressOf 获取背景图片刷新区域)
         End If
 
         If _animationScheduler.IsFrameLoopRunning Then Return
+        If _animationLoopLimit > 0 AndAlso _animationCompletedLoops >= _animationLoopLimit Then Return
+        预取下一帧()
 
         _animationNextFrameTicks = Stopwatch.GetTimestamp() + 毫秒转StopwatchTicks(获取当前图片动画帧延迟())
         Try
@@ -534,7 +515,6 @@ Public Class ModernPanel
 
     Private Sub 停止图片动画计时器(disposeTimer As Boolean)
         _animationNextFrameTicks = 0
-        _animationFrameDirty = False
         If _animationScheduler Is Nothing Then Return
 
         _animationScheduler.StopFrameLoop()
@@ -549,61 +529,44 @@ Public Class ModernPanel
     End Sub
 
     Private Sub 图片动画计时器触发(sender As Object, e As EventArgs)
+        _animationScheduler.FrameLoopRequestsInvalidate = False
         If Me.IsDisposed Then Return
         If Not 图片动画可以渲染() Then
             停止图片动画计时器(False)
             Return
         End If
 
-        If _animatedImage Is Nothing OrElse _animationFrameDimension Is Nothing OrElse _animationFrameCount <= 1 Then Return
-
-        Dim nowTicks As Long = Stopwatch.GetTimestamp()
-        If _animationNextFrameTicks <= 0 Then
-            _animationNextFrameTicks = nowTicks + 毫秒转StopwatchTicks(获取当前图片动画帧延迟())
-        End If
-        _animationScheduler.SetFrameLoopNotBefore(_animationNextFrameTicks)
+        If _animationDecoder Is Nothing Then Return
+        Dim nowTicks = Stopwatch.GetTimestamp()
         If nowTicks < _animationNextFrameTicks Then Return
 
-        Dim frameChanged As Boolean = False
-        Dim maxCatchUpFrames As Integer = Math.Max(1, _animationFrameCount * 2)
-        Dim advanced As Integer = 0
-
-        Do
-            If Not 推进图片动画一帧() Then Exit Do
-            frameChanged = True
-            advanced += 1
-            _animationNextFrameTicks += 毫秒转StopwatchTicks(获取当前图片动画帧延迟())
-        Loop While advanced < maxCatchUpFrames AndAlso nowTicks >= _animationNextFrameTicks
-
-        If advanced >= maxCatchUpFrames AndAlso nowTicks >= _animationNextFrameTicks Then
-            _animationNextFrameTicks = nowTicks + 毫秒转StopwatchTicks(获取当前图片动画帧延迟())
+        If _animationFrameIndex = _animationFrameCount - 1 AndAlso _animationLoopLimit > 0 AndAlso
+           _animationCompletedLoops + 1 >= _animationLoopLimit Then
+            _animationCompletedLoops = _animationLoopLimit
+            停止图片动画计时器(False)
+            Return
         End If
 
+        ' 解码落后时保留上一帧，不阻塞共享动画调度器，也不请求无效重绘。
+        If Not _animationDecoder.TryPresent() Then
+            _animationScheduler.SetFrameLoopNotBefore(nowTicks + 毫秒转StopwatchTicks(5))
+            Return
+        End If
+        _animationFrameIndex = _animationDecoder.FrameIndex
+        If _animationFrameIndex = 0 AndAlso _animationLoopLimit > 0 Then _animationCompletedLoops += 1
+        Dim delay = 毫秒转StopwatchTicks(获取当前图片动画帧延迟())
+        _animationNextFrameTicks += delay
+        If _animationNextFrameTicks <= nowTicks Then _animationNextFrameTicks = nowTicks + delay
         _animationScheduler.SetFrameLoopNotBefore(_animationNextFrameTicks)
-        If frameChanged Then
-            _animationFrameDirty = True
-        End If
+        预取下一帧()
+        _animationScheduler.FrameLoopRequestsInvalidate = True
     End Sub
 
-    Private Function 推进图片动画一帧() As Boolean
-        Dim img = _animatedImage
-        If img Is Nothing OrElse _animationFrameDimension Is Nothing OrElse _animationFrameCount <= 1 Then Return False
-
-        Dim nextIndex As Integer = _animationFrameIndex + 1
-        If nextIndex >= _animationFrameCount Then
-            If _animationLoopLimit > 0 Then
-                _animationCompletedLoops += 1
-                If _animationCompletedLoops >= _animationLoopLimit Then
-                    停止图片动画计时器(False)
-                    Return False
-                End If
-            End If
-            nextIndex = 0
-        End If
-
-        _animationFrameIndex = nextIndex
-        Return True
-    End Function
+    Private Sub 预取下一帧()
+        Dim nextIndex = (_animationFrameIndex + 1) Mod _animationFrameCount
+        If nextIndex = 0 AndAlso _animationLoopLimit > 0 AndAlso _animationCompletedLoops + 1 >= _animationLoopLimit Then Return
+        _animationDecoder.Prefetch(nextIndex)
+    End Sub
 
     Private Function 获取当前图片动画帧延迟() As Integer
         If _animationFrameDelays Is Nothing OrElse _animationFrameDelays.Length = 0 Then Return DefaultAnimationFrameDelayMs
@@ -1283,32 +1246,25 @@ Public Class ModernPanel
         Dim sourceRect As RectangleF = 计算可见源矩形(destRect, visibleDest, ratio, srcW, srcH)
         If sourceRect.IsEmpty Then Return
 
-        Dim imageToDraw As Image = _image
-        Dim frameIndex As Integer = 0
-        If _animatedImage IsNot Nothing AndAlso _animationFrameDimension IsNot Nothing AndAlso _animationFrameCount > 1 Then
-            SyncLock _animatedImage
-                Try
-                    _animatedImage.SelectActiveFrame(_animationFrameDimension, _animationFrameIndex)
-                    imageToDraw = _animatedImage
-                    frameIndex = _animationFrameIndex
-                Catch
-                    imageToDraw = _image
-                    frameIndex = 0
-                End Try
-            End SyncLock
-        End If
-
         If clipGeo IsNot Nothing Then
             PushGeometryClip_GPU(context, clipGeo, area)
             Try
-                context.DrawImage(imageToDraw, visibleDest, sourceRect, 1.0F, frameIndex, InterpolationMode.HighQualityCubic)
+                绘制图片帧(context, visibleDest, sourceRect)
             Finally
                 context.DeviceContext.PopLayer()
             End Try
         Else
             Using context.PushClip(area)
-                context.DrawImage(imageToDraw, visibleDest, sourceRect, 1.0F, frameIndex, InterpolationMode.HighQualityCubic)
+                绘制图片帧(context, visibleDest, sourceRect)
             End Using
+        End If
+    End Sub
+
+    Private Sub 绘制图片帧(context As D3D_PaintContext, dest As RectangleF, source As RectangleF)
+        If _animationDecoder?.Pixels IsNot Nothing Then
+            context.Compositor.ImageCache.DrawAnimationFrame(context, _animationDecoder, dest, source)
+        Else
+            context.DrawImage(_image, dest, source, 1.0F, 0, InterpolationMode.HighQualityCubic)
         End If
     End Sub
 

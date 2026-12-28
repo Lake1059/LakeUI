@@ -14,6 +14,7 @@ internal static class QualityRegressionTests
         CheckRestoredDefaults();
         GlobalOptions.SetRenderBackendAsync(backend).GetAwaiter().GetResult();
         VerifyPanelImageScaling(backend, backendName);
+        VerifyAnimatedPanel(backend);
         VerifySmoothScrollTextQuality(backend, backendName);
         UIScaleTests.CheckTextQuality(backend);
         Console.WriteLine($"{backendName}: original defaults retained, cubic panel scaling, and smooth-scroll text parity passed.");
@@ -142,6 +143,51 @@ internal static class QualityRegressionTests
         var linear = ScrollChromeTests.Read(reference, bounds, backend);
         Require(!expected.AsSpan().SequenceEqual(linear),
             $"{backendName} panel image fixture did not distinguish cubic from linear sampling.");
+    }
+
+    private static void VerifyAnimatedPanel(RenderBackend backend)
+    {
+        // Two 50 ms frames (red, blue), one pass. The original must stay red.
+        using var stream = new MemoryStream(Convert.FromBase64String(
+            "R0lGODlhAgACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEBAAAh+QQABQAAACwAAAAAAgACAAAIBgABCAQQEAAh+QQBBQABACwAAAAAAgACAIEAAP8AAAAAAAAAAAAIBgABCAQQEAA7"));
+        using var image = (Bitmap)Image.FromStream(stream);
+        // Hold the image lock used by DecodeImage: presentation must not wait for the worker.
+        var clone = (Image)image.Clone();
+        using (var decoder = new D3D_AnimationFrameDecoder(clone, FrameDimension.Time))
+        {
+            lock (clone)
+            {
+                decoder.Prefetch(1);
+                Require(!decoder.TryPresent(), "An unfinished decode must not stall the UI or publish a partial frame.");
+            }
+            Require(SpinWait.SpinUntil(decoder.TryPresent, 3000), "Frame decode timed out.");
+            var blue = decoder.Pixels;
+            var key = decoder.CacheKey;
+            decoder.Prefetch(0);
+            Require(SpinWait.SpinUntil(decoder.TryPresent, 3000) && decoder.Pixels[2] == 255 && blue[0] == 255,
+                "Prefetch must not overwrite the displayed buffer.");
+            decoder.Prefetch(1);
+            Require(SpinWait.SpinUntil(decoder.TryPresent, 3000) && decoder.Pixels == blue && Equals(key, decoder.CacheKey),
+                "Looping must reuse the two pixel buffers and the GPU frame key.");
+        }
+        using var host = RenderingRegression.Host();
+        using var panel = new ModernPanel
+        {
+            Size = new Size(64, 64), BorderSize = 0, BorderRadius = 12, BackColor1 = Color.Black,
+            OverlayColor = Color.Transparent, Image = image, ImageMode = ModernPanel.ImageFillMode.Fill
+        };
+        host.Controls.Add(panel);
+        host.Show();
+        var scheduler = typeof(ModernPanel).GetField("_animationScheduler", Instance)!;
+        Pump(() => scheduler.GetValue(panel) is D3D_AnimationHelper { IsFrameLoopRunning: false } && Published(panel, backend),
+            "animated panel final frame");
+        var pixel = ScrollChromeTests.Read(panel, new Rectangle(32, 32, 1, 1), backend);
+        Require(pixel[0] > 220 && pixel[2] < 32 && image.GetPixel(0, 0).R == 255,
+            $"{backend} animated panel must retain blue without selecting a frame on the caller's image.");
+        panel.Image = null;
+        panel.Image = image;
+        panel.Image = null;
+        Require(scheduler.GetValue(panel) == null, "Replacing an animation must release the frame loop.");
     }
 
     private static void VerifySmoothScrollTextQuality(RenderBackend backend, string backendName)
