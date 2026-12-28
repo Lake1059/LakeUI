@@ -56,6 +56,26 @@ internal static class FirstFrameDisplayTests
                 "Every visible participant must publish while the form is cloaked, including controls added during Load.");
         }
 
+        if (scenario is "DX11" or "DX12")
+        {
+            var device = expected == RenderBackend.Direct3D11 ? D3D_RenderCore.DeviceManager.D3DDevice : null;
+            for (int i = 0; i < 3; i++)
+            {
+                int draws = first.DrawCount;
+                D3D_PaintBridge.CleanupD2DResources(D3DCacheCleanupLevel.ReleaseRenderTargets, null, true);
+                var start = Stopwatch.GetTimestamp();
+                while (first.DrawCount == draws && Stopwatch.GetElapsedTime(start).TotalSeconds < 3)
+                {
+                    Application.DoEvents();
+                    Thread.Sleep(1);
+                }
+                RenderingRegression.Require(first.DrawCount > draws && D3D_V5Presentation.HasPublishedFrame(first, expected),
+                    "A surface reload must republish visible controls without user input.");
+                if (device != null) RenderingRegression.Require(ReferenceEquals(device, D3D_RenderCore.DeviceManager.D3DDevice),
+                    "A surface reload recreated the healthy DX11 device.");
+            }
+        }
+
         if (scenario == "DX12")
         {
             var hwnd = form.Handle;

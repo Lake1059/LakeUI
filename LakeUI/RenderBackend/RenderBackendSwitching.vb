@@ -34,6 +34,30 @@ Friend Module RenderBackendSwitching
     Private _lastResult As BackendSwitchDiagnostics
     Private _backgroundPaused As Integer
     Private _inTransition As Boolean
+    Private standbyTimer As System.Windows.Forms.Timer
+    Private standbyThread As Integer
+
+    ' Keep only the drained device/queue during a burst of switches. Let the inactive
+    ' driver stack go on its owning UI thread once the user settles on a backend.
+    Private Sub ScheduleStandbyRelease()
+        If standbyTimer Is Nothing Then
+            standbyThread = Environment.CurrentManagedThreadId
+            standbyTimer = New System.Windows.Forms.Timer With {.Interval = 3000}
+            AddHandler standbyTimer.Tick, AddressOf ReleaseStandby
+            AddHandler Application.ThreadExit, AddressOf ReleaseStandby
+        End If
+        standbyTimer.Stop()
+        standbyTimer.Start()
+    End Sub
+
+    Private Sub ReleaseStandby(sender As Object, e As EventArgs)
+        If standbyThread <> Environment.CurrentManagedThreadId OrElse _inTransition Then Return
+        RemoveHandler Application.ThreadExit, AddressOf ReleaseStandby
+        standbyTimer?.Dispose()
+        standbyTimer = Nothing
+        D3D12StartupDispatch.ReleaseStandby()
+        D3D_RenderCore.DeviceManager.ReleaseStandby()
+    End Sub
 
     Friend ReadOnly Property IsPending As Boolean
         Get
@@ -158,7 +182,7 @@ Friend Module RenderBackendSwitching
                         For Each host In hosts
                             D3D12StartupDispatch.CheckVisibleTree(host)
                         Next
-                        candidate12 = New D3D12_DeviceManager()
+                        candidate12 = D3D12StartupDispatch.PrepareCandidate()
                         candidate12.EnsureCreated()
                         candidate12.GetShapes()
                         candidate12.GetImages()
@@ -177,7 +201,8 @@ Friend Module RenderBackendSwitching
             Drain(old.Value)
             stage = "Detach"
             retired = True
-            Retire(old.Value)
+            Retire(old.Value, allowStandby:=True)
+            ScheduleStandbyRelease()
             stage = "FirstFrame"
             _inTransition = True
             RenderBackendStartup.BeginTransition(target)
@@ -202,6 +227,9 @@ Friend Module RenderBackendSwitching
                         Retire(target)
                     End If
                     RenderBackendStartup.BeginTransition(old.Value)
+                    If old.Value = RenderBackend.Direct3D12 AndAlso D3D12StartupDispatch.CurrentGroup Is Nothing Then
+                        D3D12StartupDispatch.Install(D3D12StartupDispatch.PrepareCandidate())
+                    End If
                     For Each host In hosts
                         ThisIsYourWindow.RefreshBackdropBackend(host)
                     Next
@@ -250,12 +278,12 @@ Friend Module RenderBackendSwitching
         End If
     End Sub
 
-    Private Sub Retire(backend As RenderBackend)
+    Private Sub Retire(backend As RenderBackend, Optional allowStandby As Boolean = False)
         If backend = RenderBackend.Direct3D12 Then
-            D3D12StartupDispatch.ReleaseBackend()
+            D3D12StartupDispatch.ReleaseBackend(allowStandby)
         Else
             D3D_V5Presentation.DetachDx11ForSwitch()
-            D3D_PaintBridge.CleanupD2DResources(D3DCacheCleanupLevel.ReleaseEverything)
+            D3D_PaintBridge.CleanupD2DResources(D3DCacheCleanupLevel.ReleaseRenderTargets)
         End If
     End Sub
 End Module

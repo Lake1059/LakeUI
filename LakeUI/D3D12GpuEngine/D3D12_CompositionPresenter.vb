@@ -701,8 +701,16 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         Dim cacheKey = (D3D12_TextureCache.TextureKind.BackdropSource, key)
         Dim source = AcquireTexture(cacheKey)
         If source Is Nothing Then
-            source = _deviceManager.GetImages().UploadTexture(_commandList, frame.Uploads, frame.Uploads, image.Width, image.Height,
-                D3D12_PaintContext.DecodeImage(image), Format.B8G8R8A8_UNorm, frame.UploadArena, packGray:=True, imageStorage:=True)
+            ' UploadTexture copies into fence-owned upload memory synchronously. Reuse the
+            ' CPU staging buffer instead of allocating a full wallpaper on the LOH per miss.
+            Dim pixels = System.Buffers.ArrayPool(Of Byte).Shared.Rent(image.Width * image.Height * 4)
+            Try
+                D3D12_PaintContext.DecodeImage(image, pixels)
+                source = _deviceManager.GetImages().UploadTexture(_commandList, frame.Uploads, frame.Uploads, image.Width, image.Height,
+                    pixels, Format.B8G8R8A8_UNorm, frame.UploadArena, packGray:=True, imageStorage:=True)
+            Finally
+                System.Buffers.ArrayPool(Of Byte).Shared.Return(pixels)
+            End Try
             stagedTextures.Add(cacheKey, (source, (D3D12_TextureCache.TextureKind.BackdropSource, family)))
         End If
         Return source

@@ -64,7 +64,7 @@ Friend NotInheritable Class D3D12_ImagePipeline
         Dim format = uploadFormat
         Dim grayFormat = Format.Unknown
         If (imageStorage OrElse packGray) AndAlso uploadFormat = Format.B8G8R8A8_UNorm Then
-            Dim properties = D3D_BitmapStorage.Analyze(pixels, pixels.Length)
+            Dim properties = D3D_BitmapStorage.Analyze(pixels, width * height * 4)
             If imageStorage Then format = D3D_BitmapStorage.ColorFormat(properties.Opaque)
             If packGray AndAlso properties.Gray Then grayFormat = If(properties.Opaque, Format.R8_UNorm, Format.R8G8_UNorm)
         End If

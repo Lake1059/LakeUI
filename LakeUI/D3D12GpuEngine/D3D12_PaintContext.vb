@@ -326,11 +326,11 @@ Public NotInheritable Class D3D12_PaintContext
         Return (immutableImageKeys.GetValue(image, Function(source) New Object()), D3D_HdrOutput.ImageRevision)
     End Function
 
-    Friend Shared Function DecodeImage(image As Image) As Byte()
+    Friend Shared Function DecodeImage(image As Image, Optional destination As Byte() = Nothing) As Byte()
         SyncLock image
             Dim source = TryCast(image, Bitmap)
             If source IsNot Nothing AndAlso source.PixelFormat = Imaging.PixelFormat.Format32bppPArgb AndAlso Not D3D_HdrOutput.ShouldMapImages Then
-                Return ReadPArgb(source)
+                Return ReadPArgb(source, destination)
             End If
             Using bitmap As New Bitmap(image.Width, image.Height, Imaging.PixelFormat.Format32bppPArgb)
                 Using graphics = Drawing.Graphics.FromImage(bitmap)
@@ -338,20 +338,21 @@ Public NotInheritable Class D3D12_PaintContext
                     graphics.DrawImage(image, New Rectangle(0, 0, bitmap.Width, bitmap.Height), 0, 0, image.Width, image.Height, GraphicsUnit.Pixel)
                 End Using
                 D3D_HdrOutput.MapBitmapForImageUpload(bitmap)
-                Return ReadPArgb(bitmap)
+                Return ReadPArgb(bitmap, destination)
             End Using
         End SyncLock
     End Function
 
-    Private Shared Function ReadPArgb(bitmap As Bitmap) As Byte()
+    Private Shared Function ReadPArgb(bitmap As Bitmap, bytes As Byte()) As Byte()
         Dim width = bitmap.Width
         Dim height = bitmap.Height
         Dim data = bitmap.LockBits(New Rectangle(0, 0, width, height), Imaging.ImageLockMode.ReadOnly, Imaging.PixelFormat.Format32bppPArgb)
         Try
             Dim stride = width * 4
-            Dim bytes(stride * height - 1) As Byte
+            Dim length = stride * height
+            If bytes Is Nothing Then bytes = New Byte(length - 1) {}
             If data.Stride = stride Then
-                Runtime.InteropServices.Marshal.Copy(data.Scan0, bytes, 0, bytes.Length)
+                Runtime.InteropServices.Marshal.Copy(data.Scan0, bytes, 0, length)
             Else
                 For y = 0 To height - 1
                     Runtime.InteropServices.Marshal.Copy(data.Scan0 + y * data.Stride, bytes, y * stride, stride)

@@ -82,6 +82,8 @@ Public Module D3D_PaintBridge
                                         Optional invalidateAfterCleanup As Boolean = False) As Integer
         ' 设备由进程内所有窗口共享；重建设备及以上级别不能只恢复 owner 窗体。
         Dim targetForm = If(level >= D3DCacheCleanupLevel.RecreateDevice, Nothing, D3D_RenderCore.ResolveCompositorForm(owner))
+        ' A global target reload rebuilds presenters and caches, not the driver stack.
+        Dim reloadTargets = level = D3DCacheCleanupLevel.ReleaseRenderTargets AndAlso owner Is Nothing
         Dim shouldRecover = invalidateAfterCleanup OrElse level >= D3DCacheCleanupLevel.RecreateDevice
         Dim recoveryForms = If(shouldRecover,
                                D3D_RenderCore.GetCleanupRecoveryForms(targetForm),
@@ -98,27 +100,23 @@ Public Module D3D_PaintBridge
             End If
             Return 0
         End If
-        Dim cleaned = D3D_RenderCore.CleanupD2DResources(level, targetForm, invalidateAfterCleanup:=False)
+        Dim cacheLevel = If(reloadTargets, D3DCacheCleanupLevel.ReleaseEverything, level)
+        Dim cleaned = D3D_RenderCore.CleanupD2DResources(cacheLevel, targetForm, invalidateAfterCleanup:=False)
+        D3D_BackgroundPenetration.CleanupD2DResources(cacheLevel, targetForm)
+        D3D_BackdropSurfaceRenderer.CleanupAllD2DResources(cacheLevel, targetForm)
+        MarkdownViewerCore.CleanupAllD2DResources(cacheLevel, targetForm)
 
-        If Not hasActivePaint Then
-            D3D_BackgroundPenetration.CleanupD2DResources(level, targetForm)
-            D3D_BackdropSurfaceRenderer.CleanupAllD2DResources(level, targetForm)
-            MarkdownViewerCore.CleanupAllD2DResources(level, targetForm)
-
-            If level = D3DCacheCleanupLevel.TrimToBudget Then
-                D3D_CpuCache.TrimToBudget(immediate:=True)
-                D3D_GpuCache.TrimToBudget(immediate:=True)
-            ElseIf level = D3DCacheCleanupLevel.ReleaseEverything Then
-                D3D_GpuCache.ReleaseAll()
-            End If
-
-            If level >= D3DCacheCleanupLevel.RecreateDevice Then
-                D3D_RenderCore.InvalidateDeviceForCleanup()
-            End If
-            If targetForm Is Nothing Then
-                D3D_D2DInterop.CleanupD2DResources(level)
-            End If
+        If cacheLevel = D3DCacheCleanupLevel.TrimToBudget Then
+            D3D_CpuCache.TrimToBudget(immediate:=True)
+            D3D_GpuCache.TrimToBudget(immediate:=True)
+        ElseIf cacheLevel = D3DCacheCleanupLevel.ReleaseEverything Then
+            D3D_GpuCache.ReleaseAll()
         End If
+
+        If cacheLevel >= D3DCacheCleanupLevel.RecreateDevice Then
+            D3D_RenderCore.InvalidateDeviceForCleanup(reloadTargets)
+        End If
+        If targetForm Is Nothing Then D3D_D2DInterop.CleanupD2DResources(level)
 
         If shouldRecover Then D3D_RenderCore.QueueCleanupRecovery(recoveryForms)
 

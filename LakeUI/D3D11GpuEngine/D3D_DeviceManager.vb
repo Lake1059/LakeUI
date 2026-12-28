@@ -196,6 +196,10 @@ Public NotInheritable Class D3D_DeviceManager
     Private Sub EnsureCreatedNoLock()
         RenderBackendStartup.RequireFactory(RenderBackend.Direct3D11)
         Try
+            If _d3dDevice IsNot Nothing Then
+                If _d3dDevice.DeviceRemovedReason.Success AndAlso CBool(_dxgiFactory.IsCurrent) Then Return
+                ReleaseAllNoLock()
+            End If
             _d2dFactory = D3D_D2DInterop.GetD2DFactory1()
             _dwriteFactory = D3D_D2DInterop.GetDWriteFactory()
             _dxgiFactory = Global.Vortice.DXGI.DXGI.CreateDXGIFactory2(Of IDXGIFactory2)(False)
@@ -258,6 +262,30 @@ Public NotInheritable Class D3D_DeviceManager
                 Threading.Thread.Sleep(1)
             Loop
         End Using
+    End Sub
+
+    ' Drop all per-window state but avoid creating a new driver/device stack on every
+    ' surface reload. A parked device must pass the normal route gate before reuse.
+    Friend Sub SuspendDevice()
+        SyncLock _syncRoot
+            If Not _initialized Then Return
+            SafeDispose(_compositionDevice)
+            _compositionDevice = Nothing
+            _d2dDevice.ClearResources(0)
+            _d3dDevice.ImmediateContext.ClearState()
+            _d3dDevice.ImmediateContext.Flush()
+            Using trimDevice = _dxgiDevice.QueryInterfaceOrNull(Of IDXGIDevice3)()
+                trimDevice?.Trim()
+            End Using
+            _initialized = False
+            _deviceGeneration = RenderBackendStartup.NextGeneration()
+        End SyncLock
+    End Sub
+
+    Friend Sub ReleaseStandby()
+        SyncLock _syncRoot
+            If Not _initialized AndAlso _d3dDevice IsNot Nothing Then ReleaseAllNoLock()
+        End SyncLock
     End Sub
 
     Private Sub ReleaseAllNoLock()

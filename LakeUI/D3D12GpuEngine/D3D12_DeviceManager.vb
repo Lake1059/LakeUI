@@ -13,6 +13,7 @@ Friend NotInheritable Class D3D12_DeviceManager
     Private NotInheritable Class CommandAllocatorSlot
         Public Allocator As ID3D12CommandAllocator
         Public LastFence As Long
+        Public LastUse As Long
     End Class
 
     ' Bound command allocator residency while keeping a useful number of frames in flight.
@@ -32,7 +33,6 @@ Friend NotInheritable Class D3D12_DeviceManager
     Private _generation As Integer
     Private _nextFenceValue As Long
     Private _lastWaitRegistration As Long
-    Private _allocatorLastUse As Long
     Private Const WarmCommandAllocators As Integer = 4
     Friend ReadOnly Textures As New D3D12_TextureCache()
     Private _disposed As Boolean
@@ -218,9 +218,10 @@ Friend NotInheritable Class D3D12_DeviceManager
                                         Return True
                                     End Function)
         SyncLock _allocatorPoolLock
-            If _activeAllocator Is Nothing AndAlso now - _allocatorLastUse >= 500 Then
+            If _activeAllocator Is Nothing Then
                 For i = _allocatorPool.Count - 1 To WarmCommandAllocators Step -1
-                    If CULng(_allocatorPool(i).LastFence) > completed Then Continue For
+                    ' A periodic title/status redraw must not pin an entire startup burst.
+                    If now - _allocatorPool(i).LastUse < 500 OrElse CULng(_allocatorPool(i).LastFence) > completed Then Continue For
                     _allocatorPool(i).Allocator.Dispose()
                     _allocatorPool.RemoveAt(i)
                 Next
@@ -236,7 +237,11 @@ Friend NotInheritable Class D3D12_DeviceManager
             If pendingFence = 0 Then pendingFence = Interlocked.Increment(_nextFenceValue)
             pendingLists.Add(commands)
             If stamp IsNot Nothing Then pendingStamps.Add(stamp)
-            Return pendingFence
+            ' Submit a chunk before a large first frame exhausts the allocator pool.
+            ' Completed allocators can then be reused while later controls record.
+            Dim submittedFence = pendingFence
+            If pendingLists.Count >= 8 Then FlushSubmissions()
+            Return submittedFence
         End If
         If pendingFence <> 0 Then
             Dim combinedFence = pendingFence
@@ -406,8 +411,8 @@ Friend NotInheritable Class D3D12_DeviceManager
         SyncLock _allocatorPoolLock
             If _activeAllocator Is Nothing Then Throw New InvalidOperationException("No DX12 command allocator is recording.")
             _activeAllocator.LastFence = fenceValue
+            _activeAllocator.LastUse = Environment.TickCount64
             _activeAllocator = Nothing
-            _allocatorLastUse = Environment.TickCount64
             If _allocatorPool.Count > WarmCommandAllocators Then ArmCleanupTimer()
         End SyncLock
     End Sub
@@ -506,7 +511,20 @@ Friend NotInheritable Class D3D12_DeviceManager
         Return images
     End Function
 
-    Private Sub ReleaseResourcesNoLock()
+    Friend Function SuspendForSwitch() As Boolean
+        If _disposed OrElse _device Is Nothing OrElse RequiresRecovery Then Return False
+        uploadCleanupTimer?.Stop()
+        uploadsInFlight.Clear()
+        ReleaseResourcesNoLock(keepQueue:=True)
+        _generation = RenderBackendStartup.NextGeneration()
+        Return True
+    End Function
+
+    Friend Function CanResume() As Boolean
+        Return Not _disposed AndAlso Not RequiresRecovery AndAlso CBool(_factory.IsCurrent)
+    End Function
+
+    Private Sub ReleaseResourcesNoLock(Optional keepQueue As Boolean = False)
         Dim retired As New List(Of IDisposable)()
         For Each resource In New IDisposable() {floatShapes, floatImages, shapes, images}
             If resource IsNot Nothing Then retired.Add(resource)
@@ -533,6 +551,7 @@ Friend NotInheritable Class D3D12_DeviceManager
         shapes = Nothing
         images = Nothing
         Textures.ReleaseAll()
+        If keepQueue Then Return
         _fenceEvent?.Dispose()
         _fenceEvent = Nothing
         _fence?.Dispose()

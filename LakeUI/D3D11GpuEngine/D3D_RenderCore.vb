@@ -274,6 +274,12 @@ Public NotInheritable Class D3D_RenderCore
             End If
         End SyncLock
 
+        If RenderBackendStartup.Active = RenderBackend.Direct3D12 AndAlso targetForm Is Nothing Then
+            ' DX12 hosts do not need a DX11 compositor and will be absent from the registry.
+            For Each host As Form In Application.OpenForms
+                If host.TopLevel AndAlso Not host.InvokeRequired AndAlso host.Visible Then AddInvalidateForm(forms, host)
+            Next
+        End If
         Return forms.ToArray()
     End Function
 
@@ -294,7 +300,11 @@ Public NotInheritable Class D3D_RenderCore
                     ' Form 自身负责 ThisIsYourWindow 等窗口级装饰；V5 控件各自拥有 HWND
                     ' 交换链，必须单独重新提交，普通 Form.Invalidate 不会唤醒这些表面。
                     RequestFullFormRender(form)
-                    D3D_V5Presentation.RequestRenderAfterCleanup(form)
+                    If RenderBackendStartup.Active = RenderBackend.Direct3D12 Then
+                        D3D_V5Presentation.RequestPresentationTree(form)
+                    Else
+                        D3D_V5Presentation.RequestRenderAfterCleanup(form)
+                    End If
                 End Sub,
                 MethodInvoker))
         Catch
@@ -354,7 +364,7 @@ Public NotInheritable Class D3D_RenderCore
                                             invalidateAfterCleanup:=False)
     End Sub
 
-    Friend Shared Sub InvalidateDeviceForCleanup()
+    Friend Shared Sub InvalidateDeviceForCleanup(Optional reuseDevice As Boolean = False)
         Threading.Interlocked.Increment(_suppressDeviceLostRender)
         Try
             ' 翻转模型下同一 HWND 同时只能关联一个 swap-chain。必须在进程设备释放前先释放 V5 presenter，
@@ -362,7 +372,11 @@ Public NotInheritable Class D3D_RenderCore
             D3D_V5Presentation.PrepareForDeviceReset()
             ' D3D_DeviceGlobals 为 popup/背景兼容路径保留；两个设备所有者必须在此有序入口统一失效。
             D3D_DeviceGlobals.InvalidateDevice()
-            _deviceManager.InvalidateDevice()
+            If reuseDevice Then
+                _deviceManager.SuspendDevice()
+            Else
+                _deviceManager.InvalidateDevice()
+            End If
         Finally
             Threading.Interlocked.Decrement(_suppressDeviceLostRender)
         End Try

@@ -489,7 +489,26 @@ Friend Module D3D12StartupDispatch
         If group IsNot Nothing AndAlso Not group.WaitForIdle(TimeSpan.FromSeconds(2)) Then Throw New TimeoutException("DX12 queue drain timed out.")
     End Sub
 
-    Friend Sub ReleaseBackend()
+    ' Creating a direct queue repeatedly can leave driver handles behind. Only keep a
+    ' drained queue for a quick return switch; never park the presenters or textures.
+    Private standby As D3D12_DeviceManager
+
+    Friend Sub ReleaseStandby()
+        standby?.Dispose()
+        standby = Nothing
+    End Sub
+
+    Friend Function PrepareCandidate() As D3D12_DeviceManager
+        Dim previous = standby
+        standby = Nothing
+        If previous IsNot Nothing Then
+            If previous.CanResume() Then Return previous
+            previous.Dispose()
+        End If
+        Return New D3D12_DeviceManager()
+    End Function
+
+    Friend Sub ReleaseBackend(Optional allowStandby As Boolean = False)
         recovering = False
         ownerRetries.Clear()
         atlasRetries.Clear()
@@ -501,7 +520,12 @@ Friend Module D3D12StartupDispatch
             retryTimer = Nothing
         End If
         ReleasePresenters()
-        group?.Dispose()
+        ReleaseStandby()
+        If allowStandby AndAlso group IsNot Nothing AndAlso group.SuspendForSwitch() Then
+            standby = group
+        Else
+            group?.Dispose()
+        End If
         group = Nothing
         ownerThread = 0
     End Sub

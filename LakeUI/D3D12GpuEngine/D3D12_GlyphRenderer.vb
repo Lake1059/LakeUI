@@ -30,6 +30,13 @@ Friend NotInheritable Class D3D12_GlyphRenderer
 
     Public Overrides Sub DrawGlyphRun(context As IntPtr, baselineX As Single, baselineY As Single, measuring As MeasuringMode,
                                       run As GlyphRun, description As GlyphRunDescription, effect As IUnknown)
+        ' GlyphRun.__MarshalFrom takes a reference to the font face for this callback.
+        Using run
+            DrawRun(baselineX, baselineY, measuring, run)
+        End Using
+    End Sub
+
+    Private Sub DrawRun(baselineX As Single, baselineY As Single, measuring As MeasuringMode, run As GlyphRun)
         Dim quality = D3D_TextSupport.Quality()
         Dim mode = quality.Item1
         If mode = GlobalOptions.TextQualityMode.Outline AndAlso quality.Item2 = RenderingMode.Outline Then
