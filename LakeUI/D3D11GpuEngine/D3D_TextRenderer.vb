@@ -22,6 +22,9 @@ Public NotInheritable Class D3D_TextRenderer
     Private ReadOnly _manager As D3D_DeviceManager
     Private ReadOnly _formats As New Dictionary(Of D3D_TextFormatKey, D3D_TextFormatCacheEntry)()
     Private ReadOnly _格式使用顺序 As New LinkedList(Of D3D_TextFormatKey)()
+    ' Only scrolling text retains layouts. Color and position are supplied at draw time.
+    Private ReadOnly _layouts As New Dictionary(Of (D3D_TextFormatKey, String, SizeF), IDWriteTextLayout)()
+    Private ReadOnly _layoutOrder As New Queue(Of (D3D_TextFormatKey, String, SizeF))()
     Private _clock As Long
     Private _disposed As Boolean
 
@@ -36,6 +39,33 @@ Public NotInheritable Class D3D_TextRenderer
     Public Sub ConfigureDeviceContext(context As ID2D1DeviceContext, mode As D3D_TextQualityMode, targetHasAlpha As Boolean)
         If context Is Nothing Then Return
         D3D_D2DInterop.ApplyGlobalQuality(context)
+    End Sub
+
+    Friend Sub DrawScrollingText(context As D3D_PaintContext, text As String, font As Font, color As Drawing.Color,
+                                 bounds As RectangleF, hAlign As TextAlignment, vAlign As ParagraphAlignment, Optional wordWrap As Boolean = False)
+        If Not CanDrawText(context, text, font, color, bounds) OrElse Not context.IntersectsDirty(bounds) Then Return
+        Dim brush = context.Compositor.BrushCache.GetSolidBrush(context.DeviceContext, color, context.DeviceGeneration)
+        Dim formatKey As D3D_TextFormatKey = Nothing
+        Dim format = GetTextFormat(font, context.DpiScale, hAlign, vAlign, wordWrap, False, formatKey)
+        If format Is Nothing OrElse brush Is Nothing Then Return
+        Dim options = DrawTextOptions.Clip Or DrawTextOptions.NoSnap
+        If text.Length > 512 Then
+            context.DeviceContext.DrawText(text, format, D3D_PaintContext.ToRawRect(bounds), brush, options)
+            Return
+        End If
+        Dim key = (formatKey, text, bounds.Size)
+        Dim layout As IDWriteTextLayout = Nothing
+        If Not _layouts.TryGetValue(key, layout) Then
+            If _layouts.Count >= 1024 Then
+                Dim oldest = _layoutOrder.Dequeue()
+                _layouts(oldest).Dispose()
+                _layouts.Remove(oldest)
+            End If
+            layout = D3D_D2DInterop.GetDWriteFactory().CreateTextLayout(text, format, bounds.Width, bounds.Height)
+            _layouts.Add(key, layout)
+            _layoutOrder.Enqueue(key)
+        End If
+        context.DeviceContext.DrawTextLayout(New Vector2(bounds.X, bounds.Y), layout, brush, options)
     End Sub
 
     Public Sub DrawText(context As D3D_PaintContext,
@@ -87,6 +117,11 @@ Public NotInheritable Class D3D_TextRenderer
     End Sub
 
     Public Sub Invalidate()
+        For Each layout As IDWriteTextLayout In _layouts.Values
+            layout.Dispose()
+        Next
+        _layouts.Clear()
+        _layoutOrder.Clear()
         For Each entry In _formats.Values
             Try : entry.Format.Dispose() : Catch : End Try
         Next
@@ -99,13 +134,14 @@ Public NotInheritable Class D3D_TextRenderer
                                    hAlign As TextAlignment,
                                    vAlign As ParagraphAlignment,
                                    wordWrap As Boolean,
-                                   trimChar As Boolean) As IDWriteTextFormat
+                                   trimChar As Boolean, Optional ByRef formatKey As D3D_TextFormatKey = Nothing) As IDWriteTextFormat
         Dim generation = _manager.DeviceGeneration
         Dim sizePx = D3D_D2DInterop.GetDWriteFontSizePx(font, dpiScale)
         Dim resolved = D3D_D2DInterop.ResolveTextFont(font)
         Dim key As New D3D_TextFormatKey(generation, resolved.Family, resolved.Weight, resolved.Style,
                                          resolved.Stretch, sizePx, hAlign, vAlign, wordWrap, trimChar)
 
+        formatKey = key
         Dim entry As D3D_TextFormatCacheEntry = Nothing
         If _formats.TryGetValue(key, entry) Then
             entry.LastUsed = NextClock()

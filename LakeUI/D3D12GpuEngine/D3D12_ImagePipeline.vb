@@ -196,6 +196,11 @@ Friend NotInheritable Class D3D12_ImagePipeline
                               Optional encode As Boolean = False, Optional pointSample As Boolean = False, Optional sourceSrgb As Boolean = True, Optional glyphInk As Color4? = Nothing, Optional subpixel As Boolean = False,
                               Optional descriptor As GpuDescriptorHandle = Nothing, Optional cubicSampling As Boolean = False, Optional solidColor As Color4? = Nothing)
         If uv.IsEmpty Then uv = New Drawing.RectangleF(0, 0, 1, 1)
+        ' Stop at the transparent row centers to exclude neighboring atlas runs during vertical filtering.
+        If glyphInk.HasValue AndAlso dest.Y * scale <> MathF.Floor(dest.Y * scale) Then
+            uv.Inflate(0, -0.5F * uv.Height / (dest.Height * scale))
+            dest.Inflate(0, -0.5F / scale)
+        End If
         Dim ink = If(solidColor, glyphInk.GetValueOrDefault())
         If subpixel AndAlso subpixelState Is Nothing Then
             subpixelState = CreatePipelineState(targetFormat, subpixel:=True)

@@ -15,12 +15,14 @@ Friend NotInheritable Class D3D12_GlyphRenderer
     Private ReadOnly transform As System.Numerics.Matrix3x2?
     Private ReadOnly scale As Integer
     Private ReadOnly subpixel As Boolean
+    Private ReadOnly shiftY As Single?
 
-    Friend Sub New(target As D3D12_PaintContext, color As Color4, transform As System.Numerics.Matrix3x2?, scale As Integer, Optional subpixel As Boolean = False)
+    Friend Sub New(target As D3D12_PaintContext, color As Color4, transform As System.Numerics.Matrix3x2?, scale As Integer, Optional subpixel As Boolean = False, Optional shiftY As Single? = Nothing)
         Me.target = target
         foreground = color
         Me.scale = scale
         Me.subpixel = subpixel
+        Me.shiftY = shiftY
         If scale > 1 Then
             Me.transform = If(transform, System.Numerics.Matrix3x2.Identity) * System.Numerics.Matrix3x2.CreateScale(scale)
         Else
@@ -75,7 +77,7 @@ Friend NotInheritable Class D3D12_GlyphRenderer
                             bgra(dst + 2) = coverage(src)
                             bgra(dst + 3) = 0
                         Next
-                        target.DrawGlyphCoverage(width, height, bgra, New RectangleF(box.Left, box.Top, width, height), foreground, subpixel:=True)
+                        DrawCoverage(bgra, New Rectangle(box.Left, box.Top, width, height))
                     Finally
                         ArrayPool(Of Byte).Shared.Return(bgra)
                     End Try
@@ -89,8 +91,24 @@ Friend NotInheritable Class D3D12_GlyphRenderer
     End Sub
 
     Private Sub DrawCoverage(coverage As Byte(), bounds As Rectangle)
-        target.DrawGlyphCoverage(bounds.Width, bounds.Height, coverage,
-                                 New RectangleF(bounds.Left / CSng(scale), bounds.Top / CSng(scale), bounds.Width / CSng(scale), bounds.Height / CSng(scale)),
-                                 foreground)
+        Dim dest As New RectangleF(bounds.Left / CSng(scale), bounds.Top / CSng(scale), bounds.Width / CSng(scale), bounds.Height / CSng(scale))
+        If Not shiftY.HasValue Then
+            target.DrawGlyphCoverage(bounds.Width, bounds.Height, coverage, dest, foreground, subpixel)
+            Return
+        End If
+
+        ' Include transparent rows so fractional sampling fades the top and bottom edges to zero.
+        Dim pitch = bounds.Width * If(subpixel, 4, 1)
+        Dim padded = ArrayPool(Of Byte).Shared.Rent(pitch * (bounds.Height + 2))
+        Try
+            padded.AsSpan(0, pitch).Clear()
+            coverage.AsSpan(0, pitch * bounds.Height).CopyTo(padded.AsSpan(pitch))
+            padded.AsSpan(pitch * (bounds.Height + 1), pitch).Clear()
+            dest.Inflate(0, 1.0F / scale)
+            dest.Offset(0, shiftY.Value)
+            target.DrawGlyphCoverage(bounds.Width, bounds.Height + 2, padded, dest, foreground, subpixel)
+        Finally
+            ArrayPool(Of Byte).Shared.Return(padded)
+        End Try
     End Sub
 End Class

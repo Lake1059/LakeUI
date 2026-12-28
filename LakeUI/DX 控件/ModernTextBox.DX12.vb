@@ -388,8 +388,11 @@ Partial Public Class ModernTextBox
         Dim layoutWidth As Single = Math.Max(1.0F, width)
         Dim layoutHeight As Single = Math.Max(1.0F, height)
         Dim textBounds As New RectangleF(x, y, layoutWidth, layoutHeight)
-        ' 平滑滚动与静止文字共用 DrawText 管线，保持当前的文字质量、字形栅格相位和 SSAA。
-        context.DrawText(text, font, foreColor, textBounds, DpiScale(), Vortice.DirectWrite.TextAlignment.Leading, Vortice.DirectWrite.ParagraphAlignment.Center)
+        If 启用多行 AndAlso _allowSmoothScroll Then
+            context.DrawScrollingText(text, font, foreColor, textBounds, DpiScale(), Vortice.DirectWrite.TextAlignment.Leading, Vortice.DirectWrite.ParagraphAlignment.Center)
+        Else
+            context.DrawText(text, font, foreColor, textBounds, DpiScale(), Vortice.DirectWrite.TextAlignment.Leading, Vortice.DirectWrite.ParagraphAlignment.Center)
+        End If
 
         If underline AndAlso measuredWidth > 0.0F Then
             Dim drawWidth = If(width >= Short.MaxValue, measuredWidth, Math.Min(measuredWidth, width))

@@ -721,7 +721,7 @@ Public Class MarkdownViewerCore
     Private _autoScrollTimer As New Timer() With {.Interval = 50}
 
     ' 滚动
-    Private _scrollY As Integer = 0
+    Private _scrollY As Double = 0
     Private ReadOnly _smoothScrollAnimator As New D3D_SmoothScrollAnimator(Me)
     Private _allowSmoothScroll As Boolean
     Private _scrollBarVisible As Boolean = False
@@ -3645,7 +3645,7 @@ Public Class MarkdownViewerCore
     Private Sub DrawMarkdownContent_GPU(context As D3D_PaintContext,
                                         origin As Point,
                                         clipSize As Size,
-                                        scrollY As Integer,
+                                        scrollY As Double,
                                         Optional drawBackground As Boolean = False,
                                         Optional visibleLocalTop As Integer = -1,
                                         Optional visibleLocalBottom As Integer = -1)
@@ -3679,10 +3679,10 @@ Public Class MarkdownViewerCore
             If _hasSelection Then GetOrderedSelection(selStart, selEnd)
             Dim lastMermaidBlockIndex As Integer = -1
 
-            Dim visibleTop As Integer = Math.Max(0, scrollY + localClipTop - ci.Top)
+            Dim visibleTop As Integer = Math.Max(0, CInt(Math.Floor(scrollY)) + localClipTop - ci.Top)
             For vli As Integer = GetFirstVisibleVisualLine(visibleTop) To _visualLines.Count - 1
                 Dim vl = _visualLines(vli)
-                Dim drawY As Integer = origin.Y + vl.Y - scrollY + ci.Top
+                Dim drawY = CSng(origin.Y + vl.Y - scrollY + ci.Top)
                 If drawY + vl.Height < clipTop Then Continue For
                 If drawY > clipBottom Then Exit For
                 Dim block = _document.Blocks(vl.BlockIndex)
@@ -3713,13 +3713,13 @@ Public Class MarkdownViewerCore
                                         vl As VisualLine,
                                         vli As Integer,
                                         textLeft As Integer,
-                                        drawY As Integer,
+                                        drawY As Single,
                                         clipW As Integer,
                                         s As Single)
         Select Case block.Kind
             Case BlockKind.HorizontalRule
                 Dim ruleThick As Integer = Math.Max(1, CInt(分隔线粗细 * s))
-                Dim ruleY As Integer = drawY + (vl.Height - ruleThick) \ 2
+                Dim ruleY As Single = drawY + (vl.Height - ruleThick) \ 2
                 Dim ruleInset As Integer = CInt(分隔线水平缩进 * s)
                 context.FillRectangle(New RectangleF(textLeft + ruleInset, ruleY, Math.Max(0, clipW - ruleInset * 2), ruleThick), 分隔线颜色)
 
@@ -3773,7 +3773,7 @@ Public Class MarkdownViewerCore
                     If isLastLineOfBlock Then
                         Dim sepThick As Integer = Math.Max(1, CInt(标题分隔线粗细 * s))
                         Dim sepGap As Integer = CInt(标题分隔线间距 * s)
-                        Dim sepY As Integer = drawY + vl.Height + sepGap
+                        Dim sepY As Single = drawY + vl.Height + sepGap
                         context.FillRectangle(New RectangleF(textLeft, sepY, clipW, sepThick), 标题分隔线颜色)
                     End If
                 End If
@@ -3785,7 +3785,7 @@ Public Class MarkdownViewerCore
                                         vl As VisualLine,
                                         vli As Integer,
                                         textLeft As Integer,
-                                        drawY As Integer,
+                                        drawY As Single,
                                         s As Single)
         If vl.TableSubLine <> 0 Then Return
         Dim colWidths As Integer() = Nothing
@@ -3805,7 +3805,7 @@ Public Class MarkdownViewerCore
         logicalRowH += cellPadding
 
         Dim topPad As Integer = cellPadding \ 2
-        Dim rowTop As Integer = drawY - topPad
+        Dim rowTop As Single = drawY - topPad
 
         If vl.TableRowIndex = 0 AndAlso block.HasHeader Then
             context.FillRectangle(New RectangleF(textLeft, rowTop, totalW, logicalRowH), 表头背景颜色)
@@ -3826,7 +3826,7 @@ Public Class MarkdownViewerCore
                                   vl As VisualLine,
                                   vli As Integer,
                                   textLeft As Integer,
-                                  drawY As Integer,
+                                  drawY As Single,
                                   blockKind As BlockKind,
                                   s As Single,
                                   selStart As SelectionPos,
@@ -3889,7 +3889,7 @@ Public Class MarkdownViewerCore
                 If frag.Kind = InlineKind.Strikethrough Then
                     context.DeviceContext.DrawLine(New Vector2(fragX, drawY + vl.Height \ 2), New Vector2(fragX + fragW, drawY + vl.Height \ 2), lineBrush, Math.Max(1.0F, 删除线粗细 * s))
                 ElseIf frag.Kind = InlineKind.Link Then
-                    Dim y As Integer = drawY + vl.Height - CInt(链接下划线偏移 * s)
+                    Dim y As Single = drawY + vl.Height - CInt(链接下划线偏移 * s)
                     context.DeviceContext.DrawLine(New Vector2(fragX, y), New Vector2(fragX + fragW, y), lineBrush, Math.Max(1.0F, 链接下划线粗细 * s))
                 End If
             End If
@@ -3901,7 +3901,7 @@ Public Class MarkdownViewerCore
                                           fi As Integer,
                                           frag As VisualFragment,
                                           fragX As Integer,
-                                          drawY As Integer,
+                                          drawY As Single,
                                           lineH As Integer,
                                           selStart As SelectionPos,
                                           selEnd As SelectionPos)
@@ -3941,7 +3941,11 @@ Public Class MarkdownViewerCore
             Case Else : textAlign = Vortice.DirectWrite.TextAlignment.Leading
         End Select
         Dim paraAlign As Vortice.DirectWrite.ParagraphAlignment = If(verticalCenter, Vortice.DirectWrite.ParagraphAlignment.Center, Vortice.DirectWrite.ParagraphAlignment.Near)
-        context.DrawText(text, font, color, rect, textAlign, paraAlign, wordWrap)
+        If _allowSmoothScroll AndAlso Not _embeddedContentMode Then
+            context.Compositor.TextRenderer.DrawScrollingText(context, text, font, color, rect, textAlign, paraAlign, wordWrap)
+        Else
+            context.DrawText(text, font, color, rect, textAlign, paraAlign, wordWrap)
+        End If
     End Sub
 
     Private Sub DrawScrollBar_GPU(context As D3D_PaintContext, w As Integer, h As Integer, s As Single)
@@ -3952,7 +3956,7 @@ Public Class MarkdownViewerCore
         Dim viewH As Integer = ViewportHeight()
         If _totalContentHeight <= 0 OrElse viewH <= 0 OrElse scaledScrollW <= 0 Then Return
 
-        _scrollBar.ComputeLayout(w, h, scaledBorder, scaledRadius, 0, 0, scaledScrollW, _totalContentHeight, viewH, _scrollY)
+        _scrollBar.ComputeLayout(w, h, scaledBorder, scaledRadius, 0, 0, scaledScrollW, _totalContentHeight, viewH, CInt(_scrollY))
         If _scrollBar.TrackRect.IsEmpty Then Return
 
         Dim width As Single = Math.Max(1.0F, scaledScrollW)
@@ -3993,13 +3997,13 @@ Public Class MarkdownViewerCore
         If e.Button <> MouseButtons.Left Then Return
 
         If _scrollBarVisible Then
-            If _scrollBar.BeginDrag(e.Location, _scrollY) Then
+            If _scrollBar.BeginDrag(e.Location, CInt(_scrollY)) Then
                 _smoothScrollAnimator.StopAnimation()
                 RequestGpuRender()
                 Return
             End If
-            Dim newOff = _scrollBar.TrackClick(e.Location, _scrollY, _totalContentHeight, ViewportHeight())
-            If newOff <> _scrollY Then
+            Dim newOff = _scrollBar.TrackClick(e.Location, CInt(_scrollY), _totalContentHeight, ViewportHeight())
+            If newOff <> CInt(_scrollY) Then
                 _smoothScrollAnimator.StopAnimation()
                 _scrollY = newOff
                 ClampScroll()
@@ -4191,7 +4195,7 @@ Public Class MarkdownViewerCore
 
     Private Function HitTestCoords(mx As Integer, my As Integer) As (hitX As Integer, hitY As Integer, vli As Integer)
         Dim ci = GetContentInsets()
-        Dim hitY As Integer = my - ci.Top + _scrollY
+        Dim hitY As Integer = my - ci.Top + CInt(_scrollY)
         Dim hitX As Integer = mx - ci.Left
         Dim vli As Integer = GetFirstVisibleVisualLine(hitY)
         Return (hitX, hitY, vli)
@@ -4261,16 +4265,16 @@ Public Class MarkdownViewerCore
     End Function
 
     Private Sub ScrollBy(delta As Integer, Optional animate As Boolean = True)
-        Dim baseOffset = If(animate AndAlso _smoothScrollAnimator.IsRunning, _smoothScrollAnimator.TargetValue, _scrollY)
-        If animate AndAlso (CLng(baseOffset) - _scrollY) * delta < 0 Then baseOffset = _scrollY
+        Dim baseOffset = If(animate AndAlso _smoothScrollAnimator.IsRunning, _smoothScrollAnimator.TargetValue, CInt(_scrollY))
+        If animate AndAlso (CLng(baseOffset) - _scrollY) * delta < 0 Then baseOffset = CInt(_scrollY)
         SetScrollOffset(baseOffset + delta, animate)
     End Sub
 
     Private Sub SetScrollOffset(value As Integer, animate As Boolean)
         Dim target As Integer = Math.Max(0, Math.Min(MaxScrollY(), value))
         If animate AndAlso _allowSmoothScroll AndAlso IsHandleCreated Then
-            If D3D_FrameTimeline.Log.IsEnabled() Then D3D_FrameTimeline.Log.ScrollAnimationRequested(Handle.ToInt64(), target - _scrollY, Stopwatch.GetTimestamp())
-            _smoothScrollAnimator.Start(_scrollY, target, AddressOf ApplyAnimatedScrollOffset)
+            If D3D_FrameTimeline.Log.IsEnabled() Then D3D_FrameTimeline.Log.ScrollAnimationRequested(Handle.ToInt64(), target - CInt(_scrollY), Stopwatch.GetTimestamp())
+            _smoothScrollAnimator.StartFractional(_scrollY, target, AddressOf ApplyAnimatedScrollOffset)
             Return
         End If
         _smoothScrollAnimator.StopAnimation()
@@ -4279,14 +4283,15 @@ Public Class MarkdownViewerCore
         RequestGpuRender()
     End Sub
 
-    Private Sub ApplyAnimatedScrollOffset(value As Integer)
-        Dim clamped = Math.Clamp(value, 0, MaxScrollY())
+    Private Sub ApplyAnimatedScrollOffset(value As Double)
+        ' 保留亚像素余动，同时合并不足 1/8 像素的尾帧。
+        Dim clamped = Math.Clamp(Math.Round(value * 8) / 8, 0.0, CDbl(MaxScrollY()))
         If _scrollY = clamped Then Return
         _scrollY = clamped
         If D3D_FrameTimeline.Log.IsEnabled() AndAlso IsHandleCreated Then
-            D3D_FrameTimeline.Log.ScrollSample(Handle.ToInt64(), CLng(_scrollY) * 1024L, Stopwatch.GetTimestamp())
+            D3D_FrameTimeline.Log.ScrollSample(Handle.ToInt64(), CLng(_scrollY * 1024), Stopwatch.GetTimestamp())
         End If
-        RequestGpuRender()
+        OuterToInnerRefreshScheduler.RequestInteractiveFrame(Me, ClientRectangle)
     End Sub
 
     Private Function ViewportHeight() As Integer
@@ -4342,7 +4347,7 @@ Public Class MarkdownViewerCore
             Return
         End If
         _streamDirty = False
-        Dim effectiveOffset = If(_smoothScrollAnimator.IsRunning, _smoothScrollAnimator.TargetValue, _scrollY)
+        Dim effectiveOffset = If(_smoothScrollAnimator.IsRunning, _smoothScrollAnimator.TargetValue, CInt(_scrollY))
         Dim wasAtBottom As Boolean = (effectiveOffset >= MaxScrollY() - 2)
         ParseAndLayout(keepAtBottom:=自动滚动 AndAlso wasAtBottom)
     End Sub
@@ -4724,7 +4729,7 @@ Public Class MarkdownViewerCore
                                                 vl As VisualLine,
                                                 vli As Integer,
                                                 left As Integer,
-                                                top As Integer,
+                                                top As Single,
                                                 width As Integer,
                                                 scale As Single)
         Dim participants As List(Of String) = Nothing
@@ -4840,7 +4845,7 @@ Public Class MarkdownViewerCore
     Private Sub DrawMermaidParticipant_GPU(context As D3D_PaintContext,
                                            label As String,
                                            centerX As Single,
-                                           top As Integer,
+                                           top As Single,
                                            width As Integer,
                                            height As Integer,
                                            font As Font,

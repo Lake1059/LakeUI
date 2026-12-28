@@ -802,7 +802,7 @@ Friend NotInheritable Class D3D_SmoothScrollAnimator
     Private _velocity As Double
     Private _to As Double
     Private _durationMs As Integer = 260
-    Private _apply As Action(Of Integer)
+    Private _apply As Action(Of Double)
     Private _disposed As Boolean
 
     Public Sub New(owner As Control)
@@ -864,6 +864,10 @@ Friend NotInheritable Class D3D_SmoothScrollAnimator
     End Function
 
     Public Sub Start(currentValue As Integer, targetValue As Integer, applyValue As Action(Of Integer))
+        StartFractional(currentValue, targetValue, Sub(value) applyValue(CInt(value)), resetOnReverse:=False)
+    End Sub
+
+    Friend Sub StartFractional(currentValue As Double, targetValue As Integer, applyValue As Action(Of Double), Optional resetOnReverse As Boolean = True)
         If _disposed Then Return
         If _durationMs <= 0 Then
             StopAnimation()
@@ -875,6 +879,10 @@ Friend NotInheritable Class D3D_SmoothScrollAnimator
         Dim wasRunning = IsRunning
         If wasRunning Then
             AdvancePosition(now)
+            If resetOnReverse AndAlso (targetValue - _position) * _velocity < 0 Then
+                _position = currentValue
+                SetInitialVelocity(_velocity, _position, targetValue, _durationMs)
+            End If
         Else
             If currentValue = targetValue Then
                 applyValue(targetValue)
@@ -914,7 +922,7 @@ Friend NotInheritable Class D3D_SmoothScrollAnimator
         If elapsedSeconds <= 0 Then Return
 
         ' Exact critically damped spring integration for a stationary target.
-        ' Re-targeting therefore changes the goal without resetting position or velocity.
+        ' Same-direction wheel input retains velocity; reversal is handled in StartFractional.
         IntegrateSpringPosition(_position, _velocity, _to, elapsedSeconds, _durationMs)
     End Sub
 
@@ -926,7 +934,7 @@ Friend NotInheritable Class D3D_SmoothScrollAnimator
 
         Dim now = Stopwatch.GetTimestamp()
         AdvancePosition(now)
-        Dim value = CInt(Math.Round(_position))
+        Dim value = _position
         Dim callback = _apply
         If Math.Abs(_to - _position) <= 0.5 AndAlso Math.Abs(_velocity) <= 8.0 Then
             Dim finalValue = TargetValue

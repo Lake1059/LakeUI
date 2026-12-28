@@ -40,7 +40,7 @@ Partial Public Class MarkdownViewerCore
     Private Sub DrawMarkdownContent_DX12(context As D3D12_PaintContext,
                                         origin As Point,
                                         clipSize As Size,
-                                        scrollY As Integer,
+                                        scrollY As Double,
                                         Optional drawBackground As Boolean = False,
                                         Optional visibleLocalTop As Integer = -1,
                                         Optional visibleLocalBottom As Integer = -1)
@@ -74,10 +74,10 @@ Partial Public Class MarkdownViewerCore
             If _hasSelection Then GetOrderedSelection(selStart, selEnd)
             Dim lastMermaidBlockIndex As Integer = -1
 
-            Dim visibleTop As Integer = Math.Max(0, scrollY + localClipTop - ci.Top)
+            Dim visibleTop As Integer = Math.Max(0, CInt(Math.Floor(scrollY)) + localClipTop - ci.Top)
             For vli As Integer = GetFirstVisibleVisualLine(visibleTop) To _visualLines.Count - 1
                 Dim vl = _visualLines(vli)
-                Dim drawY As Integer = origin.Y + vl.Y - scrollY + ci.Top
+                Dim drawY = CSng(origin.Y + vl.Y - scrollY + ci.Top)
                 If drawY + vl.Height < clipTop Then Continue For
                 If drawY > clipBottom Then Exit For
                 Dim block = _document.Blocks(vl.BlockIndex)
@@ -108,13 +108,13 @@ Partial Public Class MarkdownViewerCore
                                         vl As VisualLine,
                                         vli As Integer,
                                         textLeft As Integer,
-                                        drawY As Integer,
+                                        drawY As Single,
                                         clipW As Integer,
                                         s As Single)
         Select Case block.Kind
             Case BlockKind.HorizontalRule
                 Dim ruleThick As Integer = Math.Max(1, CInt(分隔线粗细 * s))
-                Dim ruleY As Integer = drawY + (vl.Height - ruleThick) \ 2
+                Dim ruleY As Single = drawY + (vl.Height - ruleThick) \ 2
                 Dim ruleInset As Integer = CInt(分隔线水平缩进 * s)
                 context.FillRectangle(New RectangleF(textLeft + ruleInset, ruleY, Math.Max(0, clipW - ruleInset * 2), ruleThick), 分隔线颜色)
 
@@ -164,7 +164,7 @@ Partial Public Class MarkdownViewerCore
                     If isLastLineOfBlock Then
                         Dim sepThick As Integer = Math.Max(1, CInt(标题分隔线粗细 * s))
                         Dim sepGap As Integer = CInt(标题分隔线间距 * s)
-                        Dim sepY As Integer = drawY + vl.Height + sepGap
+                        Dim sepY As Single = drawY + vl.Height + sepGap
                         context.FillRectangle(New RectangleF(textLeft, sepY, clipW, sepThick), 标题分隔线颜色)
                     End If
                 End If
@@ -176,7 +176,7 @@ Partial Public Class MarkdownViewerCore
                                         vl As VisualLine,
                                         vli As Integer,
                                         textLeft As Integer,
-                                        drawY As Integer,
+                                        drawY As Single,
                                         s As Single)
         If vl.TableSubLine <> 0 Then Return
         Dim colWidths As Integer() = Nothing
@@ -196,7 +196,7 @@ Partial Public Class MarkdownViewerCore
         logicalRowH += cellPadding
 
         Dim topPad As Integer = cellPadding \ 2
-        Dim rowTop As Integer = drawY - topPad
+        Dim rowTop As Single = drawY - topPad
 
         If vl.TableRowIndex = 0 AndAlso block.HasHeader Then
             context.FillRectangle(New RectangleF(textLeft, rowTop, totalW, logicalRowH), 表头背景颜色)
@@ -217,7 +217,7 @@ Partial Public Class MarkdownViewerCore
                                   vl As VisualLine,
                                   vli As Integer,
                                   textLeft As Integer,
-                                  drawY As Integer,
+                                  drawY As Single,
                                   blockKind As BlockKind,
                                   s As Single,
                                   selStart As SelectionPos,
@@ -280,7 +280,7 @@ Partial Public Class MarkdownViewerCore
                 If frag.Kind = InlineKind.Strikethrough Then
                     context.DrawLine(New Vector2(fragX, drawY + vl.Height \ 2), New Vector2(fragX + fragW, drawY + vl.Height \ 2), lineBrush, Math.Max(1.0F, 删除线粗细 * s))
                 ElseIf frag.Kind = InlineKind.Link Then
-                    Dim y As Integer = drawY + vl.Height - CInt(链接下划线偏移 * s)
+                    Dim y As Single = drawY + vl.Height - CInt(链接下划线偏移 * s)
                     context.DrawLine(New Vector2(fragX, y), New Vector2(fragX + fragW, y), lineBrush, Math.Max(1.0F, 链接下划线粗细 * s))
                 End If
             End If
@@ -292,7 +292,7 @@ Partial Public Class MarkdownViewerCore
                                           fi As Integer,
                                           frag As VisualFragment,
                                           fragX As Integer,
-                                          drawY As Integer,
+                                          drawY As Single,
                                           lineH As Integer,
                                           selStart As SelectionPos,
                                           selEnd As SelectionPos)
@@ -332,7 +332,11 @@ Partial Public Class MarkdownViewerCore
             Case Else : textAlign = Vortice.DirectWrite.TextAlignment.Leading
         End Select
         Dim paraAlign As Vortice.DirectWrite.ParagraphAlignment = If(verticalCenter, Vortice.DirectWrite.ParagraphAlignment.Center, Vortice.DirectWrite.ParagraphAlignment.Near)
-        context.DrawText(text, font, color, rect, DpiScale(), textAlign, paraAlign, wordWrap)
+        If _allowSmoothScroll AndAlso Not _embeddedContentMode Then
+            context.DrawScrollingText(text, font, color, rect, DpiScale(), textAlign, paraAlign, wordWrap)
+        Else
+            context.DrawText(text, font, color, rect, DpiScale(), textAlign, paraAlign, wordWrap)
+        End If
     End Sub
 
     Private Sub DrawScrollBar_DX12(context As D3D12_PaintContext, w As Integer, h As Integer, s As Single)
@@ -343,7 +347,7 @@ Partial Public Class MarkdownViewerCore
         Dim viewH As Integer = ViewportHeight()
         If _totalContentHeight <= 0 OrElse viewH <= 0 OrElse scaledScrollW <= 0 Then Return
 
-        _scrollBar.ComputeLayout(w, h, scaledBorder, scaledRadius, 0, 0, scaledScrollW, _totalContentHeight, viewH, _scrollY)
+        _scrollBar.ComputeLayout(w, h, scaledBorder, scaledRadius, 0, 0, scaledScrollW, _totalContentHeight, viewH, CInt(_scrollY))
         If _scrollBar.TrackRect.IsEmpty Then Return
 
         Dim width As Single = Math.Max(1.0F, scaledScrollW)
@@ -359,7 +363,7 @@ Partial Public Class MarkdownViewerCore
                                                 vl As VisualLine,
                                                 vli As Integer,
                                                 left As Integer,
-                                                top As Integer,
+                                                top As Single,
                                                 width As Integer,
                                                 scale As Single)
         Dim participants As List(Of String) = Nothing
@@ -436,7 +440,7 @@ Partial Public Class MarkdownViewerCore
     Private Sub DrawMermaidParticipant_DX12(context As D3D12_PaintContext,
                                            label As String,
                                            centerX As Single,
-                                           top As Integer,
+                                           top As Single,
                                            width As Integer,
                                            height As Integer,
                                            font As Font,

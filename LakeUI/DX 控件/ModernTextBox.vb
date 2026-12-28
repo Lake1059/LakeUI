@@ -1557,8 +1557,11 @@ Public Class ModernTextBox
         Dim layoutWidth As Single = Math.Max(1.0F, width)
         Dim layoutHeight As Single = Math.Max(1.0F, height)
         Dim bounds As New RectangleF(x, y, layoutWidth, layoutHeight)
-        ' 平滑滚动与静止文字共用 DrawText 管线，保持当前的文字质量、字形栅格相位和 SSAA。
-        context.DrawText(text, font, foreColor, bounds, Vortice.DirectWrite.TextAlignment.Leading, Vortice.DirectWrite.ParagraphAlignment.Center)
+        If 启用多行 AndAlso _allowSmoothScroll Then
+            context.Compositor.TextRenderer.DrawScrollingText(context, text, font, foreColor, bounds, Vortice.DirectWrite.TextAlignment.Leading, Vortice.DirectWrite.ParagraphAlignment.Center)
+        Else
+            context.DrawText(text, font, foreColor, bounds, Vortice.DirectWrite.TextAlignment.Leading, Vortice.DirectWrite.ParagraphAlignment.Center)
+        End If
 
         If underline AndAlso measuredWidth > 0.0F Then
             Dim brush = context.Compositor.BrushCache.GetSolidBrush(context.DeviceContext, foreColor, context.DeviceGeneration)
@@ -2473,7 +2476,16 @@ Public Class ModernTextBox
         animate = animate AndAlso _allowSmoothScroll
         If animate Then
             Dim nextTarget = ClampScrollTargetOffset(value)
-            If _scrollAnimationRunning Then AdvanceScrollSpringForRetarget(Stopwatch.GetTimestamp())
+            If _scrollAnimationRunning Then
+                If (nextTarget - _scrollPixelOffset) * _scrollVelocity < 0 Then
+                    ' Reverse from the displayed position, not a further extrapolation of the old gesture.
+                    _scrollAnimationLastTicks = Stopwatch.GetTimestamp()
+                    D3D_SmoothScrollAnimator.SetInitialVelocity(_scrollVelocity, _scrollPixelOffset,
+                                                                ClampScrollOffset(nextTarget), _scrollAnimationHelper.Duration)
+                Else
+                    AdvanceScrollSpringForRetarget(Stopwatch.GetTimestamp())
+                End If
+            End If
             _scrollTargetPixelOffset = nextTarget
             If Not IsHandleCreated OrElse _scrollAnimationHelper.Duration <= 0 Then
                 StopScrollAnimation()

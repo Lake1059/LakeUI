@@ -379,6 +379,18 @@ Public NotInheritable Class D3D12_PaintContext
                         Optional alignment As Vortice.DirectWrite.TextAlignment = Vortice.DirectWrite.TextAlignment.Leading,
                         Optional vertical As Vortice.DirectWrite.ParagraphAlignment = Vortice.DirectWrite.ParagraphAlignment.Near,
                         Optional wordWrap As Boolean = False, Optional trim As Boolean = False)
+        DrawTextCore(text, font, color, bounds, dpiScale, alignment, vertical, wordWrap, trim, False)
+    End Sub
+
+    Friend Sub DrawScrollingText(text As String, font As Font, color As Drawing.Color, bounds As RectangleF, dpiScale As Single,
+                                 alignment As Vortice.DirectWrite.TextAlignment, vertical As Vortice.DirectWrite.ParagraphAlignment,
+                                 Optional wordWrap As Boolean = False)
+        DrawTextCore(text, font, color, bounds, dpiScale, alignment, vertical, wordWrap, False, True)
+    End Sub
+
+    Private Sub DrawTextCore(text As String, font As Font, color As Drawing.Color, bounds As RectangleF, dpiScale As Single,
+                             alignment As Vortice.DirectWrite.TextAlignment, vertical As Vortice.DirectWrite.ParagraphAlignment,
+                             wordWrap As Boolean, trim As Boolean, scrolling As Boolean)
         If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
         If String.IsNullOrEmpty(text) OrElse bounds.Width <= 0 OrElse bounds.Height <= 0 OrElse color.A = 0 Then Return
         ' Component coverage is valid only where this paint has established opaque pixels.
@@ -386,11 +398,18 @@ Public NotInheritable Class D3D12_PaintContext
         ' An integral translation keeps the same raster phase after a layout or scroll change.
         Dim placement As New Point(CInt(Math.Floor(bounds.X)), CInt(Math.Floor(bounds.Y)))
         Dim rasterBounds As New RectangleF(bounds.X - placement.X, bounds.Y - placement.Y, bounds.Width, bounds.Height)
-        Dim key = (text, font.Name, D3D_D2DInterop.LogicalPoints(font), font.Style, rasterBounds, dpiScale, subpixel, alignment, vertical, wordWrap, trim, TextQualityKey())
+        ' Scrolling rows retain horizontal raster phase and move vertically in the sampler.
+        Dim shiftY As Single? = Nothing
+        If scrolling Then
+            shiftY = rasterBounds.Y
+            rasterBounds.Y = 0
+        End If
+        ' ValueTuple 只对最后八项计算哈希；分组避免同一排版下不同文本全部冲突。
+        Dim key = ((text, font.Name, D3D_D2DInterop.LogicalPoints(font), font.Style), rasterBounds, dpiScale, subpixel, (alignment, vertical, wordWrap, trim, scrolling), TextQualityKey())
         Using PushClip(bounds)
             If presenter.FrameClip.Width <= 0 OrElse presenter.FrameClip.Height <= 0 Then Return
-            Dim offset As New Point(origin.X + placement.X, origin.Y + placement.Y)
-            presenter.DrawGlyphBatch(key, ToColor(color), Sub() RasterizeText(text, font, color, bounds, dpiScale, alignment, vertical, wordWrap, trim:=trim, subpixel:=subpixel), offset)
+            Dim offset As New PointF(origin.X + placement.X, origin.Y + placement.Y + shiftY.GetValueOrDefault())
+            presenter.DrawGlyphBatch(key, ToColor(color), Sub() RasterizeText(text, font, color, bounds, dpiScale, alignment, vertical, wordWrap, trim:=trim, subpixel:=subpixel, shiftY:=shiftY), offset)
         End Using
     End Sub
 
@@ -443,11 +462,11 @@ Public NotInheritable Class D3D12_PaintContext
 
     Private Sub RasterizeText(text As String, font As Font, color As Drawing.Color, bounds As RectangleF, dpiScale As Single,
                               alignment As Vortice.DirectWrite.TextAlignment, vertical As Vortice.DirectWrite.ParagraphAlignment, wordWrap As Boolean,
-                              Optional transform As System.Numerics.Matrix3x2? = Nothing, Optional trim As Boolean = False, Optional subpixel As Boolean = False)
+                              Optional transform As System.Numerics.Matrix3x2? = Nothing, Optional trim As Boolean = False, Optional subpixel As Boolean = False, Optional shiftY As Single? = Nothing)
         Dim dw = D3D_D2DInterop.GetDWriteFactory()
         Using format = D3D_TextMeasureHelper.CreateDWriteTextFormat(font, dpiScale),
               layout = dw.CreateTextLayout(text, format, bounds.Width, bounds.Height),
-              renderer As New D3D12_GlyphRenderer(Me, ToColor(color), transform, presenter.SampleScale, subpixel)
+              renderer As New D3D12_GlyphRenderer(Me, ToColor(color), transform, presenter.SampleScale, subpixel, shiftY)
             layout.WordWrapping = If(wordWrap, Vortice.DirectWrite.WordWrapping.Wrap, Vortice.DirectWrite.WordWrapping.NoWrap)
             layout.TextAlignment = alignment
             layout.ParagraphAlignment = vertical
@@ -457,7 +476,7 @@ Public NotInheritable Class D3D12_PaintContext
                     layout.SetTrimming(options, sign)
                 End Using
             End If
-            layout.Draw(renderer, bounds.Left, bounds.Top)
+            layout.Draw(renderer, bounds.Left, bounds.Top - shiftY.GetValueOrDefault())
         End Using
     End Sub
 
