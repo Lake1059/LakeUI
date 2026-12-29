@@ -41,7 +41,14 @@ Friend NotInheritable Class D3D12_UploadArena
         End Get
     End Property
 
+    ' A streaming control may keep submitting tiny frames indefinitely after a
+    ' large first draw. Drop pages not used in the last completed recording.
     Friend Sub Reset()
+        Dim used = If(cursor = 0, pageIndex, pageIndex + 1)
+        For i = pages.Count - 1 To used Step -1
+            pages(i).Dispose()
+            pages.RemoveAt(i)
+        Next
         streamUsed = False
         pageIndex = 0
         cursor = 0

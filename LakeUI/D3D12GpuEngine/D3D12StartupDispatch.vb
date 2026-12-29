@@ -1,13 +1,18 @@
 Imports System.Runtime.CompilerServices
 Imports System.Diagnostics
 
+' The panel shares its tab's surface. Only its child pages start new presentation groups.
+Friend Interface ID3D12BoundPageHost
+End Interface
+
 Friend Module D3D12StartupDispatch
     Private group As D3D12_DeviceManager
     Private ownerThread As Integer
     Private recovering As Boolean
     Private ReadOnly presenters As New ConditionalWeakTable(Of Control, D3D12_CompositionPresenter)()
 
-    Private ReadOnly atlases As New Dictionary(Of Control, D3D12_WindowAtlas)()
+    ' Page churn must not repack or replace the caption and border flip buffers.
+    Private ReadOnly atlases As New Dictionary(Of (Host As Control, Page As Control, Chrome As Boolean), D3D12_WindowAtlas)()
     Private batchDepth As Integer
     Private ReadOnly startupValidatedHosts As New HashSet(Of Form)()
 
@@ -254,7 +259,7 @@ Friend Module D3D12StartupDispatch
         Dim presenter = FindPresenter(owner)
         Return presenter Is Nothing OrElse Not presenter.PendingDamage.IsEmpty OrElse
             Not presenter.HasPublishedFrame OrElse Not presenter.MatchesOwner() OrElse
-            (presenter.Atlas IsNot Nothing AndAlso presenter.Atlas.Host IsNot FindAtlasHost(owner))
+            (presenter.Atlas IsNot Nothing AndAlso Not presenter.Atlas.MatchesGroup(FindAtlasGroup(owner)))
     End Function
 
     Friend Sub RequestPresentation(owner As Control)
@@ -336,7 +341,7 @@ Friend Module D3D12StartupDispatch
                            Not RenderBackendSwitching.InTransition AndAlso Not D3D_RenderUpdate.IsCommitting
             Dim attachedAtlas = presenter.Atlas
             If canDefer AndAlso presenter.HasPublishedFrame AndAlso presenter.RetainedContent IsNot Nothing AndAlso
-               attachedAtlas IsNot Nothing AndAlso attachedAtlas.IsHostMinimized AndAlso attachedAtlas.Host Is FindAtlasHost(owner) AndAlso
+               attachedAtlas IsNot Nothing AndAlso attachedAtlas.IsHostMinimized AndAlso attachedAtlas.MatchesGroup(FindAtlasGroup(owner)) AndAlso
                Not D3D12_BackgroundDependencies.HasVisibleConsumers(owner) Then
                 attachedAtlas.DeferRecording(owner)
                 If ownerRetries.TryGetValue(owner, retry) Then
@@ -355,9 +360,9 @@ Friend Module D3D12StartupDispatch
             End If
             Dim visible = D3D_ControlTreeWalker.IsEffectivelyVisible(owner)
             If visible AndAlso Not designerPreview Then
-                Dim host = FindAtlasHost(owner)
-                If presenter.Atlas IsNot Nothing AndAlso presenter.Atlas.Host IsNot host Then DetachAtlas(presenter)
-                If presenter.Atlas Is Nothing Then AttachAtlas(presenter, host)
+                Dim key = FindAtlasGroup(owner)
+                If presenter.Atlas IsNot Nothing AndAlso Not presenter.Atlas.MatchesGroup(key) Then DetachAtlas(presenter)
+                If presenter.Atlas Is Nothing Then AttachAtlas(presenter, key)
             End If
             Dim chromeKey = chrome?.ChromeCacheKey()
             Dim damage = presenter.PendingDamage
@@ -459,7 +464,7 @@ Friend Module D3D12StartupDispatch
     Private Sub RecoverDevice()
         ' Keep the published route and replay all live trees on a new generation.
         ' A window without a live HWND will request its frame when shown again.
-        Dim hosts = Application.OpenForms.Cast(Of Form)().Cast(Of Control)().Concat(atlases.Keys).
+        Dim hosts = Application.OpenForms.Cast(Of Form)().Cast(Of Control)().Concat(atlases.Keys.Select(Function(key) key.Host)).
             Where(Function(host) Not host.IsDisposed AndAlso Not host.InvokeRequired).Distinct().ToArray()
         ReleaseBackend()
         For Each host In hosts
@@ -551,19 +556,30 @@ Friend Module D3D12StartupDispatch
         Return presenter
     End Function
 
-    Private Function FindAtlasHost(owner As Control) As Control
+    Private Function FindAtlasGroup(owner As Control) As (Host As Control, Page As Control, Chrome As Boolean)
         Dim root = owner
+        Dim page As Control = Nothing
+        ' Use the nearest bound page, not its panel: the previous page stays visible
+        ' as a cover until the incoming page publishes. Keep the real HWND host for
+        ' minimize/restore, timing and device recovery even for embedded Forms.
         While root.Parent IsNot Nothing
+            If page Is Nothing AndAlso TypeOf root.Parent Is ID3D12BoundPageHost Then page = root
             root = root.Parent
         End While
-        Return root
+        Return (root, page, TypeOf owner Is ThisIsYourWindow.ChromeOverlayControl)
     End Function
 
-    Private Sub AttachAtlas(presenter As D3D12_CompositionPresenter, root As Control)
+    Private Sub AttachAtlas(presenter As D3D12_CompositionPresenter, key As (Host As Control, Page As Control, Chrome As Boolean))
         Dim atlas As D3D12_WindowAtlas = Nothing
-        If Not atlases.TryGetValue(root, atlas) Then
-            atlas = New D3D12_WindowAtlas(group, root)
-            atlases.Add(root, atlas)
+        If Not atlases.TryGetValue(key, atlas) Then
+            atlas = New D3D12_WindowAtlas(group, key)
+            atlases.Add(key, atlas)
+            ' A top-level Hide need not raise VisibleChanged on its child HWNDs.
+            ' The static handler lives on the form, not in a registry that roots it.
+            If TypeOf key.Host Is Form Then
+                RemoveHandler key.Host.VisibleChanged, AddressOf HostVisibilityChanged
+                AddHandler key.Host.VisibleChanged, AddressOf HostVisibilityChanged
+            End If
         End If
         atlas.Attach(presenter)
         presenter.Atlas = atlas
@@ -582,7 +598,7 @@ Friend Module D3D12StartupDispatch
             atlasRetries.Remove(atlas)
         End If
         If atlas.Count = 0 Then
-            atlases.Remove(atlas.Host)
+            atlases.Remove(atlas.GroupKey)
             atlas.Dispose()
         End If
     End Sub
@@ -591,6 +607,23 @@ Friend Module D3D12StartupDispatch
         Dim owner = DirectCast(sender, Control)
         MarkDirty(owner, e.InvalidRect)
         If Not owner.Visible AndAlso D3D12_BackgroundDependencies.HasVisibleConsumers(owner) Then RequestPresentation(owner)
+    End Sub
+
+    Private Sub HostVisibilityChanged(sender As Object, e As EventArgs)
+        Dim host = DirectCast(sender, Form)
+        If host.IsDisposed OrElse host.Disposing OrElse Not host.IsHandleCreated OrElse Not host.TopLevel OrElse
+           group Is Nothing OrElse ownerThread <> Environment.CurrentManagedThreadId OrElse
+           RenderBackendStartup.Requested <> RenderBackend.Direct3D12 Then Return
+        If host.Visible Then
+            D3D_V5Presentation.RequestPresentationTree(host)
+        ElseIf D3D_V5Presentation.IsRendering OrElse IsBatchActive OrElse renderingOwner IsNot Nothing Then
+            ' The current batch may still be enumerating slots or recording a command list.
+            host.BeginInvoke(New MethodInvoker(Sub()
+                If Not host.Visible Then HostVisibilityChanged(host, EventArgs.Empty)
+            End Sub))
+        Else
+            D3D_V5Presentation.ReleaseHiddenSubtreeResources(host, keepPage:=True)
+        End If
     End Sub
 
     Private Sub VisibilityChanged(sender As Object, e As EventArgs)
@@ -606,6 +639,7 @@ Friend Module D3D12StartupDispatch
         If group Is Nothing OrElse ownerThread <> Environment.CurrentManagedThreadId OrElse
            D3D_V5Presentation.IsRendering OrElse D3D_RenderUpdate.IsActive OrElse RenderBackendSwitching.InTransition Then Return
         D3D_GpuCache.ReleaseOptionalCaches()
+        group.TrimCompletedUploads(releaseAll:=True)
     End Sub
 
     Friend Sub ReleaseHiddenSubtreeResources(root As Control, keepPage As Boolean)

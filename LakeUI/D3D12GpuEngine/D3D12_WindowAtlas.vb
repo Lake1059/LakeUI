@@ -4,7 +4,7 @@ Imports Vortice.DirectComposition
 Imports Vortice.DXGI
 Imports System.Runtime.InteropServices
 
-' All child HWNDs of one host sample independent rectangles in one flip chain.
+' Child HWNDs in the same presentation group sample independent rectangles in one flip chain.
 Friend NotInheritable Class D3D12_WindowAtlas
     Implements IDisposable, D3D_IRenderCacheOwner
 
@@ -16,6 +16,7 @@ Friend NotInheritable Class D3D12_WindowAtlas
         Public ReadOnly CandidatePositions As Integer() = {-1, -1}
         Public Bounds As Rectangle
         Public NeedsBinding As Boolean = True
+        Public VisualDirty As Boolean
         Public SharedRegion As Boolean
         Public Revision As Long
     End Class
@@ -127,7 +128,17 @@ Friend NotInheritable Class D3D12_WindowAtlas
         End Get
     End Property
 
+    Friend ReadOnly Property GroupKey As (Host As Control, Page As Control, Chrome As Boolean)
+
+    Friend Function MatchesGroup(key As (Host As Control, Page As Control, Chrome As Boolean)) As Boolean
+        Return GroupKey.Host Is key.Host AndAlso GroupKey.Page Is key.Page AndAlso GroupKey.Chrome = key.Chrome
+    End Function
+
     Friend ReadOnly Property Host As Control
+        Get
+            Return GroupKey.Host
+        End Get
+    End Property
 
     Friend ReadOnly Property IsHostMinimized As Boolean
         Get
@@ -143,9 +154,9 @@ Friend NotInheritable Class D3D12_WindowAtlas
         Return pending.Contains(presenter) OrElse awaitingCommit.Contains(presenter)
     End Function
 
-    Friend Sub New(manager As D3D12_DeviceManager, host As Control)
+    Friend Sub New(manager As D3D12_DeviceManager, key As (Host As Control, Page As Control, Chrome As Boolean))
         Me.manager = manager
-        Me.Host = host
+        Me.GroupKey = key
         factory = Global.Vortice.DXGI.DXGI.CreateDXGIFactory2(Of IDXGIFactory2)(False)
         composition = DComp.DCompositionCreateDevice2(Of IDCompositionDevice)(Nothing)
         D3D_GpuCache.Register(Me)
@@ -340,10 +351,7 @@ Friend NotInheritable Class D3D12_WindowAtlas
             Dim sharedView = i >= plan.ProducerCount
             If Not slot.NeedsBinding AndAlso slot.Bounds = r AndAlso slot.SharedRegion = sharedView Then Continue For
             slot.SharedRegion = sharedView
-            If slot.NeedsBinding Then slot.Visual.SetContent(chain).CheckError()
-            slot.Visual.SetClip(New Vortice.RawRectF(r.Left, r.Top, r.Right, r.Bottom)).CheckError()
-            slot.Visual.SetOffsetX(CSng(-r.Left)).CheckError()
-            slot.Visual.SetOffsetY(CSng(-r.Top)).CheckError()
+            slot.VisualDirty = True
             slot.Bounds = r
             slot.NeedsBinding = False
             Dim damage As New Rectangle(Point.Empty, r.Size)
@@ -681,6 +689,17 @@ Friend NotInheritable Class D3D12_WindowAtlas
     Private Sub FinishCompositionCommit()
         If awaitingCommit.Count = 0 Then Return
         If layoutNeedsCommit Then
+            ' Detach commits the whole DComp device, even while Present is busy. Never
+            ' queue a new chain or crop until DXGI has accepted its matching pixels.
+            For Each slot In slots.Values
+                If Not slot.VisualDirty Then Continue For
+                Dim r = slot.Bounds
+                slot.Visual.SetContent(chain).CheckError()
+                slot.Visual.SetClip(New Vortice.RawRectF(r.Left, r.Top, r.Right, r.Bottom)).CheckError()
+                slot.Visual.SetOffsetX(CSng(-r.Left)).CheckError()
+                slot.Visual.SetOffsetY(CSng(-r.Top)).CheckError()
+                slot.VisualDirty = False
+            Next
             composition.Commit().CheckError()
             layoutNeedsCommit = False
         End If

@@ -32,6 +32,9 @@ internal static class TabBackdropRegressionTests
         if (selected == RenderBackend.Direct3D12)
         {
             CheckPanelOverlay();
+            CheckHostParking();
+            CheckInheritedPopup();
+            CheckParkedView();
             CheckSharedContent(true);
             CheckSharedContent(false);
             CheckBackgroundMapping();
@@ -41,6 +44,120 @@ internal static class TabBackdropRegressionTests
         CheckBoundPages(selected, vertical: true);
         CheckBoundPages(selected, vertical: false);
         Console.WriteLine($"Bound-page reuse and background regression ({backend}) passed.");
+    }
+
+    private static void CheckHostParking()
+    {
+        using var form = RenderingRegression.Host();
+        using var chrome = new ThisIsYourWindow { ShowAnimation = ThisIsYourWindow.WindowShowAnimationMode.None };
+        using var tabs = new ModernTabListControl { Bounds = new Rectangle(3, 40, 280, 150), TabStripWidth = 80 };
+        using var page = new Surface { Fill = Color.DarkOrange };
+        form.Controls.Add(tabs);
+        tabs.Items.Add(new ModernTabListControl.ModernTabPage { Text = "Retained", BoundControl = page });
+        tabs.RefreshItems();
+        tabs.SelectedIndex = 0;
+        chrome.Attach(form);
+        form.Show();
+        Drain();
+        var hwnd = form.Handle;
+        var caption = form.Controls.OfType<ThisIsYourWindow.ChromeOverlayControl>().First(c => c.Visible);
+        var budget = GlobalOptions.GpuCacheBudgetBytes;
+        try
+        {
+            foreach (var limit in new[] { budget, 0L })
+            {
+                GlobalOptions.GpuCacheBudgetBytes = limit;
+                var groups = new Control[] { caption, tabs, page }.Select(c => D3D12StartupDispatch.FindPresenter(c).Atlas).ToArray();
+                RenderingRegression.Require(groups.Distinct().Count() == 3, "Expected separate chrome, strip and page chains.");
+                form.Hide();
+                Drain();
+                RenderingRegression.Require(groups.All(a => a.Count == 0 && !a.HasPendingPublication) && form.IsHandleCreated && form.Handle == hwnd,
+                    "Hiding a top-level form must detach all groups without destroying the HWND.");
+                if (limit == 0)
+                    RenderingRegression.Require(D3D12StartupDispatch.FindPresenter(page) == null, "Zero budget kept a hidden popup texture.");
+                else
+                    RenderingRegression.Require(D3D12StartupDispatch.FindPresenter(page) is { Atlas: null, RetainedContent: not null },
+                        "A reusable popup should keep its budgeted snapshot.");
+                page.Fill = limit == 0 ? Color.Indigo : Color.Cyan;
+                D3D_V5Presentation.RequestRenderBatched(page);
+                form.Show();
+                Drain();
+                RequireFrame(page, RenderBackend.Direct3D12);
+                RequireFrame(caption, RenderBackend.Direct3D12);
+                ExpectPixel(page, 4, 4, page.Fill);
+            }
+        }
+        finally { GlobalOptions.GpuCacheBudgetBytes = budget; }
+    }
+
+    private static void CheckInheritedPopup()
+    {
+        using var host = RenderingRegression.Host();
+        host.BackColor = Color.Navy;
+        using var source = new Surface { Bounds = new Rectangle(0, 0, 170, 95) };
+        using var view = new ModernPanel { Bounds = new Rectangle(2, 3, 120, 65), BackColor = Color.Transparent, BackColor1 = Color.Transparent, BorderSize = 0 };
+        using var child = new Surface { Bounds = new Rectangle(1, 1, 60, 32) };
+        host.Controls.Add(source);
+        source.Controls.Add(view);
+        view.Controls.Add(child);
+        host.Show();
+        Drain();
+        ExpectPixel(child, 5, 5, Color.Navy);
+        var before = (source.DrawCount, child.DrawCount);
+        host.Hide();
+        Drain();
+        host.Show();
+        Drain();
+        RequireFrame(child, RenderBackend.Direct3D12);
+        RenderingRegression.Require((source.DrawCount, child.DrawCount) == before,
+            "A static host reveal unnecessarily invalidated inherited content.");
+        host.Hide();
+        host.BackColor = Color.Orange;
+        host.Show();
+        Drain();
+        ExpectPixel(child, 5, 5, Color.Orange);
+    }
+
+    private static void CheckParkedView()
+    {
+        using var form = RenderingRegression.Host();
+        using var tabs = new ModernTabControl { Dock = DockStyle.Fill };
+        using var page = new Surface { Fill = Color.Navy };
+        using var other = new Surface { Fill = Color.Green };
+        using var view = new ModernPanel { Bounds = new Rectangle(3, 4, 120, 60), BackColor = Color.Transparent, BackColor1 = Color.Transparent, BorderSize = 0 };
+        using var child = new Surface { Bounds = new Rectangle(1, 1, 40, 30) };
+        form.Controls.Add(tabs);
+        page.Controls.Add(view);
+        view.Controls.Add(child);
+        tabs.Items.Add(new ModernTabControl.ModernTab { Text = "View", BoundControl = page });
+        tabs.Items.Add(new ModernTabControl.ModernTab { Text = "Other", BoundControl = other });
+        tabs.RefreshItems();
+        tabs.SelectedIndex = 0;
+        form.Show();
+        Drain();
+        ExpectPixel(child, 4, 4, Color.Navy);
+        var original = D3D12StartupDispatch.FindPresenter(child).RetainedContent.NativePointer;
+        var draws = child.DrawCount;
+        tabs.SelectedIndex = 1;
+        Drain();
+        RenderingRegression.Require(D3D12StartupDispatch.FindPresenter(view) is { Atlas: null, RetainedContent: null },
+            "Parking a shared view must release its reference to the producer.");
+        tabs.SelectedIndex = 0;
+        Drain();
+        RenderingRegression.Require(child.DrawCount == draws && D3D12StartupDispatch.FindPresenter(child).RetainedContent.NativePointer == original,
+            "Rebinding a clean view should not repaint its descendants.");
+        tabs.SelectedIndex = 1;
+        page.Fill = Color.Gold;
+        D3D_V5Presentation.RequestRenderBatched(page);
+        tabs.SelectedIndex = 0;
+        Drain();
+        ExpectPixel(child, 4, 4, Color.Gold);
+        tabs.SelectedIndex = 1;
+        view.OverlayColor = Color.FromArgb(128, Color.Blue);
+        tabs.SelectedIndex = 0;
+        Drain();
+        RenderingRegression.Require(ReadDx12Pixels(child, new Rectangle(4, 4, 1, 1))[0] > 100,
+            "An overlay change while parked must invalidate inherited pixels.");
     }
 
     private static void CheckPanelOverlay()
@@ -242,6 +359,9 @@ internal static class TabBackdropRegressionTests
             select = index => strip.SelectedIndex = index;
         }
 
+        using var chrome = vertical && backend == RenderBackend.Direct3D12
+            ? new ThisIsYourWindow { ShowAnimation = ThisIsYourWindow.WindowShowAnimationMode.None } : null;
+        chrome?.Attach(host);
         select(0);
         host.Show();
         Drain();
@@ -317,10 +437,79 @@ internal static class TabBackdropRegressionTests
             try
             {
                 GlobalOptions.GpuCacheBudgetBytes = 0;
+                var outer = D3D12StartupDispatch.FindPresenter(tabs);
+                var inner = D3D12StartupDispatch.FindPresenter(nested);
+                var outerAtlas = outer.Atlas;
+                var innerAtlas = inner.Atlas;
+                var outerBounds = outerAtlas.GetSlotBounds(outer);
+                var innerBounds = innerAtlas.GetSlotBounds(inner);
+                var leafAtlas = D3D12StartupDispatch.FindPresenter(nestedFirst).Atlas;
+                using var detail = new Surface { Bounds = new Rectangle(1, 1, 117, 66), Fill = Color.Coral };
+                nestedSecond.Controls.Add(detail);
+                nested.SelectedIndex = 1;
+                Drain();
+                RequireFrame(detail, backend);
+                var detailAtlas = D3D12StartupDispatch.FindPresenter(detail).Atlas;
+                RenderingRegression.Require(outer.Atlas == outerAtlas && inner.Atlas == innerAtlas && outerAtlas != innerAtlas &&
+                    innerAtlas != detailAtlas && outerAtlas != detailAtlas && leafAtlas != detailAtlas &&
+                    outerAtlas.GetSlotBounds(outer) == outerBounds && innerAtlas.GetSlotBounds(inner) == innerBounds,
+                    $"Nested page switch disturbed ancestor atlases: outer moved={outerAtlas.GetSlotBounds(outer) != outerBounds}, " +
+                    $"inner moved={innerAtlas.GetSlotBounds(inner) != innerBounds}, shared={innerAtlas == detailAtlas}.");
+                RenderingRegression.Require(D3D12StartupDispatch.FindPresenter(nestedFirst) is null && leafAtlas.Count == 0,
+                    "Evicted nested pages must not keep presentation slots alive.");
+                ExpectPixel(detail, 5, 5, Color.Coral);
+                nested.SelectedIndex = 0;
+                Drain();
+                RequireFrame(nestedFirst, backend);
+                ExpectPixel(nestedFirst, 5, 5, Color.Orange);
+                var overlays = host.Controls.OfType<ThisIsYourWindow.ChromeOverlayControl>().Where(c => c.Visible).ToArray();
+                var caption = overlays.First();
+                var frame = D3D12StartupDispatch.FindPresenter(caption);
+                var frameAtlas = frame.Atlas;
+                var original = frameAtlas.GetSlotBounds(frame);
+                var oldPageAtlas = D3D12StartupDispatch.FindPresenter(firstChild).Atlas;
                 select(1);
                 Drain();
+                RequireFrame(caption, backend);
+                RequireFrame(tabs, backend);
+                var pageAtlas = D3D12StartupDispatch.FindPresenter(secondChild).Atlas;
+                RenderingRegression.Require(frameAtlas.GetSlotBounds(frame) == original && frameAtlas != outerAtlas &&
+                    overlays.All(c => D3D12StartupDispatch.FindPresenter(c).Atlas == frameAtlas),
+                    "Page eviction affected window chrome.");
+                RenderingRegression.Require(outer.Atlas == outerAtlas && outerAtlas.GetSlotBounds(outer) == outerBounds &&
+                    pageAtlas != outerAtlas && oldPageAtlas != pageAtlas && oldPageAtlas.Count == 0,
+                    "Switching the outer tab relocated its strip or retained the old page's slots.");
                 RenderingRegression.Require(D3D12StartupDispatch.FindPresenter(firstChild) is null,
                     "Hidden page textures must be evictable under the GPU cache budget.");
+                // Like 3FUI's statistics timer, update the title while the content chain
+                // is blocked on a larger layout and another HWND is being detached.
+                using var extra = new Surface { Bounds = new Rectangle(1, 1, 15, 15), Fill = Color.Green };
+                second.Controls.Add(extra);
+                Drain();
+                RequireFrame(extra, backend);
+                pageAtlas.ForcePresentBusyCount = 1000;
+                try
+                {
+                    secondChild.Size = new Size(150, 120);
+                    D3D_V5Presentation.RequestRender(secondChild);
+                    Drain();
+                    RenderingRegression.Require(pageAtlas.ForcePresentBusyCount < 1000 && pageAtlas.HasPendingPublication,
+                        "The resized page did not reach a busy Present.");
+                    extra.Hide();
+                    var draws = frame.RenderCount;
+                    var stripDraws = outer.RenderCount;
+                    D3D_V5Presentation.RequestRender(tabs);
+                    chrome!.TitleTextPrivateProtocol = "GPU 42%";
+                    Drain();
+                    RenderingRegression.Require(pageAtlas.HasPendingPublication && !frameAtlas.HasPendingPublication &&
+                        !outerAtlas.HasPendingPublication && outer.RenderCount > stripDraws && outerAtlas.GetSlotBounds(outer) == outerBounds &&
+                        frame.RenderCount > draws && frameAtlas.GetSlotBounds(frame) == original,
+                        "A stalled page layout blocked or relocated the tab strip or caption.");
+                }
+                finally { pageAtlas.ForcePresentBusyCount = 0; }
+                Drain();
+                RequireFrame(secondChild, backend);
+                ExpectPixel(secondChild, 140, 110, Color.Red);
                 select(0);
                 RequireFrame(firstChild, backend);
                 Drain();

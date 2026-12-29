@@ -72,6 +72,12 @@ Friend NotInheritable Class D3D12_CompositionPresenter
     Private resolvedBytes As Long
     Private parkedBytes As Long
     Private lastSurfaceUse As Long
+    ' A true draw gets a globally unique revision. Re-presenting a parked texture
+    ' only changes its LRU tick. A parked view must not pin the producer texture.
+    Private contentRevision As Long
+    Private parkedViewRevision As Long
+    Private parkedViewOffset As Point
+    Private parkedViewOverlay As D3D12_PanelOverlay
     Private lastGlyphUse As Long
     Private glyphPageBytes As Long
     Private submittedPageCount As Integer
@@ -201,6 +207,7 @@ Friend NotInheritable Class D3D12_CompositionPresenter
                                                     End Sub)
         End If
         ReleaseParkedContent()
+        parkedViewRevision = 0
         _framePublishedToAtlas = False
         SampleScale = RequestedScale()
         FloatTarget = RequestedFloat()
@@ -232,10 +239,14 @@ Friend NotInheritable Class D3D12_CompositionPresenter
         Dim overlay As D3D12_PanelOverlay = If(panel Is Nothing, Nothing, panel.GetViewOverlay())
         If overlay.Ink.A > 0 AndAlso Not Atlas.CanCompositeOverlay Then Return False
         Dim frame = D3D12_BackgroundDependencies.NextFrame()
-        D3D12_BackgroundDependencies.Sample(_owner, _owner.Parent, frame, region, New Point(-offset.X, -offset.Y), True)
+        D3D12_BackgroundDependencies.Sample(_owner, _owner.Parent, frame, region, New Point(-offset.X, -offset.Y), True, inheritedClient:=True)
         D3D12_BackgroundDependencies.EndFrame(_owner, frame, True)
         Dim changedMode = (overlay.Ink.A > 0) <> (ViewOverlay.Ink.A > 0) OrElse
                           (overlay.Radius > 0) <> (ViewOverlay.Radius > 0)
+        Dim samePixels = parkedViewRevision <> 0 AndAlso parkedViewRevision = parent.contentRevision AndAlso
+                         parkedViewOffset = offset AndAlso parkedViewOverlay.Ink.Equals(overlay.Ink) AndAlso
+                         parkedViewOverlay.Radius = overlay.Radius AndAlso parkedViewOverlay.Corners = overlay.Corners
+        parkedViewRevision = 0
         If changedMode OrElse ViewParent IsNot parent OrElse ViewOffset <> offset OrElse parkedContent Is Nothing OrElse
            parkedContent.NativePointer <> parent.RetainedContent.NativePointer Then
             If _frames IsNot Nothing Then _deviceManager.RetireSubmittedResources(TakeFrameResources())
@@ -244,7 +255,8 @@ Friend NotInheritable Class D3D12_CompositionPresenter
             ViewParent = parent
             ViewOffset = offset
             Atlas.ViewChanged(Me)
-            damage = _owner.ClientRectangle
+            ' A new slot needs a full copy, but unchanged pixels do not invalidate descendants.
+            If Not samePixels Then damage = _owner.ClientRectangle
             InvalidatePublication()
         End If
         ViewOverlay = overlay
@@ -262,8 +274,10 @@ Friend NotInheritable Class D3D12_CompositionPresenter
     Friend Sub Park(retirements As List(Of Action))
         _framePublishedToAtlas = False
         If ViewParent IsNot Nothing AndAlso Not D3D12_BackgroundDependencies.HasVisibleConsumers(_owner) Then
+            parkedViewRevision = ViewParent.contentRevision
+            parkedViewOffset = ViewOffset
+            parkedViewOverlay = ViewOverlay
             ReleaseParkedContent()
-            PendingDamage = _owner.ClientRectangle
         End If
         If _frames Is Nothing Then Return ' Already snapshot-only (or never drew).
         If contentPublished Then
@@ -549,6 +563,8 @@ Friend NotInheritable Class D3D12_CompositionPresenter
             stagedTextures.Clear()
         End Try
         lastSurfaceUse = D3D_GpuCache.NextTick()
+        contentRevision = lastSurfaceUse
+        parkedViewRevision = 0
         contentPublished = True
         ReleaseParkedContent()
         slotIndex = 1 - slotIndex

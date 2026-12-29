@@ -49,6 +49,7 @@ internal static class FrameRecoveryTests
             VerifySharedTextureBudget(first, second);
             VerifyTexturePromotion();
             VerifyGlyphHeaps();
+            VerifyUploadTrimming();
             VerifyImmutableCubicReuse(first);
             VerifyGlyphBudgetReuse(first);
             VerifyWideGlyphCoverage(first);
@@ -408,6 +409,22 @@ internal static class FrameRecoveryTests
         finally { GlobalOptions.GpuCacheBudgetBytes = budget; }
     }
 
+    private static void VerifyUploadTrimming()
+    {
+        var manager = D3D12StartupDispatch.CurrentGroup;
+        using var arena = new D3D12_UploadArena();
+        var overflow = new List<IDisposable>();
+        var first = arena.Allocate(manager.Device, 128 * 1024, 256, overflow).Resource;
+        var spare = arena.Allocate(manager.Device, 64, 256, overflow).Resource;
+        arena.Reset();
+        Require(arena.Allocate(manager.Device, 64, 256, overflow).Resource == first, "Upload arena lost its warm page.");
+        arena.Reset();
+        Require(spare.NativePointer == 0 && first.NativePointer != 0 && overflow.Count == 0,
+            "Idle upload pages survived a smaller completed frame.");
+        arena.Reset();
+        Require(!arena.HasPages, "An empty completed frame retained unused upload pages.");
+    }
+
     private static void VerifyImmutableCubicReuse(Surface surface)
     {
         const int edge = 16;
@@ -428,7 +445,20 @@ internal static class FrameRecoveryTests
         Draw(new RectangleF(0, 0, 24, 24));
         using var resized = cache.Acquire(key);
         Require(resized?.NativePointer == first!.NativePointer, "Icon scaling must reuse the same source texture.");
-        D3D12StartupDispatch.ReleaseOptionalCaches();
+        using var icon = (Icon)SystemIcons.Application.Clone();
+        using var bitmap = icon.ToBitmap();
+        var iconKey = (D3D12_TextureCache.TextureKind.Image, (object)D3D12_PaintContext.IconCacheKey(icon), bitmap.Width, bitmap.Height, Format.B8G8R8A8_UNorm);
+        nint DrawIcon()
+        {
+            using var converted = icon.ToBitmap();
+            surface.NextDraw12 = context => context.DrawCubicImage(converted, destination: new RectangleF(0, 0, 16, 16), sourceIcon: icon);
+            D3D_V5Presentation.RequestRender(surface);
+            PumpUntil(() => surface.NextDraw12 is null && HasFrame(surface, backend), "Shared form icon");
+            using var entry = cache.Acquire(iconKey);
+            return entry!.NativePointer;
+        }
+        Require(DrawIcon() == DrawIcon(), "Separate popup bitmaps for one Icon must share a texture.");
+        D3D_PaintBridge.CleanupD2DResources(D3DCacheCleanupLevel.ReleaseAllCaches, surface);
         Require(HasFrame(surface, backend), "Optional cache cleanup must preserve the current presentation target.");
         using var released = cache.Acquire(key);
         Require(released is null, "ReleaseOptionalCaches must clear the reusable DX12 texture cache.");

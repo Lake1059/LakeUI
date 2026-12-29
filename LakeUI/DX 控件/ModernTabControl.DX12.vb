@@ -5,7 +5,7 @@ Partial Public Class ModernTabControl
     Implements ID3D12Renderable
 
     Partial Private Class 透明内容面板
-        Implements ID3D12Renderable, ID3D12ParentView
+        Implements ID3D12Renderable, ID3D12ParentView, ID3D12BoundPageHost
 
         Private ReadOnly Property CanShareParent As Boolean Implements ID3D12ParentView.CanShareParent
             Get

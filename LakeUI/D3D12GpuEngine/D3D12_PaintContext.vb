@@ -286,17 +286,26 @@ Public NotInheritable Class D3D12_PaintContext
         DrawMaskedImage(image, destination, Nothing, 0, 0)
     End Sub
 
-    Friend Sub DrawCubicImage(image As Image, destination As RectangleF, Optional immutable As Boolean = False)
+    Friend Sub DrawCubicImage(image As Image, destination As RectangleF, Optional immutable As Boolean = False, Optional sourceIcon As Icon = Nothing)
         If presenter Is Nothing Then Throw New InvalidOperationException("Frame is closed.")
         If image Is Nothing Then Return
         Dim bounds = Map(destination)
         If bounds.Width <= 0 OrElse bounds.Height <= 0 OrElse Not bounds.IntersectsWith(presenter.FrameClip) Then Return
         Dim width = image.Width
         Dim height = image.Height
-        Dim key As Object = If(immutable, CObj(ImageCacheKey(image)), Nothing)
+        ' FormIcon is converted to a different Bitmap by each popup. Share its
+        ' device texture by the original Icon, never by a recyclable native handle.
+        Dim key As Object = If(sourceIcon IsNot Nothing, CObj(IconCacheKey(sourceIcon)),
+                               If(immutable, CObj(ImageCacheKey(image)), Nothing))
         presenter.DrawLinearTile(width, height, Function() D3D_BitmapStorage.DecodeImage(image), bounds, Nothing, False, key,
                                  Vortice.DXGI.Format.B8G8R8A8_UNorm, cubicSampling:=True)
     End Sub
+
+    Private Shared ReadOnly iconKeys As New ConditionalWeakTable(Of Icon, Object)()
+
+    Friend Shared Function IconCacheKey(icon As Icon) As (Identity As Object, Revision As Integer)
+        Return (iconKeys.GetValue(icon, Function(source) New Object()), D3D_HdrOutput.ImageRevision)
+    End Function
 
     Private Shared ReadOnly immutableImageKeys As New ConditionalWeakTable(Of Image, Object)()
 
@@ -581,10 +590,11 @@ Public NotInheritable Class D3D12_PaintContext
         End If
         Dim region = mapped
         region.Offset(-offset.X, -offset.Y)
-        D3D12_BackgroundDependencies.Sample(owner, source, backgroundFrame, region, offset, completeFrame)
+        Dim caption = form IsNot Nothing AndAlso ThisIsYourWindow.UsesCaptionBackdrop12(form, owner)
+        D3D12_BackgroundDependencies.Sample(owner, source, backgroundFrame, region, offset, completeFrame,
+                                           inheritedClient:=Not explicitSource AndAlso Not caption AndAlso (form Is Nothing OrElse Not TypeOf form Is ID3D12Renderable))
 
         Dim sourcePresenter = D3D12StartupDispatch.FindPresenter(source)
-        Dim caption = form IsNot Nothing AndAlso ThisIsYourWindow.UsesCaptionBackdrop12(form, owner)
         If form IsNot Nothing AndAlso (caption OrElse Not D3D_V5Presentation.IsV5Control(form) OrElse Not TypeOf form Is ID3D12Renderable) Then
             DrawExplicitFallback(source, clip, mapped, explicitSource)
             If mapped.IntersectsWith(presenter.FrameClip) Then

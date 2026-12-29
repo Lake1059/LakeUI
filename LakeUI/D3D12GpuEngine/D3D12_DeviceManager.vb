@@ -208,26 +208,32 @@ Friend NotInheritable Class D3D12_DeviceManager
     End Sub
 
     Private Sub ReleaseCompletedUploads(sender As Object, e As EventArgs)
-        If D3D_V5Presentation.IsRendering OrElse RequiresRecovery Then Return
+        TrimCompletedUploads(releaseAll:=False)
+    End Sub
+
+    ' Never wait for a fence to trim. Outstanding frames stay on the cleanup timer.
+    Friend Sub TrimCompletedUploads(releaseAll As Boolean)
+        If _fence Is Nothing OrElse D3D_V5Presentation.IsRendering OrElse RequiresRecovery Then Return
         Dim completed = _fence.CompletedValue
         Dim now = Environment.TickCount64
+        Dim keepWarmUploads = Not releaseAll AndAlso GlobalOptions.GpuCacheBudgetBytes > 0
         uploadsInFlight.RemoveWhere(Function(frame)
                                         If CULng(frame.UploadFence) > completed Then Return False
                                         frame.ReleaseCompletedReferences()
-                                        If now - frame.LastUploadUse < 500 Then Return False
+                                        If keepWarmUploads AndAlso now - frame.LastUploadUse < 500 Then Return False
                                         frame.ReleaseIdleUploads()
                                         Return True
                                     End Function)
         SyncLock _allocatorPoolLock
             If _activeAllocator Is Nothing Then
-                For i = _allocatorPool.Count - 1 To WarmCommandAllocators Step -1
+                For i = _allocatorPool.Count - 1 To If(releaseAll, 0, WarmCommandAllocators) Step -1
                     ' A periodic title/status redraw must not pin an entire startup burst.
-                    If now - _allocatorPool(i).LastUse < 500 OrElse CULng(_allocatorPool(i).LastFence) > completed Then Continue For
+                    If (Not releaseAll AndAlso now - _allocatorPool(i).LastUse < 500) OrElse CULng(_allocatorPool(i).LastFence) > completed Then Continue For
                     _allocatorPool(i).Allocator.Dispose()
                     _allocatorPool.RemoveAt(i)
                 Next
             End If
-            If uploadsInFlight.Count = 0 AndAlso _allocatorPool.Count <= WarmCommandAllocators Then uploadCleanupTimer.Stop()
+            If uploadsInFlight.Count = 0 AndAlso _allocatorPool.Count <= WarmCommandAllocators Then uploadCleanupTimer?.Stop()
         End SyncLock
     End Sub
 

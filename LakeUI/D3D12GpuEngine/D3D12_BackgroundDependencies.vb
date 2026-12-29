@@ -7,6 +7,7 @@ Friend Module D3D12_BackgroundDependencies
         Public Region As Rectangle
         Public Offset As Point?
         Public Frame As Long
+        Public InheritedClient As Boolean
         Public ReadOnly Coordinates As New List(Of Control)()
 
         Public Sub Changed(sender As Object, e As EventArgs)
@@ -21,6 +22,18 @@ Friend Module D3D12_BackgroundDependencies
         End Sub
 
         Public Sub VisibilityChanged(sender As Object, e As EventArgs)
+            ' A top-level Hide/Show does not change its own static client pixels.
+            ' Explicit, cross-window and live capture consumers still need notification.
+            If InheritedClient AndAlso Not Region.IsEmpty Then
+                Dim host = TryCast(Source, Form)
+                If host Is Nothing Then
+                    ' An inherited producer and its descendants travel together. Native
+                    ' visibility is not damage; the producer reports actual pixel changes.
+                    If Source.Visible AndAlso D3D12StartupDispatch.FindPresenter(Source) IsNot Nothing Then Return
+                ElseIf host.TopLevel AndAlso Consumer.TopLevelControl Is host AndAlso ThisIsYourWindow.IsStaticClientBackdrop12(host) Then
+                    Return
+                End If
+            End If
             If Not D3D_V5Presentation.IsChangingBoundPageVisibility(Source) Then Changed(sender, e)
         End Sub
 
@@ -76,7 +89,7 @@ Friend Module D3D12_BackgroundDependencies
         Return frameSequence
     End Function
 
-    Friend Sub Sample(consumer As Control, source As Control, frame As Long, region As Rectangle, offset As Point?, complete As Boolean)
+    Friend Sub Sample(consumer As Control, source As Control, frame As Long, region As Rectangle, offset As Point?, complete As Boolean, Optional inheritedClient As Boolean = False)
         Dim sources As Dictionary(Of Control, Edge) = Nothing
         If Not sourcesByConsumer.TryGetValue(consumer, sources) Then
             sources = New Dictionary(Of Control, Edge)()
@@ -113,7 +126,12 @@ Friend Module D3D12_BackgroundDependencies
                 AddHandler source.Invalidated, AddressOf edge.NativeInvalidated
             End If
         End If
-        If complete AndAlso edge.Frame <> frame Then edge.Region = Rectangle.Empty
+        If complete AndAlso edge.Frame <> frame Then
+            edge.Region = Rectangle.Empty
+            edge.InheritedClient = inheritedClient
+        Else
+            edge.InheritedClient = edge.InheritedClient AndAlso inheritedClient
+        End If
         edge.Frame = frame
         If offset.HasValue Then edge.Offset = offset
         If Not region.IsEmpty Then edge.Region = If(edge.Region.IsEmpty, region, Rectangle.Union(edge.Region, region))
@@ -134,10 +152,11 @@ Friend Module D3D12_BackgroundDependencies
         Next
     End Sub
 
-    Friend Sub SourceChanged(source As Control, Optional dirty As Rectangle = Nothing)
+    Friend Sub SourceChanged(source As Control, Optional dirty As Rectangle = Nothing, Optional chromeOnly As Boolean = False)
         Dim setOfEdges As HashSet(Of Edge) = Nothing
         If Not consumersBySource.TryGetValue(source, setOfEdges) Then Return
         For Each edge In setOfEdges
+            If chromeOnly AndAlso edge.InheritedClient Then Continue For
             InvalidateEdge(edge, dirty)
         Next
     End Sub

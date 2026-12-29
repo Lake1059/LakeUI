@@ -109,6 +109,8 @@ Public Module D3D_PaintBridge
         If cacheLevel = D3DCacheCleanupLevel.TrimToBudget Then
             D3D_CpuCache.TrimToBudget(immediate:=True)
             D3D_GpuCache.TrimToBudget(immediate:=True)
+        ElseIf cacheLevel = D3DCacheCleanupLevel.ReleaseAllCaches AndAlso RenderBackendStartup.Requested = RenderBackend.Direct3D12 Then
+            D3D12StartupDispatch.ReleaseOptionalCaches()
         ElseIf cacheLevel = D3DCacheCleanupLevel.ReleaseEverything Then
             D3D_GpuCache.ReleaseAll()
         End If

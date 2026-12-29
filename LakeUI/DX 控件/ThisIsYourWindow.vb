@@ -1684,7 +1684,7 @@ Public Class ThisIsYourWindow
             value = If(value, String.Empty)
             If _标题文字私有协议 = value Then Return
             _标题文字私有协议 = value
-            通知标题文字重绘(True)
+            If _首个附加窗体 IsNot Nothing Then InvalidateTitleText(查找状态(_首个附加窗体), True)
         End Set
     End Property
 
@@ -4699,7 +4699,14 @@ Public Class ThisIsYourWindow
                         _owner.InvalidateTitleText(_state, True)
                     End If
                     If Not _owner.毛玻璃当前启用(_state) Then
-                        请求GPU渲染(_state.HostForm, ThisIsYourWindow.获取真实客户区矩形(_state.HostForm))
+                        If RenderBackendStartup.Requested = RenderBackend.Direct3D12 Then
+                            ' Focus changes the frame and explicit form samples, not the
+                            ' solid client background inherited by a popup's controls.
+                            D3D12_BackgroundDependencies.SourceChanged(_state.HostForm, chromeOnly:=True)
+                            _owner.请求Chrome渲染(_state, includeBorders:=True)
+                        Else
+                            请求GPU渲染(_state.HostForm, ThisIsYourWindow.获取真实客户区矩形(_state.HostForm))
+                        End If
                     End If
                     If activated AndAlso Not _state.AnimatingClose Then _owner.更新阴影(_state)
                     Return

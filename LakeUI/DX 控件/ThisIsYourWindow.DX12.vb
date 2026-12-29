@@ -86,6 +86,13 @@ Partial Public Class ThisIsYourWindow
         Return True
     End Function
 
+    Friend Shared Function IsStaticClientBackdrop12(form As Form) As Boolean
+        Dim owner As ThisIsYourWindow = Nothing
+        If Not TryGetAttached(form, owner) Then Return True
+        Return owner._毛玻璃模式 = BackdropModeEnum.None OrElse
+            (owner._毛玻璃模式 = BackdropModeEnum.Image AndAlso owner._毛玻璃Tint失焦颜色.IsEmpty)
+    End Function
+
     Friend Shared Function DrawFormBackdrop12(context As D3D12_PaintContext, form As Form, consumer As Control,
                                                 Optional drawOffset As Point? = Nothing) As Boolean
         Dim owner As ThisIsYourWindow = Nothing
@@ -214,7 +221,7 @@ Partial Public Class ThisIsYourWindow
     Private Sub 绘制图标_DX12(context As D3D12_PaintContext, s As PerFormState)
         Dim img = 获取标题栏图标(s)
         If img Is Nothing Then Return
-        context.DrawCubicImage(img, s.IconRect, immutable:=_图标来源 = IconSourceEnum.FormIcon)
+        context.DrawCubicImage(img, s.IconRect, sourceIcon:=If(_图标来源 = IconSourceEnum.FormIcon, s.CachedIconSource, Nothing))
     End Sub
 
     Private Sub 绘制控制按钮_DX12(context As D3D12_PaintContext, s As PerFormState, rect As Rectangle, htValue As Integer)
