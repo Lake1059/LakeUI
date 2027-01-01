@@ -432,6 +432,8 @@ Friend NotInheritable Class D3D12_DeviceManager
     End Sub
 
     Private resourceRetirements As D3D12_ResourceRetirements
+    Private ReadOnly _fallbackRetirementGate As New Object()
+    Private _fallbackRetirementTail As Task = Task.CompletedTask
 
     ' Only use this for resources referenced exclusively by manager-submitted command lists.
     Friend Sub RetireSubmittedResources(release As Action)
@@ -444,7 +446,7 @@ Friend NotInheritable Class D3D12_DeviceManager
 
     Private Sub RetireAfterGpuCore(release As Action, reuseSubmissionFence As Boolean)
         If _device Is Nothing OrElse _directQueue Is Nothing OrElse _fence Is Nothing OrElse IsDeviceRemoved Then
-            release()
+            RetireOnWorkerThread(release)
             Return
         End If
         Try
@@ -466,7 +468,7 @@ Friend NotInheritable Class D3D12_DeviceManager
             Return
         End If
         If IsDeviceRemoved Then
-            release()
+            RetireOnWorkerThread(release)
             Return
         End If
         Dim device = _device.QueryInterface(Of ID3D12Device)()
@@ -486,12 +488,25 @@ Friend NotInheritable Class D3D12_DeviceManager
     End Sub
 
     Private Sub RetireAtFence(value As ULong, release As Action)
-        If _fence.CompletedValue >= value OrElse IsDeviceRemoved Then
-            release()
-            Return
-        End If
+        If IsDeviceRemoved Then value = ULong.MaxValue
         If resourceRetirements Is Nothing Then resourceRetirements = New D3D12_ResourceRetirements(_device, _directQueue, _fence)
         resourceRetirements.Enqueue(value, release)
+    End Sub
+
+    ' Releases submitted resources off the render/UI thread even when no device generation can track a fence.
+    ' Fallback retirements for one manager stay ordered the way the old synchronous path was.
+    Private Sub RetireOnWorkerThread(release As Action)
+        SyncLock _fallbackRetirementGate
+            Dim previous = _fallbackRetirementTail
+            _fallbackRetirementTail = Task.Run(Async Function() As Task
+                                                   Await previous.ConfigureAwait(False)
+                                                   Try
+                                                       release()
+                                                   Catch ex As Exception
+                                                       System.Diagnostics.Trace.TraceWarning("DX12 abandoned resource retirement: {0}", ex.Message)
+                                                   End Try
+                                               End Function)
+        End SyncLock
     End Sub
 
     Private shapes As D3D12_RectanglePipeline
