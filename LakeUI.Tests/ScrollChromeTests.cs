@@ -28,6 +28,27 @@ internal static class ScrollChromeTests
         }
     }
 
+    private sealed class TrackingSemaphore : SemaphoreSlim
+    {
+        private readonly ManualResetEventSlim disposed = new(false);
+        public int DisposeThread { get; private set; }
+        public TrackingSemaphore() : base(0) { }
+        public bool WaitDisposed(TimeSpan timeout) => disposed.Wait(timeout);
+
+        protected override void Dispose(bool disposing)
+        {
+            DisposeThread = Environment.CurrentManagedThreadId;
+            base.Dispose(disposing);
+            disposed.Set();
+        }
+    }
+
+    private sealed class ThrowingSemaphore : SemaphoreSlim
+    {
+        public ThrowingSemaphore() : base(0) { }
+        protected override void Dispose(bool disposing) => throw new InvalidOperationException("Injected reference release failure.");
+    }
+
     [DllImport("user32.dll", EntryPoint = "PostMessageW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool PostMessage(nint hwnd, int message, nint wParam, nint lParam);
@@ -123,6 +144,9 @@ internal static class ScrollChromeTests
             VerifyResizeRetirementPressure();
             VerifyAtlasGrowthRetirementPressure();
             VerifySharedResourceRetirement();
+            VerifyCompletedFenceRetirementRunsOffThread();
+            VerifyRetirementReferenceRelease();
+            VerifyWindowAtlasDisposeRetiresOffThread();
             VerifyChartReplay();
         }
         else
@@ -1442,6 +1466,155 @@ internal static class ScrollChromeTests
             "The retry published an obsolete target size.");
         TabBackdropRegressionTests.ExpectPixel(box, box.Width - 1, box.Height - 1, Color.Magenta, backend);
         Console.WriteLine("DX12 control resize: a full allocator pool deferred recording without a UI wait and recovered the latest pixels.");
+    }
+
+    private static void VerifyCompletedFenceRetirementRunsOffThread()
+    {
+        var callerThread = Environment.CurrentManagedThreadId;
+        using var manager = new D3D12_DeviceManager();
+        Require(manager.WaitForIdle(TimeSpan.FromSeconds(3)), "Completed-fence retirement fixture did not become idle.");
+        using var released = new ManualResetEventSlim(false);
+        var releaseThread = 0;
+        manager.RetireSubmittedResources(() =>
+        {
+            releaseThread = Environment.CurrentManagedThreadId;
+            released.Set();
+        });
+        Require(released.Wait(TimeSpan.FromSeconds(5)), "A completed-fence retirement did not finish.");
+        Require(releaseThread != callerThread,
+            $"A completed-fence retirement ran synchronously on the calling thread {callerThread}.");
+
+        using var uninitialized = new D3D12_DeviceManager();
+        using var fallbackReleased = new ManualResetEventSlim(false);
+        var fallbackThread = 0;
+        uninitialized.RetireAfterGpu(() =>
+        {
+            fallbackThread = Environment.CurrentManagedThreadId;
+            fallbackReleased.Set();
+        });
+        Require(fallbackReleased.Wait(TimeSpan.FromSeconds(5)), "A no-device retirement did not finish.");
+        Require(fallbackThread != callerThread,
+            $"A no-device retirement ran synchronously on the calling thread {callerThread}.");
+
+        var order = new System.Collections.Concurrent.ConcurrentQueue<int>();
+        using var firstGate = new ManualResetEventSlim(false);
+        using var firstStarted = new ManualResetEventSlim(false);
+        using var secondStarted = new ManualResetEventSlim(false);
+        try
+        {
+            uninitialized.RetireAfterGpu(() =>
+            {
+                order.Enqueue(1);
+                firstStarted.Set();
+                firstGate.Wait();
+            });
+            Require(firstStarted.Wait(TimeSpan.FromSeconds(5)), "The first no-device retirement did not start.");
+            uninitialized.RetireAfterGpu(() =>
+            {
+                order.Enqueue(2);
+                secondStarted.Set();
+            });
+            uninitialized.RetireAfterGpu(() => order.Enqueue(3));
+            Require(!secondStarted.Wait(TimeSpan.FromMilliseconds(250)),
+                "No-device retirements ran concurrently instead of preserving order.");
+        }
+        finally { firstGate.Set(); }
+        Require(SpinWait.SpinUntil(() => order.Count == 3, TimeSpan.FromSeconds(5)),
+            "Queued no-device retirements did not all finish.");
+        Require(order.SequenceEqual(new[] { 1, 2, 3 }),
+            "No-device retirements ran concurrently or out of order.");
+        Console.WriteLine("DX12 retirements: completed-fence and no-device callbacks ran off the calling thread in order.");
+    }
+
+    private static void VerifyRetirementReferenceRelease()
+    {
+        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        var callerThread = Environment.CurrentManagedThreadId;
+        using var manager = new D3D12_DeviceManager();
+        using var fence = manager.Device.CreateFence(0, FenceFlags.None);
+        var retirements = new D3D12_ResourceRetirements(manager.Device, manager.DirectQueue, fence);
+        var ownedDevice = typeof(D3D12_ResourceRetirements).GetField("device", fields)!.GetValue(retirements)!;
+        var ownedQueue = typeof(D3D12_ResourceRetirements).GetField("directQueue", fields)!.GetValue(retirements)!;
+        var ownedFence = typeof(D3D12_ResourceRetirements).GetField("fence", fields)!.GetValue(retirements)!;
+        var wakeField = typeof(D3D12_ResourceRetirements).GetField("wake", fields)!;
+        var wake = new TrackingSemaphore();
+        wakeField.SetValue(retirements, wake);
+        retirements.Close();
+        Require(wake.WaitDisposed(TimeSpan.FromSeconds(5)),
+            "Closing an idle retirement reader did not dispose its wake signal.");
+        Require(wake.DisposeThread != callerThread,
+            $"Closing an idle retirement reader released its references synchronously on thread {callerThread}.");
+        Require(SpinWait.SpinUntil(() =>
+                NativePointer(ownedDevice) == 0 && NativePointer(ownedQueue) == 0 && NativePointer(ownedFence) == 0,
+                TimeSpan.FromSeconds(5)),
+            "Closing an idle retirement reader did not release all held references.");
+        retirements.Close();
+
+        using var secondFence = manager.Device.CreateFence(0, FenceFlags.None);
+        var throwingRetirements = new D3D12_ResourceRetirements(manager.Device, manager.DirectQueue, secondFence);
+        var secondDevice = typeof(D3D12_ResourceRetirements).GetField("device", fields)!.GetValue(throwingRetirements)!;
+        var secondQueue = typeof(D3D12_ResourceRetirements).GetField("directQueue", fields)!.GetValue(throwingRetirements)!;
+        var secondFenceRef = typeof(D3D12_ResourceRetirements).GetField("fence", fields)!.GetValue(throwingRetirements)!;
+        wakeField.SetValue(throwingRetirements, new ThrowingSemaphore());
+        throwingRetirements.Close();
+        Require(SpinWait.SpinUntil(() =>
+                NativePointer(secondDevice) == 0 && NativePointer(secondQueue) == 0 && NativePointer(secondFenceRef) == 0,
+                TimeSpan.FromSeconds(5)),
+            "A reference disposal failure prevented the remaining retirement references from being released.");
+        Console.WriteLine("DX12 retirements: idle close released references off-thread and isolated disposal failures.");
+
+        static long NativePointer(object value)
+        {
+            var pointer = value.GetType().GetProperty("NativePointer", BindingFlags.Instance | BindingFlags.Public)!.GetValue(value)!;
+            return pointer is IntPtr native ? native.ToInt64() : Convert.ToInt64(pointer);
+        }
+    }
+
+    private static void VerifyWindowAtlasDisposeRetiresOffThread()
+    {
+        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        using var manager = new D3D12_DeviceManager();
+        using var gate = manager.Device.CreateFence(0, FenceFlags.None);
+        manager.DirectQueue.Wait(gate, 1).CheckError();
+        using var host = new Form();
+        using var page = new Panel();
+        using var atlas = new D3D12_WindowAtlas(manager, (host, page, false));
+        var composition = typeof(D3D12_WindowAtlas).GetField("composition", fields)!.GetValue(atlas)!;
+        var factory = typeof(D3D12_WindowAtlas).GetField("factory", fields)!.GetValue(atlas)!;
+        var queueField = typeof(D3D12_DeviceManager).GetField("resourceRetirements", fields)!;
+        var pendingField = typeof(D3D12_ResourceRetirements).GetField("pending", fields)!;
+        var signaled = false;
+        try
+        {
+            atlas.Dispose();
+            Require(NativePointer(composition) != 0 && NativePointer(factory) != 0,
+                "WindowAtlas.Dispose released DirectComposition objects synchronously on the calling thread.");
+            var queue = queueField.GetValue(manager)!;
+            Require(CollectionCount(pendingField.GetValue(queue)!) == 1,
+                "WindowAtlas.Dispose did not queue exactly one GPU retirement.");
+            atlas.Dispose();
+            Require(CollectionCount(pendingField.GetValue(queue)!) == 1,
+                "Repeated WindowAtlas.Dispose queued duplicate retirements.");
+            gate.Signal(1);
+            signaled = true;
+            Require(SpinWait.SpinUntil(() => NativePointer(composition) == 0 && NativePointer(factory) == 0,
+                    TimeSpan.FromSeconds(5)),
+                "WindowAtlas.Dispose did not release its composition and factory after the GPU fence.");
+        }
+        finally
+        {
+            if (!signaled) gate.Signal(1);
+        }
+        Console.WriteLine("DX12 atlas: disposal retired its composition and factory asynchronously and was idempotent.");
+
+        static long NativePointer(object value)
+        {
+            var pointer = value.GetType().GetProperty("NativePointer", BindingFlags.Instance | BindingFlags.Public)!.GetValue(value)!;
+            return pointer is IntPtr native ? native.ToInt64() : Convert.ToInt64(pointer);
+        }
+
+        static int CollectionCount(object collection) =>
+            (int)collection.GetType().GetProperty("Count")!.GetValue(collection)!;
     }
 
     private static void VerifyResizeRetirementPressure()

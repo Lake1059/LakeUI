@@ -79,6 +79,7 @@ Friend NotInheritable Class D3D12_WindowAtlas
         End Get
     End Property
     Private lastCopyRecorders As Integer
+    Private disposed As Integer
 
     Friend Property CopyProbe As Action(Of ID3D12Resource, Vortice.RawRect())
     Friend ReadOnly Property LastCopyCandidateCount As Integer
@@ -929,13 +930,24 @@ Friend NotInheritable Class D3D12_WindowAtlas
     End Sub
 
     Public Sub Dispose() Implements IDisposable.Dispose
+        If Threading.Interlocked.Exchange(disposed, 1) <> 0 Then Return
         If TypeOf Host Is Form Then RemoveHandler Host.Resize, AddressOf HostResized
         deferredRecordings = Nothing
         deferredLayout = Nothing
         atlasBytes = 0
-        manager.RetireAfterGpu(AddressOf ReleaseGpuResources)
-        composition.Dispose()
-        factory.Dispose()
+        Dim retiredComposition = composition
+        Dim retiredFactory = factory
+        manager.RetireAfterGpu(Sub()
+                                   Try
+                                       ReleaseGpuResources()
+                                   Finally
+                                       Try
+                                           retiredComposition.Dispose()
+                                       Finally
+                                           retiredFactory.Dispose()
+                                       End Try
+                                   End Try
+                               End Sub)
     End Sub
 
     Private Sub ReleaseGpuResources()
